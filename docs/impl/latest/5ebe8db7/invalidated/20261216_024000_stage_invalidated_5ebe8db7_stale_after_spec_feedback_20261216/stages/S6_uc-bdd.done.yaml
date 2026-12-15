@@ -1,0 +1,105 @@
+stage: S6
+uc_id: 5ebe8db7
+manifest_sha256: 8a6e07d43bd07869435611825f4e093e16f596def6dcf77cc0665e761947e73c
+manifest_projection: v2
+result: pass
+branch_slug: execute-implementation-and-publish-runner-result
+tiers:
+- tier-facade
+tier_impl_attempt: 1
+source: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#E2E完了条件(BDD)
+feature: features/uc/execute-implementation-and-publish-runner-result.feature
+feature_changed: false
+feature_changed_note: S2 で転写した feature 本文は変えていない
+steps:
+- features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+- features/uc/steps/support/facade-harness.js
+- features/uc/steps/persist-execution-spec.steps.js
+- features/uc/steps/resolve-execution-target-from-job-map.steps.js
+- features/uc/steps/assign-slot-runner-scripts.steps.js
+- features/atdd/steps/persist-execution-spec.steps.js
+steps_changed: true
+steps_changed_note: 対象の機能の step 定義を skeleton から実装した。既存の step は、ssh の遮断(PATH の先頭の ssh のスタブ)、実行の段ができて変わった前提の見直し(保留の解除 1 件、判定 2 件、コメント)だけを変えた。features/atdd/steps は例外として許可された ssh の遮断とコメントだけ(判定は変えていない)
+tier_impl_changed: false
+target_feature_run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc/execute-implementation-and-publish-runner-result.feature
+  exit_code: 0
+  summary: 15 scenarios (14 passed, 1 skipped), 114 steps (113 passed, 1 skipped)
+  scenarios_total: 15
+  scenarios_passed: 14
+  scenarios_skipped: 1
+  scenarios_failed: 0
+run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc
+  exit_code: 0
+  summary: 124 scenarios (123 passed, 1 skipped), 942 steps (941 passed, 1 skipped)
+  scenarios_total: 124
+  scenarios_passed: 123
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  runs: 2
+  runs_note: 全体を 2 回流し、2 回とも同じ結果。1 回目は、テストのプロセスの PATH の先頭に「呼ばれたら記録する見張りの ssh」を置いて流し、Scenario ごとのスタブを通らない ssh の呼び出しが 0 件であることを確かめた
+previous_run_summary: 109 scenarios (108 passed, 1 skipped)
+previous_skip_released:
+  scenario: run 開始時に自 slot の節を保存する(SPEC-004-03)
+  location: features/uc/persist-execution-spec.feature:5
+  step: 実装スクリプトの起動より前に確定保存されている
+  note: 実行の段ができたので保留を外し、execution-spec.json の確定が started-at.txt と stdout.log より後でないことを判定している。合格
+skipped_scenarios:
+- scenario: RAPID_CROSSCHECK_MODE=foreground でも background と同じく slot_executions を更新し完了通知を送る(SPEC-005-04)
+  location: features/uc/execute-implementation-and-publish-runner-result.feature:65
+  skipped_step: slot_executions の該当行は status=SUCCEEDED であり、/opt/relay-gate/rapid-crosscheck-runner.sh に green-completed が送られる
+  reason: Then の前半(slot_executions の該当行が SUCCEEDED・exit_code=0・completed_at あり)はこの機能の担当で、判定して合格している。後半の完了通知の送信は、完了通知の機能 71e88789 の担当で、この機能では作らない(確定済みの判断)。送信先に通知が届いていない間だけ skipped を返す
+  unskip_condition: 71e88789 が送信を作ると、同じ step が「送信先に green-completed が届いている」を判定する
+  refs:
+  - docs/impl/latest/5ebe8db7/review/review-notes.md の 1
+  - 'docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 2 の #10 と 6 の問い 1 の案 A'
+ssh_block:
+  how: runner を起動するすべての環境(facade を介した起動、runner の直接起動、共通ライブラリの呼び出し)の PATH の先頭に ssh のスタブを置く(features/uc/steps/support/facade-harness.js の runnerPath)
+  verified_before_full_run: true
+  verification: 全件実行の前に、見張りの ssh を PATH に置いて persist / resolve の feature を流し、漏れ 0 件を確かめた。その後 features/uc 全体と features/atdd 全体でも漏れ 0 件
+  real_host_connections: none
+harness:
+  process: relay-gate を Scenario ごとの一時ディレクトリの /opt/relay-gate に複製し、facade.sh と標準の slot runner を実プロセスとして起動する。実装スクリプトは一時ディレクトリの実スクリプト
+  ssh: 成功の回の ssh のスタブは接続先のホストの代わりで、接続先のシェルへ渡す文字列を sh に解釈させて実行する(仕様の例示のパスは一時ディレクトリの下へ読み替える)。接続失敗の回は 255 を返す。ローカルの sshd は使わない
+  database: 速報クロスチェックが off 以外の 3 件で initdb + pg_ctl の一時 PostgreSQL を使う(常設のサービスには接続しない)
+  time_and_size: 「120 秒」「5 秒後」「10 MB」は、テストの合図まで終わらない実装スクリプトへ読み替えた。時間を測る step、MB 級の入力を作る step は無い
+  external_connections: none
+injections:
+- what: 復元起動の Given で、background-rerun.sh の代わりに step が新しい run_id のディレクトリへ execution-spec.json(run_id / parent_run_id は書き換え済み)を置く
+  where: features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+  basis: 'docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 1 の表と 2 の #11'
+- what: リラン由来の run の Given で、background-rerun.sh の代わりに step が parallel_runs / slot_executions の行と runner へ渡す環境変数を用意する
+  where: features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+  basis: 'docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 2 の #11。参照名の結び付けは A-001(docs/impl/latest/09730858/stages/attempt-3/S4_tier-impl.tier-facade.assumptions.yaml)'
+- what: 中止の Given で、abort-green.sh の代わりに step が aborted.txt を書き、slot_executions の行を ABORTED にする(RUNNING の行は facade が作ったもの)
+  where: features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+  basis: 'docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 2 の #14 と補足の #15'
+- what: 速報クロスチェックが off 以外の Scenario で、完了通知の送信先に実行できる記録用のスタブを渡す
+  where: features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+  basis: docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 3 の末尾
+- what: 「既存の節は上書きしない」の Given で、1 回目の runner が公開した 3 ファイルを step が消してから再起動する
+  where: features/uc/steps/persist-execution-spec.steps.js
+  basis: docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md
+injections_note: 注入箇所には根拠と「暫定注入・契約確定後に削除」のコメントが付いている。前提の新規抽出なし
+spec_mismatch:
+  tier_impl_vs_spec: none
+  note: tier-facade の実装と、この機能の仕様の食い違いは見つかっていない
+handover_to_atdd:
+- 受入テスト SPEC-004-03-2(features/atdd/steps/persist-execution-spec.steps.js)は、実行の段ができたことで失敗する(1 回目の runner が Runner Result を公開するため、再起動が二重起動の判定で終わり、保存の段まで進まない)。この段では受入テストの判定を変えていない。次の段で UC の統合テストと同じ読み替えが要る(docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md)
+- features/atdd/steps/resolve-execution-target-from-job-map.steps.js は変えていない。runner の起動はすべて facade-harness.js を通るため、ssh の遮断は harness の側で効いている(features/atdd 全体でも漏れ 0 件)
+- この機能の受入テストの skeleton(10 件)は未実装のまま(次の段の対象)
+not_added: 時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない
+not_verified:
+- Linux での実行(実行したのは macOS だけ)
+cross_uc_refs:
+- docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md
+issues:
+- docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md
+issues_note: 新規起票 1 件(blocker ではない。別の機能のシナリオの前提の書き足しの提案)
+completed_at: '2026-12-15T16:13:48+09:00'
+completed_by: dist-impl-implement@0.15.0

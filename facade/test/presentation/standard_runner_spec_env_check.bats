@@ -15,6 +15,9 @@ ROW_GREEN_9="JOB001,host-green-02,batch,/var/app/work,/opt/app/bin/job001.sh,[],
 GREEN_SLOT='{"mode": "background", "host": "host-green-01", "user": "batch", "script": "/opt/app/bin/job001.sh", "work_dir": "/var/app/work", "fixed_params": [], "hang_detect_limit_minutes": 60, "credential_ref": "ssh-key-green", "map_version": "map-v3", "impl_version": "green-1.4.0", "finalized_at": "2026-08-30T11:30:00Z"}'
 
 setup() {
+	# 仕様の例示のホスト名へ実際に接続しない(PATH の先頭に ssh のスタブを置く)
+	load runner_stubs
+	install_ssh_stub
 	HOME_DIR="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 	RUNNER="$HOME_DIR/runners/standard-runner.sh"
 	CONFIG_DIR="$BATS_TEST_TMPDIR/config"

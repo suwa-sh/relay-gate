@@ -1,0 +1,13 @@
+round: 2
+# 前ラウンドの指摘の確認結果
+# - R-1(deferred): 妥当。CLI 契約の finalize_execution_spec の example は「保存の入口を呼んだ後、EXECUTION_TARGET_* と ARGUMENT_LIST で実装を起動する」とし、
+#   EXECUTION_TARGET_* は解決の段がそのときのジョブマップから解決した値なので、再起動の実行先は既に 1 つに決まっている(実装者が選び直す余地は無い)。
+#   方針資料の「execution-spec.json は実行設定の正本」との関係は利用者への確認事項として残る。
+# - R-2: 解消。再起動の 3 場面(spec.md の既存の節は上書きしない、tier-facade.md の節を増やさない再起動、RAPID_CROSSCHECK_MODE が範囲外の再起動)の前提が
+#   「green/ に exitcode.txt も aborted.txt もまだ無い」にそろい、判断記録 046 の 1・2 と一致する。旧い書き方の取り残しは無い。
+# - R-3: 解消。SSH 実行の成功・失敗の 2 場面の前提に「環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している」が入り、
+#   同じ tier の ssh スタブの場面と同じ書き方。off のため RAPID_CROSSCHECK_RUNNER と rapid-crosscheck.env に依存しない。判断記録 047 の 6 と一致する。
+# - R-4: 解消。判断記録 046 の consequences.positive は「テストの読み替えが要らなくなる」に直っている。
+# 操作(When)と結果(Then)はいずれの場面も変わっていない。
+findings: []
+resolved: []

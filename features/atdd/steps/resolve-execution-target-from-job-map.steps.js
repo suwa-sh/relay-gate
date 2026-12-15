@@ -18,10 +18,9 @@
 //   - この機能は管理 DB に触らない(RAPID_CROSSCHECK_MODE=off。一時 PostgreSQL を起動しない)
 //
 // この機能が作るのは slot runner の解決の段だけ(同 issue の 1)。execution-spec.json の保存(43850d68)と実装の実行(5ebe8db7)は
-// 後続の機能の担当で、解決に成功した後の標準の slot runner は成果物を書かずに仮の終了コードで終わる
-// (前提 A-004。docs/impl/latest/7c41c7cd/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml)。
-// Then が実装の実行を必要とする Scenario(SPEC-004-02-1)は、この機能で決まる部分を判定した後、実装がまだ実行されない間だけ
-// cucumber の skipped を返す(合格にしない)。
+// 後続の機能の担当で、どちらも実装済み。解決に成功した後の標準の slot runner は、保存と実装の実行まで進む
+// (仕様の例示のホスト名の行は、PATH の先頭の ssh のスタブで終わる。実ホストへは接続しない)。
+// Then が実装の実行を必要とする Scenario(SPEC-004-02-1)の保留は、5ebe8db7 の S7 で解除した(実装が受け取った引数で判定する)。
 // リポジトリの中にはファイルを書かない。書くのは World の root(Scenario ごとの一時ディレクトリ)の中だけ。
 'use strict';
 const { Given, When, Then } = require('@cucumber/cucumber');
@@ -473,12 +472,10 @@ Then(literal('検証コマンドが所在を検査して表示するジョブマ
 // ---- SPEC-004-02-1(@atdd_SPEC-004-02-1) ----
 // uc-map では UC「実装スクリプトを実行して Runner Result を出力する」(5ebe8db7)の atdd_scenarios にも載っている。
 // 「実装へ渡される」の実行の側は 5ebe8db7 の担当(docs/impl/latest/7c41c7cd/issues/20261123_142047_cross-uc-scenarios.md の 3)。
-// この機能で決まるのは、解決フェーズが組み立てた引数の並び(固定引数 + PARAM)まで。
+// 解決フェーズが組み立てた引数の並び(固定引数 + PARAM)と、実装が実際に受け取った引数の両方で判定する。
 //   - ジョブマップの script は、受け取った引数を記録する実スクリプト(一時ディレクトリの中。ローカル実行の行)にしておく
-//   - 実装が実行されて記録があれば、記録(実装が実際に受け取った引数)で判定する
-//   - 標準の slot runner が解決に成功し、まだ実装を実行せず結果も公開していない間は、組み立てた引数の並びを判定した後、
-//     cucumber の skipped を返す(合格にしない)。5ebe8db7 が実装の実行を作ると、同じ step が記録で判定する
-//   - 解決に失敗した回は保留にせず失敗させる
+//   - 実装の実行(5ebe8db7)ができたので、実装がまだ実行されない間だけ返していた保留(cucumber の skipped)は 5ebe8db7 の S7 で解除した。
+//     実装が実行されず記録が無ければ失敗させる
 
 Given(literal('固定引数 ["p1","p2 p3"] と追加引数 a b'), function () {
   arrangeStandardRunners(this);
@@ -501,19 +498,16 @@ When(literal('実装へ渡す引数を確認する'), function () {
 Then(literal('p1, "p2 p3", a, b の順で 4 引数として渡される'), function () {
   const expected = ['p1', 'p2 p3', 'a', 'b'];
   const record = `${this.retImplScript}.args`;
-  const published = fs.existsSync(path.join(slotDir(this, 'blue'), 'exitcode.txt'));
-  if (!fs.existsSync(record) && !published) {
-    // 実装の実行(5ebe8db7)がまだ無い間。解決フェーズが組み立てた引数の並びを判定してから保留を返す(食い違えばここで失敗する)
-    const resolved = resolvedTarget(this, 'blue');
-    assert.deepEqual(resolved.fixed, ['p1', 'p2 p3']);
-    assert.deepEqual(resolved.args, expected);
-    return 'skipped';
-  }
+  // 解決フェーズが組み立てた引数の並び(固定引数 + PARAM)
+  const resolved = resolvedTarget(this, 'blue');
+  assert.deepEqual(resolved.fixed, ['p1', 'p2 p3']);
+  assert.deepEqual(resolved.args, expected);
+  // 実装が実際に受け取った引数(実装は 1 回実行され、Runner Result が公開されている)
   assert.ok(fs.existsSync(record), `the implementation should be executed and record its arguments\n${dump(this)}`);
   const [count, ...received] = fs.readFileSync(record, 'utf8').split('\n').slice(0, -1);
   assert.equal(count, '4');
   assert.deepEqual(received, expected);
-  return undefined;
+  assert.equal(fs.readFileSync(path.join(slotDir(this, 'blue'), 'exitcode.txt'), 'utf8'), '0\n', dump(this));
 });
 
 // ---- SPEC-004-04-1(@atdd_SPEC-004-04-1) ----

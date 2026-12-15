@@ -52,3 +52,15 @@ parallel_run_repo_mark_running() {
     "run_id=$2" || return $?
   rdb_client_require_rows
 }
+
+# 並行稼働実行の状態遷移 RUNNING → COMPLETED(条件付き UPDATE。WHERE run_id=? AND status='RUNNING')。
+# background slot をリランした run の終端で slot runner が行う(仕様: UC「実装スクリプトを実行して Runner Result を出力する」
+# spec.md「状態遷移一覧」並行稼働実行 / _model-summary.yaml tables.parallel_runs)。0 件は遷移していないとして返す
+# 引数: conn_ref run_id completed_at(ローカル日時)
+# 戻り値: rdb_client_run と同じ / RDB_CLIENT_STATUS_NO_ROWS … 0 件
+parallel_run_repo_mark_completed() {
+  rdb_client_run "$1" "UPDATE parallel_runs SET status = 'COMPLETED', completed_at = :'completed_at'
+WHERE run_id = :'run_id' AND status = 'RUNNING' RETURNING run_id;" \
+    "run_id=$2" "completed_at=$3" || return $?
+  rdb_client_require_rows
+}

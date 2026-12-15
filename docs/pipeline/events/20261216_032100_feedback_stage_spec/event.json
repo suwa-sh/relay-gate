@@ -1,0 +1,281 @@
+{
+  "event_id": "20261216_032100_feedback_stage_spec",
+  "type": "feedback_stage_completed",
+  "run_id": "feedback-20261216_restart_same_run_execution_target-20261216_020042-11556",
+  "attempt": 1,
+  "created_at": "2026-12-16T03:20:00Z",
+  "stage": "spec",
+  "direct_work_unit_ids": [
+    "CR-5ebe8db7-003#1"
+  ],
+  "causal_work_unit_ids": [
+    "CR-5ebe8db7-003#1"
+  ],
+  "work_unit_results": [
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "disposition": "applied",
+      "reason": "同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で動き、保存済みの execution-spec.json の自 slot の節は使わず変えもしないこと、再起動の前にジョブマップを変更していると保存済みの節と実際に動かした実行先が食い違いうること、この再起動はリラン(background-rerun.sh の復元起動)に当たらないことを、CLI 契約 runner IF の idempotency と UC「execution-spec.json を確定保存する」の spec.md(概要・分岐条件「実行設定の確定条件」)/ tier-facade.md(クラッシュ耐性・ビジネスルール)に明記した(2026-12-16 利用者決定。案 A)。Step6.5 反証レビューの指摘で、実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足した。動き・操作・結果、既存シナリオの When / Then、シナリオ名、受入基準(USDM)、RDRA は変えない。方針資料の「リラン時の正本」は新しい run_id の復元起動を指し、保存済みの節を上書きしないため方針と食い違わない。判断は spec-decision-048",
+      "artifact_refs": [
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/spec-event.yaml",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/_cross-cutting/api/cli-command-contract.yaml",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/decisions/spec-decision-048.yaml"
+      ]
+    }
+  ],
+  "reconciliation_results": [
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "status": "changed",
+      "reason": "同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で動き、保存済みの execution-spec.json の自 slot の節は使わず変えもしないこと、再起動の前にジョブマップを変更していると保存済みの節と実際に動かした実行先が食い違いうること、この再起動はリラン(background-rerun.sh の復元起動)に当たらないことを、CLI 契約 runner IF の idempotency と UC「execution-spec.json を確定保存する」の spec.md(概要・分岐条件「実行設定の確定条件」)/ tier-facade.md(クラッシュ耐性・ビジネスルール)に明記した(2026-12-16 利用者決定。案 A)。Step6.5 反証レビューの指摘で、実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足した。動き・操作・結果、既存シナリオの When / Then、シナリオ名、受入基準(USDM)、RDRA は変えない。方針資料の「リラン時の正本」は新しい run_id の復元起動を指し、保存済みの節を上書きしないため方針と食い違わない。判断は spec-decision-048",
+      "artifact_refs": [
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/spec-event.yaml",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/_cross-cutting/api/cli-command-contract.yaml",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/decisions/spec-decision-048.yaml"
+      ]
+    }
+  ],
+  "work_unit_evidence_refs": [
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/spec-event.yaml",
+      "sha256": "1424c3dd3e281bf710e95c3a235bdc8c9e500435d9d866c1edb790307bf8da1b"
+    },
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/_cross-cutting/api/cli-command-contract.yaml",
+      "sha256": "53b742a9f9add4c45fe0a3cd1a710df93cd5ae50bb9baf5f3afdc7c57627a67e"
+    },
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md",
+      "sha256": "86300428444efcffcaea7389bf21abe9eb190b2ad1942433d37f9d2e949c362b"
+    },
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md",
+      "sha256": "67bc7c14825273539f9015f525bd3d724291eaa515af7bd1f8209bca0fa0283d"
+    },
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md",
+      "sha256": "c458c5b473621fc82732779bcbe6ab849318dec34c22be6904c50634774ebc3d"
+    },
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md",
+      "sha256": "e755adff5577f3d06b5dd8e853a0c82a479ce2101b025cb0f6a762983f660a4a"
+    },
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/decisions/spec-decision-048.yaml",
+      "sha256": "4906a415f14e3848749fb98b5115a9e331065c035d3dbfd2da6470f1528627c6"
+    }
+  ],
+  "domain_event_refs": [
+    {
+      "path": "specs/events/20261216_032000_feedback_restart_same_run_execution_target/spec-event.yaml",
+      "sha256": "1424c3dd3e281bf710e95c3a235bdc8c9e500435d9d866c1edb790307bf8da1b"
+    }
+  ],
+  "feedback_request": {
+    "feedback_request_id": "20261216_restart_same_run_execution_target",
+    "input_sha256": "901e3d465e13a422e674a70576adcc20eef79dc765b6e733ab081587b93967a4",
+    "request_ids": [
+      "CR-5ebe8db7-003"
+    ],
+    "work_unit_ids": [
+      "CR-5ebe8db7-003#1"
+    ]
+  },
+  "post_execution_basis": {
+    "repository_head": "38d0ae8151cc75b26ab70df924b302154b85bd3d",
+    "latest_domain_event_ids": {
+      "requirements": {
+        "rdra/events": "20261116_013000_feedback_standard_runner_job_map_location",
+        "usdm/events": "20261116_013000_feedback_standard_runner_job_map_location"
+      },
+      "quality_attributes": {
+        "nfr/events": "20261116_014000_feedback_standard_runner_job_map_location"
+      },
+      "architecture": {
+        "arch/events": "20261116_015000_feedback_standard_runner_job_map_location"
+      },
+      "infrastructure": {
+        "infra/events": "20261116_020000_feedback_standard_runner_job_map_location"
+      },
+      "design_system": {
+        "design/events": null
+      },
+      "spec": {
+        "specs/events": "20261216_032000_feedback_restart_same_run_execution_target"
+      },
+      "spec_stories": {
+        "design/events": null
+      }
+    },
+    "domain_event_root_snapshots": {
+      "rdra/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "758385a692477c72fdb910828f0f3328da65ea659a5fa76f707933c162707dec",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "a0ccc8f89943b0a769be8be672e1d3cf43c2f3c32a6503a5ef8c801ca22fd9f2"
+      },
+      "usdm/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "1282000f4877536f1163b9adadaa58a8f8cb406f48a7dc741d2853befc0e2775",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "c85fad1166d8725ddf2aa4e1e74932c12fe26eb2420c0f2c1470e97f92f84e7b"
+      },
+      "nfr/events": {
+        "head_event_id": "20261116_014000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "38bb0ee2349828c8a850f4ed85a3f2813526c9c060be368ca21c245e4c1c0cf1",
+        "event_ids": [
+          "20260830_183726_initial_nfr",
+          "20260905_085000_feedback_todo_resolution",
+          "20260907_013000_feedback_todo_followup",
+          "20260907_120000_feedback_abort_consistency",
+          "20260908_013000_feedback_slot_status_wording",
+          "20260921_090000_feedback_impl_feedback_eff24f55",
+          "20261010_201000_feedback_impl_feedback_dcd8234d",
+          "20261101_102000_feedback_impl_feedback_dcd8234d",
+          "20261101_122000_feedback_mail_removal_housekeeping",
+          "20261103_082000_feedback_housekeeping_followups",
+          "20261103_132000_feedback_housekeeping_db_required",
+          "20261115_135000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_014000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "d1aa1df52c9e9d9e880d9b9849c6c10f2532c657565f70af8da17be7065693b2",
+        "latest_tree_sha256": "12490438310ace0b863320236a1aae4659b2f7f60aaf92cbb84bb57b3805d572"
+      },
+      "arch/events": {
+        "head_event_id": "20261116_015000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "0480eec377d4e5171de7f2c280f379eec0d8535ab0b1cbbffbb4dc288f314ab7",
+        "event_ids": [
+          "20260830_184457_initial_arch",
+          "20260830_202427_arch_infra_feedback_20260830_190412_infra_product_design",
+          "20260905_091000_feedback_todo_resolution",
+          "20260907_015000_feedback_todo_followup",
+          "20260907_122000_feedback_abort_consistency",
+          "20260908_015000_feedback_slot_status_wording",
+          "20260921_092000_feedback_impl_feedback_eff24f55",
+          "20261010_202000_feedback_impl_feedback_dcd8234d",
+          "20261101_103000_feedback_impl_feedback_dcd8234d",
+          "20261101_123000_feedback_mail_removal_housekeeping",
+          "20261103_083000_feedback_housekeeping_followups",
+          "20261103_133000_feedback_housekeeping_db_required",
+          "20261115_140000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_015000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "a1c8751a87e69b96af7148ec69704a5989b317882662b86ba02b5411f0c8104f",
+        "latest_tree_sha256": "d60f3ea6cc61bdede57012574e0abe7c18b91176381d2305d1720e8630d0f892"
+      },
+      "infra/events": {
+        "head_event_id": "20261116_020000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "093f75bf0de2b6bf432bccd8cdf7cbdb002d7eaa85880c2be290d38c8fbff5e9",
+        "event_ids": [
+          "20260830_190412_infra_product_design",
+          "20260905_093000_feedback_todo_resolution",
+          "20260907_021000_feedback_todo_followup",
+          "20260907_124000_feedback_abort_consistency",
+          "20260908_021000_feedback_slot_status_wording",
+          "20260921_094000_feedback_impl_feedback_eff24f55",
+          "20261010_203000_feedback_impl_feedback_dcd8234d",
+          "20261101_104000_feedback_impl_feedback_dcd8234d",
+          "20261101_124000_feedback_mail_removal_housekeeping",
+          "20261103_084000_feedback_housekeeping_followups",
+          "20261103_134000_feedback_housekeeping_db_required",
+          "20261104_091000_feedback_external_review_fixes",
+          "20261104_101000_feedback_rapid_env_deploy_check",
+          "20261105_091000_feedback_final_env_per_segment",
+          "20261105_111000_feedback_single_management_db",
+          "20261115_141000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_020000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "b89c15113e8ee255c81265f99e8a49d0d68b4582ba29da67e0c5b8e6a4387725",
+        "latest_tree_sha256": "4fecf467480b70fb9074010cc475dc5e9275ab6fc71a422ce203e93ae5e4ebd6"
+      },
+      "design/events": {
+        "head_event_id": null,
+        "head_event_sha256": null,
+        "event_ids": [],
+        "event_set_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "latest_tree_sha256": null
+      },
+      "specs/events": {
+        "head_event_id": "20261216_032000_feedback_restart_same_run_execution_target",
+        "head_event_sha256": "501aeaccdd2bd60fd36b3fb3ee86b169f07084df85fd5043fd0ee6aad52bf1bb",
+        "event_ids": [
+          "20260830_202851_spec_generation",
+          "20260905_100000_feedback_todo_resolution",
+          "20260907_024000_feedback_todo_followup",
+          "20260907_131000_feedback_abort_consistency",
+          "20260908_024000_feedback_slot_status_wording",
+          "20260908_062000_feedback_spec_machine_readable",
+          "20260917_050000_feedback_impl_feedback_fd678b04",
+          "20260917_100000_feedback_impl_feedback_fd678b04_cycle2",
+          "20260921_100000_feedback_impl_feedback_eff24f55",
+          "20260923_112000_feedback_impl_feedback_eff24f55_cycle2",
+          "20261010_204000_feedback_impl_feedback_dcd8234d",
+          "20261027_055000_feedback_impl_feedback_dcd8234d",
+          "20261101_105000_feedback_impl_feedback_dcd8234d",
+          "20261101_125000_feedback_mail_removal_housekeeping",
+          "20261103_085000_feedback_housekeeping_followups",
+          "20261103_135000_feedback_housekeeping_db_required",
+          "20261103_151000_feedback_env_duplicate_key",
+          "20261104_092000_feedback_external_review_fixes",
+          "20261104_102000_feedback_rapid_env_deploy_check",
+          "20261105_092000_feedback_external_review_round2",
+          "20261105_112000_feedback_single_management_db",
+          "20261110_153000_feedback_impl_feedback_dcd8234d",
+          "20261115_142000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261115_164000_feedback_runner_relative_path",
+          "20261116_010000_feedback_impl_feedback_fd678b04_cycle4",
+          "20261116_021000_feedback_standard_runner_job_map_location",
+          "20261123_201000_feedback_impl_feedback_7c41c7cd",
+          "20261215_131000_feedback_impl_feedback_43850d68",
+          "20261216_015000_feedback_impl_feedback_5ebe8db7",
+          "20261216_032000_feedback_restart_same_run_execution_target"
+        ],
+        "event_set_sha256": "f3f934a473c5609f71699fe44c9db4052a5b2f5329a4d61c28d41e765b962402",
+        "latest_tree_sha256": "2bc9a1b5e94bfe03a605c0192d95f096af7c8ef0ece1e3cc69c0446a876fa420"
+      }
+    }
+  }
+}

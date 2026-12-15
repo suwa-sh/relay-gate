@@ -1,0 +1,30 @@
+round: 1
+findings:
+  - id: R-1
+    viewpoint: 4
+    severity: major
+    target: "実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md"
+    claim: "実装を起動する UC のシーケンス図の通常起動の分岐が「前 UC の ExecutionTarget と保存済み spec を使う」と書いており、同じ run_id / role の通常起動の再起動で保存済みの節を実装の起動に使うと読める。今回 CLI 契約と UC「execution-spec.json を確定保存する」に足した「保存済みの節は実装の起動に使わず、そのときのジョブマップから解決した実行先で動く」と食い違い、実装を起動する側の仕様から 1 つの意味に読み取れない。"
+    evidence: "同ファイル 74 行目 `UC->>UC: 前 UC の ExecutionTarget と保存済み spec を使う`(else 通常起動の分岐)。対して CLI 契約 runner IF の idempotency(494 行目)は「保存済みの execution-spec.json の自 slot の節(slots.<role>)は実装の起動に使わず」、確定保存 UC の spec.md 概要と分岐条件「実行設定の確定条件」も同じ内容。runner_spec_library の example(476 行目)も「EXECUTION_TARGET_* と ARGUMENT_LIST で独自の起動方式の実装を起動する」。"
+    suggested_fix: "74 行目を「前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)」のように、通常起動では解決結果だけで実装を起動することが読み取れる文言に直す。動き・操作・結果は変えない。"
+  - id: R-2
+    viewpoint: 4
+    severity: minor
+    target: "実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md"
+    claim: "実装を起動する UC の tier の冪等性は「started-at.txt だけがある場合、通常起動では上書きして再実行する」とだけ書き、そのとき実装を動かす実行先(そのときのジョブマップの解決結果か、保存済みの節か)を書いていない。この再起動の規則を実際に使うのはこの UC なので、今回明記した規則への参照が無いと、実装者が確定保存 UC まで辿らずに判断することになる。"
+    evidence: "同ファイル 53 行目の冪等性。今回の変更は CLI 契約 runner IF の idempotency と確定保存 UC の spec.md / tier-facade.md だけに入っている。"
+    suggested_fix: "53 行目の「通常起動では上書きして再実行する」の後に「実装はそのときのジョブマップから解決した実行先で動き、保存済みの execution-spec.json の自 slot の節は使わない(CLI 契約 runner IF の idempotency)」と参照を足す。"
+  - id: R-3
+    viewpoint: 4
+    severity: minor
+    target: "実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md"
+    claim: "概要は対象の再起動を「前回の runner が保存の後・公開の前に停止し、started-at.txt だけがあり」と書くが、started-at.txt は保存の後の「SSH 実行の直前」に書くため、保存の後・started-at.txt を書く前に止まった runner(自 slot の節はあるが started-at.txt も無い)はこの括弧の条件に当たらない。動きは同じ(解決結果で動き、節は使わず変えない)はずだが、文言からはこの場面の扱いが読み取れない。CLI 契約の idempotency と tier-facade.md のクラッシュ耐性も条件を「started-at.txt だけがあり」に限っている。"
+    evidence: "実装 UC tier-facade.md 39 行目「started-at.txt | SSH 実行の直前」、CLI 契約 artifact_layout(1799 行目)「起動時刻。SSH 実行直前」。保存は「runner の解決直後、実装実行前」(確定保存 UC spec.md 99 行目)。"
+    suggested_fix: "条件を「exitcode.txt も aborted.txt も無い(started-at.txt の有無によらない)」と書くか、「自 slot の節が既にある通常起動では」を主語にして、started-at.txt を書く前に止まった場合も同じ扱いであることが読み取れるようにする。動き・操作・結果は変えない。"
+resolved:
+  - id: R-1
+    resolution: "fixed: 実装を起動する UC の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)」に直した。動き・操作・結果は変えない。判断記録 048 の 2"
+  - id: R-2
+    resolution: "fixed: 実装を起動する UC の tier-facade.md の冪等性に「このとき実装はそのときのジョブマップから解決した実行先で動き、保存済みの execution-spec.json の自 slot の節は使わない(CLI 契約 runner IF の idempotency)」を足した。判断記録 048 の 2"
+  - id: R-3
+    resolution: "fixed: CLI 契約の idempotency、確定保存 UC の spec.md(概要・分岐条件)と tier-facade.md(クラッシュ耐性)の再起動の条件を「exitcode.txt も aborted.txt も無い(started-at.txt があるかどうかによらない)」に広げて書いた。動きは変えない。判断記録 048 の 1"

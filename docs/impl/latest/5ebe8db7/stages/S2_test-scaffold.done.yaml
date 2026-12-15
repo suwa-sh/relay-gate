@@ -1,0 +1,133 @@
+stage: S2
+uc_id: 5ebe8db7
+manifest_sha256: 5247b0dd743f9df18c6aa0a7fc35cdd6f3afbee1ab0d3f04f7f44783b88359b4
+manifest_projection: v2
+result: pass
+scaffold_mode: scoped_rerun
+rerun: true
+rerun_reason: "2026-12-16 の仕様反映(spec.md / tier-facade.md / CLI コマンド契約の変更)による stale 再実行。同じ attempt(1)で S2 からやり直す"
+branch_slug: execute-implementation-and-publish-runner-result
+tiers:
+  - tier-facade
+scaffold_scope:
+  tiers:
+    - tier-facade
+  uc_feature: regenerated
+  atdd: untouched
+red_baseline_note: "scoped 再実行のため red baseline は done 条件にしていない(実装が残っている)。代わりに、更新した feature が parse でき実行できること、fail が未実装を理由とするものだけであることを確認した"
+transcription_check:
+  method: "仕様の gherkin ブロックをスクリプトで取り出し、# で始まる出典コメント行と空行を除いた feature の本文と行単位で比べた。更新前は差分 13 行、更新後は 4 ファイルとも差分 0 行"
+  files:
+    - feature: features/uc/execute-implementation-and-publish-runner-result.feature
+      source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#E2E完了条件(BDD)"
+      changed_lines: 1
+      verbatim: true
+    - feature: facade/features/execute-implementation-and-publish-runner-result.feature
+      source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#ティア完了条件(BDD)"
+      changed_lines: 8
+      verbatim: true
+    - feature: features/uc/persist-execution-spec.feature
+      source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#E2E完了条件(BDD)"
+      changed_lines: 1
+      verbatim: true
+      note: "前の機能 43850d68 の feature。この機能が公開した要望で前提が 1 行増えたため追従した"
+    - feature: facade/features/persist-execution-spec.feature
+      source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#ティア完了条件(BDD)"
+      changed_lines: 2
+      verbatim: true
+      note: "前の機能 43850d68 の feature。Given の文面が 2 か所変わったため追従した"
+  unchanged: "When / Then / Scenario 名 / Scenario の件数は変わっていない(tier 16 件、UC 15 件)"
+step_skeletons:
+  method: "cucumber の --dry-run で定義の無い step を洗い出し(tier 10 step / UC 2 step)、新しい文面だけを 'not implemented: <step 文言>' を投げる Given として既存の step ファイルの末尾へ足した。既存の step 定義・補助・単体テストは 1 行も変えていない。古い文面の定義は残っており、feature からは使われない"
+  added:
+    - file: facade/features/steps/execute-implementation-and-publish-runner-result.steps.js
+      count: 5
+      texts:
+        - "環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している"
+        - "host=127.0.0.1 user=<user> を解決するジョブマップがあり、その接続先への SSH 接続は失敗する(ssh が 255 で終わる)"
+        - "環境変数 RAPID_CROSSCHECK_MODE=background で runner を起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)"
+        - "環境変数 RAPID_CROSSCHECK_MODE=background で runner を --execution-spec 付きで起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)"
+        - "環境変数 RAPID_CROSSCHECK_MODE=background で runner を --mode background で起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)"
+    - file: facade/features/steps/persist-execution-spec.steps.js
+      count: 1
+      texts:
+        - "execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt も aborted.txt もまだ無い"
+    - file: features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+      count: 1
+      texts:
+        - "green のジョブマップが host=host-unreachable user=batch を解決する"
+    - file: features/uc/steps/persist-execution-spec.steps.js
+      count: 1
+      texts:
+        - "Runner Result はまだ公開されていない(前回の runner が保存の後・公開の前に停止した。green/ に exitcode.txt も aborted.txt もまだ無い)"
+  follow_up:
+    - "S4 の再実行: tier の 6 step は、古い文面の定義の中身を新しい文面へ移し、古い定義と skeleton を消す"
+    - "S6 の再実行: UC の 2 step も同じ。『Runner Result はまだ公開されていない』は、いま前の Given が行っている公開済み 3 ファイルの削除をこの step へ移す"
+tdd:
+  added: 0
+  note: "単体テストは足していない。今回の仕様反映は前提の文面と説明の追記だけで、動き・操作・結果は変わらないため、足すべき未実装の振る舞いが無い"
+red_detail:
+  red_total: 11
+  undefined_steps: 0
+  ambiguous_steps: 0
+  parse_errors: 0
+  red_is_not_implemented: true
+  by_stage:
+    - stage: tier_bdd
+      red: 9
+      breakdown: "この機能の feature 7 件(SSH 実行 1 / SSH 接続失敗 1 / 速報クロスチェック有効の通常起動 3 / 復元起動 1 / --mode background 1)+ 前の機能の persist-execution-spec 2 件"
+    - stage: uc_bdd
+      red: 2
+      breakdown: "この機能の『SSH 失敗でも 3 ファイルを揃える(SPEC-003-02)』1 件 + 前の機能の『既存の節は上書きしない(SPEC-004-03)』1 件"
+    - stage: atdd
+      red: 0
+    - stage: tdd
+      red: 0
+  reason: "11 件とも、今回足した skeleton の 'not implemented: <step 文言>' で fail する。実装が後続の S4 / S6 の再実行で追従する予定のもので、パースエラー・設定ミスによる fail は無い"
+test_runs:
+  - stage: tier_bdd
+    tier: tier-facade
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 1
+    summary: "197 scenarios (188 passed, 9 failed), 1646 steps (1610 passed, 27 skipped, 9 failed)"
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc"
+    exit_code: 1
+    summary: "124 scenarios (121 passed, 1 skipped, 2 failed), 943 steps (931 passed, 10 skipped, 2 failed)。skipped の 1 件は既存の保留(完了通知の送信。71e88789 の担当)"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd --tags \"@atdd_SPEC-003-01-1 or @atdd_SPEC-003-01-2 or @atdd_SPEC-003-01-3 or @atdd_SPEC-003-02-1 or @atdd_SPEC-003-03-1 or @atdd_SPEC-003-04-1 or @atdd_SPEC-004-02-1 or @atdd_SPEC-004-04-3 or @atdd_SPEC-005-02-9 or @atdd_SPEC-005-04-1 or @atdd_SPEC-005-06-4 or @atdd_SPEC-011-06-3\""
+    exit_code: 0
+    summary: "12 scenarios (11 passed, 1 skipped), 72 steps (71 passed, 1 skipped)。skipped の 1 件は既存の保留(SPEC-005-02-9 の速報比較依頼の作成。別の機能の担当)"
+    executed_matches_atdd_scenarios: true
+  - stage: tdd
+    tier: tier-facade
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 0
+    summary: "913 tests, 913 ok"
+format_check:
+  tier: tier-facade
+  command: "shfmt -d ."
+  exit_code: 0
+lint:
+  tier: tier-facade
+  command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+  exit_code: 0
+dom_snapshot_tests: not_applicable
+atdd_note: "features/atdd は本文も step も触っていない。受入基準の出典(docs/usdm)は今回の仕様反映で変わっていない"
+issues:
+  new: []
+  existing:
+    - path: docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md
+      note: "Then の担当は変わっていないため、他の機能にまたがる Scenario の一覧はそのまま有効。この中の『port=9 の接続拒否の読み替え』と『RAPID_CROSSCHECK_RUNNER に実行できるスタブを渡す』は、今回の仕様反映で仕様の文面になった"
+    - path: docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md
+      note: "要望どおり仕様の前提に 1 行足された。feature は追従済み"
+observations:
+  - "tier の SSH 接続失敗の Scenario は、接続先の user が batch 固定から <user> の書き方に変わった。Then 側は変わっていないため、S4 で step を移すときに user の値を Then の期待と合わせる"
+  - "時間を確かめるテスト、MB 級の入力を作るテストは書いていない"
+  - "cucumber と bats は 1 つずつ直列に実行した。macOS の手元で実行した"
+completed_at: '2026-12-16T02:45:00+09:00'
+completed_by: dist-impl-implement@0.15.0

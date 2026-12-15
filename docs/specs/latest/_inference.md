@@ -707,3 +707,32 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 方針資料との照合: 2 件とも方針資料に記載が無く、食い違いは無い。欠落を off とみなさないことは「off は feature flag で選ぶ値」と合う
 - 実装との差分: 2 件とも、実装の説明欄の原文と変更要求に書かれた、いまの実装の形を仕様にした。ただし保存の段を実装の実行の段の検査(off 以外のときの `RAPID_CROSSCHECK_RUNNER` と rapid-crosscheck.env)より前に置く順は、説明欄の「解決の直後、実装の実行の前」に合わせて決めたもので、コードでは確かめていない
 - Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`
+
+## 差分更新履歴(event 20261216_015000_feedback_impl_feedback_5ebe8db7)
+
+- trigger_event: `specs:20261215_131000_feedback_impl_feedback_43850d68`(上流は今回どれも変わらない。spec だけの差分更新)
+- design_available: false(引数で指定)。UC ツリー(34 UC / 8 BUC / 6 業務)とティア構成は不変。RDRA の要素の追加なし(網羅率の分母・分子は変わらない)
+- 反映した決定(利用者決定 2026-12-16。シナリオの前提の文言だけを直し、操作と結果は変えない):
+
+| 決定 | 仕様で決めたこと | 正本 | 判断記録 |
+|---|---|---|---|
+| シナリオ「既存の節は上書きしない」の前提 | 前提に「Runner Result はまだ公開されていない(保存の後・公開の前に停止。exitcode.txt も aborted.txt もまだ無い)」を足す。tier 側の再起動の 2 場面も同じ書き方にそろえる。受入基準の文言は不変 | UC「execution-spec.json を確定保存する」の spec.md / tier-facade.md | spec-decision-046 |
+| SSH 接続失敗・SSH 失敗・off 以外の起動の場面の前提 | port の記載を外し host / user と「SSH 接続は失敗する(ssh が 255 で終わる)」で書く。user=batch を前提に足す。off 以外の起動に「RAPID_CROSSCHECK_RUNNER は実行できる実体を指す」を足す。SSH の失敗・成功の tier 場面に RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を足す | UC「実装スクリプトを実行して Runner Result を出力する」の spec.md / tier-facade.md | spec-decision-047 |
+
+- 影響した UC: execution-spec.json を確定保存する(spec / tier-facade)、実装スクリプトを実行して Runner Result を出力する(spec / tier-facade)。横断(CLI 契約・USDM 受入基準対応表・トレーサビリティ)は不変
+- 方針資料との照合: 実行先はジョブマップで解決し、ポートの指定は方針に無い。一度だけ確定し上書きしない記述とも食い違わない
+- Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`
+
+## 差分更新履歴(event 20261216_032000_feedback_restart_same_run_execution_target)
+
+- trigger_event: `specs:20261216_015000_feedback_impl_feedback_5ebe8db7`(上流は今回どれも変わらない。spec だけの差分更新)
+- design_available: false(引数で指定)。UC ツリー(34 UC / 8 BUC / 6 業務)とティア構成は不変。RDRA の要素の追加なし(網羅率の分母・分子は変わらない)
+- 反映した決定(利用者決定 2026-12-16、案 A。動き・操作・結果・受入基準は変えず、文章で明記するだけ):
+
+| 決定 | 仕様で決めたこと | 正本 | 判断記録 |
+|---|---|---|---|
+| 同じ run_id の通常起動の再起動で実装を動かす実行先 | exitcode.txt も aborted.txt も無い再起動(started-at.txt の有無によらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で動く。保存済みの節は使わず変えない。再起動の前にジョブマップを変更していると食い違いうる。この再起動はリランに当たらない | CLI 契約 runner IF の idempotency、UC「execution-spec.json を確定保存する」の spec.md / tier-facade.md | spec-decision-048 |
+
+- 影響した UC: execution-spec.json を確定保存する(spec / tier-facade)、実装スクリプトを実行して Runner Result を出力する(spec のシーケンス図の通常起動の分岐の文言 / tier-facade の冪等性に参照。反証レビューの指摘)。横断は CLI 契約(cli-command-contract.yaml)の runner IF の idempotency だけ。USDM 受入基準対応表・トレーサビリティは不変
+- 方針資料との照合: 「リラン時の正本」は background-rerun.sh が新しい run_id で復元起動する経路を指し、同じ run_id の通常起動の再起動は対象外。保存済みの節を上書きしないので「job map を変更しても実行済み・リラン対象の設定を上書きしない」と食い違わない
+- Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`

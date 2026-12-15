@@ -1,0 +1,50 @@
+{
+  "schema_version": "distillery.feedback-result/v1",
+  "run_id": "feedback-20261216_restart_same_run_execution_target-20261216_020042-11556",
+  "attempt": 1,
+  "feedback_request_id": "20261216_restart_same_run_execution_target",
+  "input_sha256": "901e3d465e13a422e674a70576adcc20eef79dc765b6e733ab081587b93967a4",
+  "status": "completed",
+  "stages": [
+    {
+      "stage_id": "spec",
+      "state": "succeeded",
+      "event_ids": [
+        "20261216_032100_feedback_stage_spec"
+      ],
+      "direct_work_unit_ids": [
+        "CR-5ebe8db7-003#1"
+      ],
+      "causal_work_unit_ids": [
+        "CR-5ebe8db7-003#1"
+      ]
+    }
+  ],
+  "work_units": [
+    {
+      "work_unit_id": "CR-5ebe8db7-003#1",
+      "disposition": "applied",
+      "reason": "At least one required closure stage changed its domain artifacts.",
+      "artifact_refs": [
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/spec-event.yaml",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/_cross-cutting/api/cli-command-contract.yaml",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md",
+        "specs/events/20261216_032000_feedback_restart_same_run_execution_target/decisions/spec-decision-048.yaml"
+      ]
+    }
+  ],
+  "requests": [
+    {
+      "request_id": "CR-5ebe8db7-003",
+      "work_unit_ids": [
+        "CR-5ebe8db7-003#1"
+      ],
+      "disposition": "applied",
+      "reason": "At least one work unit was applied and all work units completed successfully."
+    }
+  ],
+  "terminal_event_id": "20261216_033000_feedback_run_completed"
+}

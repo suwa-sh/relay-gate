@@ -1,0 +1,111 @@
+stage: "S9"
+step: "review_generated"
+uc_id: "5ebe8db7"
+manifest_sha256: "2d6d3e4a8a86015d7c006071e8ca50fd2ab3d2a289aa5ab41012bfc28259f5a9"
+manifest_projection: v2
+result: pass
+rerun: true
+rerun_reason: "2026-12-16 の仕様反映の後、同一 attempt 内でやり直した。要望 0 件の確認(プルリクエストの許可)のための 2 回目の資料"
+tier_impl_attempt: 1
+review_round: 2
+review_html: "docs/impl/latest/5ebe8db7/review/index.html"
+review_html_note: "gitignore 済みの補助資料(.gitignore の docs/impl/**/review/*.html)。1 回目の資料を上書きした。HTML と画像の SHA は記録しない"
+feedback_request_count: 0
+open_blocker_count: 0
+decision_summary:
+  approval_questions: 1
+  selection_questions: 0
+  assumption_questions: 9
+  recommended_choices: 2
+  note: "問いは 2 問に畳んだ(実装の承認 = プルリクエスト作成の許可 / 回答が必須の前提 9 件)。前提は「前回承認済みの 7 件(変更なし)」と「今回新しく答える 2 件」に分けて示し、9 件とも承認を初期選択にした。個別の却下は名前と種別(実装修正 / 仕様変更)を補足に書く形。仕様への要望は 0 件のため選択の問いは無い"
+  questions:
+    - label: "実装"
+      question: "この実装を承認し、プルリクエストを作ってよいか"
+      choices: ["承認", "差し戻し(直してほしい点を補足に書く)"]
+      recommended: "承認"
+    - label: "前提"
+      question: "仕様に無く実装者が決めた、保存と安全性に関わる 9 件を承認するか"
+      assumptions: ["A-008", "A-012", "A-013", "A-015", "A-016", "A-017", "A-018", "A-023", "A-027"]
+      approved_in_first_review_unchanged: ["A-008", "A-013", "A-015", "A-016", "A-017", "A-018", "A-023"]
+      newly_required: ["A-012", "A-027"]
+      choices: ["9件とも承認", "個別に答える(却下する前提の名前と種別を補足に書く。書かなかった前提は承認)"]
+      recommended: "9件とも承認"
+      rejection_kind_hint: "A-027 はテストの進め方の前提なので、却下するなら「実装修正(テストを直す)」が合うと資料に書いた。A-012 は「仕様変更(確かめ方を仕様で決める)」が合うと書いた"
+  reply_template: "実装=承認 / 前提=9件とも承認"
+  reply_template_note: "道具の既定の書式(機能=A / 相互運用=A / 監査=A / 前提=A-008:承認 ...)は付録 3 に置いた。機能 = 実装の承認、相互運用・監査 = 該当なし"
+  assumption_name_map:
+    "A-008": "SSH で渡すパスの引用"
+    "A-012": "完了通知の送信先を「実行できない」と判定する条件"
+    "A-013": "完了日時を読む時点"
+    "A-015": "1 つ目の更新が失敗しても 2 つ目を試す"
+    "A-016": "2 つの表を別々に更新する"
+    "A-017": "前回の途中の成果物の片付け"
+    "A-018": "二重の復元起動で先の記録を残す"
+    "A-023": "公開できなかった出力を残す"
+    "A-027": "既存のテストで ssh を代役に差し替える"
+feedback_review_evidence:
+  feedback_id: null
+  draft_sha256: null
+  request_count: 0
+  note: "S8 done の feedback_request(feedback_id null / draft_path null / request_count 0)と照合した。下書きは無い。1 回目に公開した 2 件(20261215_162640_impl_feedback_5ebe8db7)は仕様へ反映済みで、資料には反映後の状態だけを載せた"
+implementation_review_evidence:
+  gate_result: "6/6 pass"
+  open_blocker_count: 0
+  open_major_count: 9
+  assumption_evidence_sha256: "984bd114e866cabd2afe6e099d8c728d35fdebb8f61ba4022ea5af41d476fbfc"
+  note: "assumption_evidence_sha256 は validateAssumptions.js evidence tier-facade(attempt 1 の S5 done の assumptions_sha256 と assumption_verdicts_sha256)の出力値。自分では連結していない"
+  gate_note: "6 ゲート = format / lint / tdd / bdd_tier(S4・S5 done)、uc_bdd(S6 done)、atdd(S7 done)。uc_bdd と atdd は保留(skipped)各 1 件を含む pass"
+  open_major_note: "major 9 件(F-008 / F-012 / F-013 / F-015 / F-016 / F-017 / F-018 / F-023 / F-027)は、回答必須の前提 9 件の確認記録(spec_absent)と同じもの"
+assumptions_shown:
+  count: 27
+  answer_required: 9
+  answer_optional: 18
+  verdicts: "consistent 3 / spec_absent 24 / contradicts 0 / unlisted 0"
+  shown_as: "新しい 2 件は名前つきの表(何をそう決めたか / なぜ / 別の選び方 / 必須になった理由と却下の種別)。前回承認済みの 7 件は 1 回目と同じ文面の表。残り 18 件は分類別の件数と代表例。27 件の一覧と ID は付録 1 だけ"
+  alternatives_column_note: "「別の選び方をすると何が変わるか」の列は資料の作成者の見込みで、試していない。HTML でも推測と明示した"
+disclosed_limits:
+  - "Linux では未実行(macOS だけ)。プルリクエストの CI で確かめる"
+  - "実ホストへの SSH 接続は確かめていない(ssh は代役)"
+  - "保留 2 件(完了通知の送信 → 完了通知の機能で解除 / 速報比較依頼の作成 → 依頼作成の機能で解除)"
+  - "完了通知の送信は作っていない(完了通知の機能の担当)"
+  - "1 回目の確認の前に 1 回、ssh の代役を置く前に単体テストを全件実行し、仕様の例示のホスト名へ ssh を試みた(接続は成立していない)。見張りの ssh による漏れの確認は、今回のやり直しでは流し直していない"
+facts_reported_only:
+  - "テストの件数と結果、独立検証の件数は done と findings からの転記。この段では流し直していない"
+  - "ssh を 1 回試みたこと自体は 1 回目の dispatch の記載による。HTML では「報告のみ」と表示した"
+  - "1 回目の資料にあったコード品質ゲートの行は、やり直した回の記録に無いため載せていない"
+facts_verified_in_this_stage:
+  - "git diff 037770f..6708c6a = 591 files changed, 83177 insertions, 204 deletions。うち docs/specs が 449 ファイル"
+  - "facade/src は 1 回目の確認の時点(38d0ae8)から差分 0 行。1 回目の後に変わったテストは facade と features の 9 ファイル(71 行の追加、32 行の削除)"
+  - "動かし方の手順(標準の slot runner をローカル実行で 1 回動かす)を macOS の一時ディレクトリでもう一度実行し、runner の終了コード 3、3 ファイルと started-at.txt、実行ログ 4 行を確かめた。ssh と管理 DB は使っていない"
+  - "回答必須の判定(spec_absent かつ実装者か検証の分類が security / persistence)を assumptions と assumption_verdicts から読み、9 件と一致した"
+validators:
+  - name: "human-html-review validate.py"
+    result: "VALID"
+    errors: 0
+    warnings: 0
+  - name: "dist-impl-review validateReviewHtml.js"
+    result: "pass"
+    exit_code: 0
+diagrams:
+  count: 4
+  types: ["flowchart", "architecture", "flowchart", "architecture"]
+  titles: ["現在地", "実装の構成", "処理フロー", "データフロー"]
+  diagram_design: "~/.claude/skills/diagram-design の存在を確かめた。現在地の図だけを同じ文法で描き直し、ほかの 3 枚は 1 回目の図のまま。今回読み直したのは SKILL.md の冒頭と type-flowchart.md で、style-guide.md と type-architecture.md は読み直していない"
+visual_check:
+  method: "ローカルの Chrome を headless で起動して撮影した(1440px、暗い配色)"
+  confirmed:
+    - "最初の画面に「いま何の話か」「ユーザーにお願いしたいこと」「答え方(回答文とコピーボタン)」が入る"
+    - "描き直した現在地の図(斜め線・線の重なり・接続点の共有・箱の裏を通る線なし、ラベルと線の間隔あり)と、判断サマリ・前提の表の冒頭"
+  not_confirmed:
+    - "幅 390px、明るい配色、ページ後半(変えていない図 3 枚)は今回は見ていない"
+    - "選択を変えたときの回答文の変化と、コピーボタンを押した結果は操作して確かめていない(スクリプトは base.html と同一で validate.py の照合に合格)"
+  showme_published: false
+html_size_bytes: 101661
+external_resources: 0
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  git_commands_executed: "書き込みの git は実行していない(読み取りの diff / log / merge-base / check-ignore だけ)"
+  tests_run: false
+  write_set: ["docs/impl/latest/5ebe8db7/review/index.html", "docs/impl/latest/5ebe8db7/stages/S9_review_generated.done.yaml"]
+completed_at: "2026-12-16T03:20:00+09:00"
+completed_by: "dist-impl-review@0.15.0"

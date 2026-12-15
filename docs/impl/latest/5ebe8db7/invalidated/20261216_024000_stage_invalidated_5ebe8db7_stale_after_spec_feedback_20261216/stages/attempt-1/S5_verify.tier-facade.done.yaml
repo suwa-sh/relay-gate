@@ -1,0 +1,35 @@
+stage: 'S5'
+tier: 'tier-facade'
+attempt: 1
+uc_id: '5ebe8db7'
+manifest_sha256: '8a6e07d43bd07869435611825f4e093e16f596def6dcf77cc0665e761947e73c'
+manifest_projection: 'v2'
+result: 'pass'
+open_blockers: 0
+summary:
+  blocker: 0
+  major: 7
+  minor: 23
+gate_reexec:
+  format: 'pass'
+  lint: 'pass'
+  tdd: 'pass'
+  bdd_tier: 'pass'
+test_counts:
+  tdd_passed: 913
+  bdd_scenarios_passed: 197
+  bdd_steps_passed: 1644
+environment_failures: []
+environment_probe: 'PATH上の必須バイナリを確認。一時PostgreSQLをinitdbとpg_ctlで起動しSELECT 1成功後に停止。SSHはPATHスタブで隔離。'
+assumptions_sha256: 'bc447506fbd6c95e8d802c75ec1cd95a2706c45f132e50a926abe0ec6ed77adb'
+assumption_verdicts_sha256: '6651961607de6f4f69648ec8bf7ee988ab5e3224652f23c8a757be1d17cf5b95'
+assumption_verdicts_summary:
+  consistent: 5
+  spec_absent: 22
+  contradicts: 0
+  unlisted: 0
+findings_path: 'docs/impl/latest/5ebe8db7/stages/attempt-1/S5_verify.tier-facade.findings.yaml'
+validation_note: '同梱の簡易YAMLパーサーは引用符のエスケープを復号しないため、A-008の前提文だけはブロック文字列で保存。flow mappingは未使用。他の文字列は引用符で囲み、2ファイルともpython3 yaml.safe_load成功。'
+result_note: '誤結果・データ破壊の仕様違反は未検出。major7件は仕様に明記されていない永続化・安全性上の前提。minorは前提・復唱・分類差とテスト構造の改善提案。完了通知の送信は確定済みの対象範囲外。'
+completed_at: '2026-12-15T06:58:15.415257+00:00'
+completed_by: 'dist-impl-verify@0.15.0'

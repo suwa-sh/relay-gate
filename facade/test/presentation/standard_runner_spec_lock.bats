@@ -4,7 +4,8 @@
 # 仕様: tier-facade.md「出力契約」(成果物のパーミッション 0640 / 終了コード 6 と stderr.log の文言)「UC ロジック」
 #       (書き込み手順 1〜5: mkdir lock、0.5 秒待って再試行、mtime が 60 秒より古い lock の強制取得、.tmp → mv、lock の解放 /
 #       エラーハンドリング: 実行ログに ERROR を 1 回、Runner Result を揃えて 6 / 冪等性: blue と green の同時保存で両節が揃う)。
-# 保存に成功した後の段(実装の実行)は後続の機能の担当のため、保存に成功する回の runner の終了コードは仮の 6(前提)。
+# 保存に成功した回は、続けて実装を実行する(UC「実装スクリプトを実行して Runner Result を出力する」)。ジョブマップの行は SSH 実行で、
+# PATH の先頭の ssh のスタブ(runner_stubs.bash。終了コード 0)が受けるため、runner の終了コードと exitcode.txt は 0 になる。
 # 保存の成否は execution-spec.json・lock・一時ファイル・実行ログ・Runner Result で判定する。
 # 残留 lock の経過秒数は RELAY_GATE_NOW で現在時刻を固定して作る(sleep しない)。時間を確かめるテスト、大きな入力のテストは書かない。
 # 管理 DB は使わない(RAPID_CROSSCHECK_MODE=off)。書くのは BATS_TEST_TMPDIR だけ。
@@ -17,6 +18,9 @@ ROW_GREEN_9="JOB001,host-green-01,batch,/var/app/work,/opt/app/bin/job001.sh,[],
 ROW_BLUE_9="JOB001,host-blue-01,batch,/var/legacy/work,/opt/legacy/bin/job001.sh,[],0,ssh-key-blue,map-v3"
 
 setup() {
+	# 仕様の例示のホスト名へ実際に接続しない(PATH の先頭に ssh のスタブを置く)
+	load runner_stubs
+	install_ssh_stub
 	HOME_DIR="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 	RUNNER="$HOME_DIR/runners/standard-runner.sh"
 	CONFIG_DIR="$BATS_TEST_TMPDIR/config"
@@ -74,11 +78,11 @@ log_has() {
 	wait "$blue_pid" || blue_status=$?
 	wait "$green_pid" || green_status=$?
 
-	# Assert(保存に失敗していれば終了コード 6 に加えて exitcode.txt=6 と ERROR が残る。ここでは両方とも保存の段を通っている)
-	[ "$blue_status" -eq 6 ]
-	[ "$green_status" -eq 6 ]
-	[ ! -e "$RUN_DIR/blue/exitcode.txt" ]
-	[ ! -e "$RUN_DIR/green/exitcode.txt" ]
+	# Assert(保存に失敗していれば終了コード 6 と exitcode.txt=6 と ERROR が残る。ここでは両方とも保存の段を通り、実装(ssh のスタブ)の終了コード 0 で終わる)
+	[ "$blue_status" -eq 0 ]
+	[ "$green_status" -eq 0 ]
+	[ "$(cat "$RUN_DIR/blue/exitcode.txt")" = "0" ]
+	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "0" ]
 	[ "$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d["slots"]), d["slots"]["blue"]["mode"], d["slots"]["green"]["mode"])' "$SPEC_FILE")" = "['blue', 'green'] foreground background" ]
 	[ ! -e "$RUN_DIR/execution-spec.lock" ]
@@ -95,8 +99,8 @@ log_has() {
 	run_slot_runner green RELAY_GATE_NOW=2026-08-30T11:30:00Z
 
 	# Assert
-	[ "$status" -eq 6 ]
-	[ ! -e "$RUN_DIR/green/exitcode.txt" ]
+	[ "$status" -eq 0 ]
+	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
 	log_has "WARN stale execution-spec lock reclaimed run_id=$RUN_ID age_seconds=120"
 	grep -qE '"finalized_at": "2026-08-30T11:30:00Z"' "$SPEC_FILE"
 	[ ! -e "$RUN_DIR/execution-spec.lock" ]
@@ -113,8 +117,8 @@ log_has() {
 	run_slot_runner green RELAY_GATE_NOW=2026-08-30T11:30:00Z
 
 	# Assert(保存の段を通り、lock もガードも残らない)
-	[ "$status" -eq 6 ]
-	[ ! -e "$RUN_DIR/green/exitcode.txt" ]
+	[ "$status" -eq 0 ]
+	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
 	log_has "WARN stale execution-spec lock reclaim guard removed run_id=$RUN_ID age_seconds=90"
 	log_has "WARN stale execution-spec lock reclaimed run_id=$RUN_ID age_seconds=120"
 	grep -qE '"green"[[:space:]]*:' "$SPEC_FILE"
@@ -137,7 +141,7 @@ log_has() {
 	wait "$releaser"
 
 	# Assert(残留とみなさず、解放されてから取得した)
-	[ "$status" -eq 6 ]
+	[ "$status" -eq 0 ]
 	run ! grep -qF "stale execution-spec lock reclaimed" "$RUNNER_LOG"
 	grep -qE '"green"[[:space:]]*:' "$SPEC_FILE"
 	[ ! -e "$RUN_DIR/execution-spec.lock" ]
@@ -242,8 +246,8 @@ log_has() {
 	run_slot_runner green
 
 	# Assert
-	[ "$status" -eq 6 ]
-	[ ! -e "$RUN_DIR/green/exitcode.txt" ]
+	[ "$status" -eq 0 ]
+	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
 	grep -qE '"green"[[:space:]]*:' "$SPEC_FILE"
 	[ ! -e "$SPEC_FILE.tmp" ]
 }
@@ -253,7 +257,7 @@ log_has() {
 	run_slot_runner green
 
 	# Assert
-	[ "$status" -eq 6 ]
+	[ "$status" -eq 0 ]
 	# shellcheck disable=SC2012  # パーミッションの表記を GNU と BSD で同じ形で読むため ls を使う
 	[ "$(ls -l "$SPEC_FILE" | cut -c1-10)" = "-rw-r-----" ]
 	[ "$(tail -c 1 "$SPEC_FILE" | od -An -c | tr -d ' ')" = '\n' ]
@@ -270,6 +274,6 @@ log_has() {
 	run --separate-stderr env -i "${env_args[@]}" "$RUNNER" --run-id "$RUN_ID" --job-id JOB001 --role green --mode background -- "x y" 'q"r' 20260830
 
 	# Assert
-	[ "$status" -eq 6 ]
+	[ "$status" -eq 0 ]
 	[ "$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps([d["params"], d["slots"]["green"]["fixed_params"]]))' "$SPEC_FILE")" = '[["x y", "q\"r", "20260830"], ["--mode", "a \"b"]]' ]
 }

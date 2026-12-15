@@ -8,8 +8,8 @@
 //     実プロセスとして起動する。終了コード・成果物ファイル・実行ログを見る
 //   - 「解決フェーズまで実行する」: 上と同じ起動(実行ログを見る)に加えて、自作の runner と同じく共通ライブラリ
 //     (facade/lib/runner-resolve.sh)を source して resolve_execution_target を直接呼び、解決結果と引数列を受け取る。
-//     解決結果のうち実行ログに出ない項目(user / script / work_dir / 引数列など)は、後続の機能(execution-spec.json の保存・実装の実行)が
-//     できるまで runner の外から見えないため(docs/impl/latest/7c41c7cd/issues/20261123_142047_cross-uc-scenarios.md の 4)。
+//     解決結果のうち実行ログに出ない項目(user / script / work_dir / 引数列など)を、解決の段だけで確かめるため
+//     (docs/impl/latest/7c41c7cd/issues/20261123_142047_cross-uc-scenarios.md の 4)。
 //     関数の名前・引数・結果の受け取り方は契約 runner IF の standard_runner.runner_resolve_library(spec-decision-042)
 //   - 「CSV 行分解関数 `parse_csv_row` …を呼ぶ」「引数連結関数 `build_argument_list` …を呼ぶ」: 同じ共通ライブラリの関数を直接呼ぶ
 //   - 「自作の runner が … を呼ぶ」: 自作の runner と同じく、別の bash プロセスで lib/runner-resolve.sh を source し、
@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const stubs = require('./support/runner-stubs');
 
 // 配置ディレクトリ(RELAY_GATE_HOME)は tier dir(facade/)。契約 standard_runner.home: runners/ の 1 つ上
 const FACADE_HOME = path.resolve(__dirname, '../..');
@@ -86,16 +87,19 @@ function jobMapEnv(world) {
   return world.jobMapEnv || {};
 }
 
-// facade が runner へ渡すのと同じ環境変数(契約 commands「$BLUE_RUNNER / $GREEN_RUNNER」の environment)。テストのプロセスの環境は引き継がない
+// facade が runner へ渡すのと同じ環境変数(契約 commands「$BLUE_RUNNER / $GREEN_RUNNER」の environment)。テストのプロセスの環境は引き継がない。
+// runner は解決・保存の後に実装を実行する(UC「実装スクリプトを実行して Runner Result を出力する」)ため、PATH の先頭に ssh のスタブを置く
+// (仕様の例示の host-green-01 などへ実際に接続しない)。world.runnerEnvOverrides は、ほかの機能の Given が重ねる環境変数
 function runnerEnv(world, role, overrides) {
   const env = {
-    PATH: process.env.PATH,
+    PATH: stubs.runnerPath(world),
     RELAY_GATE_CONFIG_DIR: world.configDir,
     RELAY_GATE_ARTIFACT_ROOT: artifactRoot(world),
     RELAY_GATE_LOG_DIR: logDir(world),
     RAPID_CROSSCHECK_MODE: 'off',
     [`${role.toUpperCase()}_IMPL`]: `${role}-1.0.0`,
     ...jobMapEnv(world),
+    ...(world.runnerEnvOverrides || {}),
     ...overrides,
   };
   if (process.env.TMPDIR) {
@@ -259,7 +263,8 @@ function assertStderrLogIncludes(world, expected) {
   assert.ok(lines.includes(expected), `stderr.log should include line "${expected}"\n--- stderr.log ---\n${lines.join('\n')}`);
 }
 
-// 解決フェーズの失敗は終了コード 2(検証エラー)。成功したときは、後続の段が無い間の仮の終了コード(前提)で、成果物を書かない
+// 解決フェーズの失敗は終了コード 2(検証エラー)。成功したときは、続く保存・実行の段の結果で終わる(2 にはならない。
+// 仕様の例示の行は SSH 実行で、ssh のスタブが受ける。ローカル実行の例示の行は実在しないパスなので、シェルの終了コードで終わる)
 function assertResolved(world, resolved) {
   assert.equal(resolved.status, '0', `resolve_execution_target should succeed: ${JSON.stringify(resolved)}`);
   assert.notEqual(world.result.status, 2, `the runner should not fail the resolve phase\n${dump(world)}`);

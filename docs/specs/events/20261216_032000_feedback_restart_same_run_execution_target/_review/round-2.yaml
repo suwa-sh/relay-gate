@@ -1,0 +1,21 @@
+round: 2
+# 前ラウンドの指摘の確認結果
+# - R-1: 解消。実装を起動する UC の spec.md のシーケンス図の通常起動の分岐が「前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)」になり、
+#   CLI 契約 runner IF の idempotency、確定保存 UC の概要・分岐条件「実行設定の確定条件」と 1 つの意味に読める。復元起動の分岐(execution-spec.json を読む)とも区別される。
+# - R-2: 解消。実装を起動する UC の tier-facade.md の冪等性に「このとき実装はそのときのジョブマップから解決した実行先で動き、保存済みの自 slot の節は使わない(CLI 契約 runner IF の idempotency)」が入った。
+#   started-at.txt を書く前に止まった再起動はこの UC から見ると初回の起動と同じ流れ(EXECUTION_TARGET_* で起動)になるため、ここで条件を広げて書かなくても食い違わない。
+# - R-3: 本文は解消。CLI 契約 idempotency、確定保存 UC の spec.md(概要・分岐条件)と tier-facade.md(クラッシュ耐性)が「exitcode.txt も aborted.txt も無い(started-at.txt があるかどうかによらない)」にそろった。
+#   判断記録 048 の decision も同じ条件。ただし生成管理情報(source.txt / spec-event.yaml の source)に旧い狭い条件が残っている(R-4)。
+# - 修正による新しい食い違い: 本文(CLI 契約・2 UC の spec.md / tier-facade.md・判断記録)には見当たらない。
+#   動き・操作(When)・結果(Then)・受入基準・RDRA は前イベントから変わっていない(diff -r で確認)。
+findings:
+  - id: R-4
+    viewpoint: 4
+    severity: minor
+    target: "source.txt"
+    claim: "R-3 の修正で、本文の再起動の条件は「exitcode.txt も aborted.txt も無い(started-at.txt があるかどうかによらない)」に広がった。一方、このイベントの変更内容の説明(source.txt と spec-event.yaml の source)は旧い条件「started-at.txt だけがあり exitcode.txt も aborted.txt も無い」のままで、本文より狭い。動きは変わらないが、イベントの説明を読んだ人には、started-at.txt を書く前に止まった再起動が対象外と読める。"
+    evidence: "source.txt 13 行目「同じ run_id / role の通常起動の再起動(started-at.txt だけがあり exitcode.txt も aborted.txt も無い)では」、spec-event.yaml 4 行目の source にも同じ括弧書き。対して CLI 契約 runner IF の idempotency(494 行目)は「exitcode.txt も aborted.txt も無い。保存の後に止まり started-at.txt だけがある場合も、started-at.txt を書く前に止まった場合も同じ」。判断記録 048 の context も「(started-at.txt だけがあり、…)」だが、こちらは指摘の前の状況説明で、decision 1 に広げた条件と経緯が書かれているため問題にしない。"
+    suggested_fix: "source.txt と spec-event.yaml の source の括弧書きを「exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない」に直す(spec-event.md に同じ記述があれば合わせる)。本文・動き・操作・結果は変えない。"
+resolved:
+  - id: R-4
+    resolution: "fixed: source.txt と spec-event.yaml の source の括弧書きを「exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない」に直し、実装を起動する UC の修正も変更内容の説明に足した。spec-event.md は spec-event.yaml から再生成する"

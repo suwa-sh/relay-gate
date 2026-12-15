@@ -33,6 +33,7 @@ Feature: execution-spec.json を確定保存する
 
   Scenario: 既存の節は上書きしない(SPEC-004-03)
     Given run_id=20260830T113000-JOB001-3f9a1c2e の execution-spec.json に slots.green が host=host-green-01 map_version=map-v3 で保存済みである
+    And Runner Result はまだ公開されていない(前回の runner が保存の後・公開の前に停止した。green/ に exitcode.txt も aborted.txt もまだ無い)
     And その後 green-job-map.csv の JOB001 行を host=host-green-02 map_version=map-v4 に変更した
     When 同じ run_id で green runner を再度起動する
     Then slots.green は host=host-green-01 map_version=map-v3 のままで、slots.green は 1 つだけである

@@ -1,0 +1,213 @@
+stage: S2
+uc_id: 5ebe8db7
+manifest_sha256: b59fe368019048eae73ae3375b137076ba8a1b24c0d01300bf6f0cff30dc858b
+manifest_projection: v2
+result: pass
+scaffold_mode: initial
+rerun: false
+branch_slug: execute-implementation-and-publish-runner-result
+tiers:
+  - tier-facade
+red_baseline: pass
+red_baseline_detail:
+  red_total: 54
+  by_stage:
+    - stage: atdd
+      total: 12
+      red: 8
+      already_green: 3
+      pending: 1
+    - stage: uc_bdd
+      total: 15
+      red: 15
+    - stage: tier_bdd
+      total: 16
+      red: 16
+    - stage: tdd
+      total: 15
+      red: 15
+  reason: "全段が未実装を理由に fail する。ATDD / UC BDD / tier BDD は、各 Scenario で最初に失敗する step がこの UC で新しく定義した skeleton で、'not implemented: <step 文言>' を投げる(再利用した既存の step は、その前で通っている)。単体テストは、標準の slot runner が解決と保存に成功しても exitcode.txt を公開せずに終わる状態を 'not implemented: <path> ends with exit code N without the execution phase (no exitcode.txt published in <dir>)' として明示して fail する"
+  red_is_assertion_failure: true
+  undefined_steps: 0
+  ambiguous_steps: 0
+  parse_errors: 0
+  green_added_note: "ATDD の 12 件のうち 4 件は red の分母から外した。SPEC-003-02-1 / SPEC-004-04-3(7c41c7cd が step を実装)と SPEC-005-06-4(09730858 が step を実装)は合格済み。SPEC-004-02-1 は 7c41c7cd の step が、実装がまだ実行されない間だけ cucumber の skipped を返す保留で、この UC が実装を実行すると同じ step が判定する。4 件とも step を赤くするために書き換えたり再定義したりしていない"
+transcription_check:
+  method: "spec.md(2 ブロック)と tier-facade.md(1 ブロック)の gherkin をスクリプトで取り出して feature へ書き、# で始まる出典コメント行を除いた本文が仕様のブロックと完全一致することを同じスクリプトで確認した。UC の feature は先行機能と同じく正常系・異常系の 2 ブロックを空行 1 行でつないだ"
+  uc_feature_verbatim: true
+  tier_feature_verbatim: true
+step_reuse:
+  method: "cucumber の --dry-run(json 形式)で、新しい feature の各 step が既存の step 定義に一致するかを調べ、一致しない step だけを新しい step ファイルに skeleton として定義した。既存の step と同じ文言を再定義していない。既存の step ファイル・補助(facade-harness.js / temp-postgres.js)は変更していない"
+  reused:
+    tier_bdd:
+      - "`<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background` を実行する(facade/features/steps/resolve-execution-target-from-job-map.steps.js。2 Scenario で使う)"
+      - "RELAY_GATE_CONFIG_DIR/green-job-map.csv のヘッダーが 7 列で、行 JOB001,host-green-01,batch,... がある(同じファイル)"
+      - "RELAY_GATE_CONFIG_DIR/rapid-crosscheck.env が存在しない(facade/features/steps/select-slot-mode-and-launch-runners.steps.js)"
+    uc_bdd:
+      - "green runner を --execution-spec facade/20260830T150000-JOB001-9b8c7d6e/execution-spec.json 付きで起動する(features/uc/steps/persist-execution-spec.steps.js)"
+    atdd:
+      - "SPEC-003-02-1 / SPEC-004-02-1 / SPEC-004-04-3 の全 step(features/atdd/steps/resolve-execution-target-from-job-map.steps.js)"
+      - "SPEC-005-06-4 の全 step(features/atdd/steps/select-slot-mode-and-launch-runners.steps.js)"
+  reuse_note: "World と Before / After は各ディレクトリの configure-feature-flags.steps.js のものを使う。新しい step ファイルには Before / After を置いていない。再利用した When(tier BDD の『… を実行する』)は環境変数を足さずに runner を起動するため、S4 で RAPID_CROSSCHECK_MODE=background などを渡す Given と組み合わせるときは、その step が読む world の値に合わせる"
+  directory_runs:
+    - "facade/features 全体(実行): 197 scenarios = 181 passed + 16 failed。failed は追加した 16 件だけ(追加前は 181 scenarios で全件 passed)。undefined 0、ambiguous 0"
+    - "features/uc 全体(実行): 124 scenarios = 108 passed + 1 skipped + 15 failed。failed は追加した 15 件だけ(追加前は 109 scenarios = 108 passed + 1 skipped)。skipped の 1 件は既存の保留。undefined 0、ambiguous 0"
+    - "features/atdd 全体(dry-run): ambiguous 0。実行したのは atdd_scenarios の 12 件だけ"
+generated:
+  atdd:
+    features:
+      - features/atdd/SPEC-003-01.feature
+      - features/atdd/SPEC-003-02.feature
+      - features/atdd/SPEC-003-03.feature
+      - features/atdd/SPEC-003-04.feature
+      - features/atdd/SPEC-004-02.feature
+      - features/atdd/SPEC-004-04.feature
+      - features/atdd/SPEC-005-02.feature
+      - features/atdd/SPEC-005-04.feature
+      - features/atdd/SPEC-005-06.feature
+      - features/atdd/SPEC-011-06.feature
+    feature_body_changed: false
+    feature_note: "10 ファイルとも bootstrap で生成済みで、一意タグも付いている。今回は読んだだけで、書き換えていない"
+    steps: features/atdd/steps/execute-implementation-and-publish-runner-result.steps.js
+    steps_defined: 23
+    steps_by_keyword:
+      given: 8
+      when: 7
+      then: 8
+    steps_note: "『成果物ディレクトリを確認する』は SPEC-003-01-1 と SPEC-003-01-3 の両方が使うため定義は 1 つ"
+    scenarios:
+      - SPEC-003-01-1
+      - SPEC-003-01-2
+      - SPEC-003-01-3
+      - SPEC-003-02-1
+      - SPEC-003-03-1
+      - SPEC-003-04-1
+      - SPEC-004-02-1
+      - SPEC-004-04-3
+      - SPEC-005-02-9
+      - SPEC-005-04-1
+      - SPEC-005-06-4
+      - SPEC-011-06-3
+  uc_bdd:
+    feature: features/uc/execute-implementation-and-publish-runner-result.feature
+    source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#E2E完了条件(BDD)"
+    scenarios: 15
+    steps: features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+    steps_defined: 66
+    steps_by_keyword:
+      given: 23
+      when: 13
+      then: 30
+    cross_uc_scenarios: 3
+  tier_bdd:
+    - tier: tier-facade
+      feature: facade/features/execute-implementation-and-publish-runner-result.feature
+      source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#ティア完了条件(BDD)"
+      scenarios: 16
+      steps: facade/features/steps/execute-implementation-and-publish-runner-result.steps.js
+      steps_defined: 64
+      steps_by_keyword:
+        given: 25
+        when: 11
+        then: 28
+      cross_uc_scenarios: 0
+      cross_uc_note: "他の機能の動きを Then に含む Scenario は無い。3 件は Given の管理 DB の行・execution-spec.json を他の機能(facade / background-rerun)が作るため、テストが用意する"
+  tdd:
+    - tier: tier-facade
+      file: facade/test/presentation/standard_runner_exec.bats
+      tests: 15
+      red: 15
+      target: "標準の slot runner(facade/runners/standard-runner.sh)の実行フェーズを、入口から見える結果で判定する。ローカル実行 6 件(4 ファイルと一時ファイル / 終了コード 4 / RELAY_GATE_NOW の started-at.txt / ssh を呼ばず作業ディレクトリで起動し標準入力を閉じる / 空白を含む引数 / 実行ログの 3 行の順)、SSH 実行 3 件(起動引数 / 空白と単一引用符を含む引数 / 255 を 6 に読み替える)、速報クロスチェック有効判定 3 件(off で RDB クライアントを呼ばない / rapid-crosscheck.env が無い / RAPID_CROSSCHECK_RUNNER が未設定)、復元起動 3 件(spec の実行先と params で起動 / PARAM の併用 / host だけ null)。管理 DB への書き込みは tier BDD(一時 PostgreSQL)が判定する"
+ssh_test_method:
+  chosen: "PATH の先頭に置く ssh のスタブ(起動引数を記録する)。実ホストにも、ローカルの sshd にも接続しない"
+  basis: "tier-facade.md の tier BDD が挙げる 2 つの方法(ローカルの sshd / ssh をスタブする PATH)のうちの後者。標準の slot runner 向けの 3 Scenario は仕様の文言が ssh のスタブを指定している。既存のテストに SSH 実行の前例は無い(psql を PATH のスタブで置き換える前例は facade/test/gateway/rdb_client.bats にある)"
+  connection_failure: "スタブが 255 で終わる(ssh 自身の接続失敗と同じ終了コード)。tier BDD の『host=127.0.0.1 port=9(接続拒否)』は、ジョブマップに port の列が無く、標準の slot runner が付けるオプションは -n と -o BatchMode=yes だけで、テストから利用者の SSH 設定を書き換えないため、この方法へ読み替える(issue の 5)"
+scaffold_validation:
+  method: "単体テストが正しい実装で通ることを、リポジトリ外の scratchpad に置いた試作の runner(ローカル実行 / ssh の起動 / 一時ファイル → mv / 起動前の検査 / 復元起動)で確認した。リポジトリの実装(facade/runners / facade/lib / facade/src)は変更していない"
+  results:
+    - "bats(追加 1 ファイル、試作あり): 15 tests, 15 ok"
+    - "bats(リポジトリ、実行フェーズなし): 15 tests, 15 not ok(not implemented)"
+  bdd_note: "BDD の 3 段は skeleton(全 step が not implemented)のため、正しい実装での確認は S4 / S6 / S7 で step を実装するときに行う"
+test_runs:
+  - stage: tier_bdd
+    tier: tier-facade
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features/execute-implementation-and-publish-runner-result.feature"
+    exit_code: 1
+    summary: "16 scenarios (16 failed), 139 steps (66 passed, 57 skipped, 16 failed)。passed は既存の hook と再利用した Given"
+    total: 16
+    red: 16
+    fail_reason: "16 件とも、この UC で定義した最初の step の 'not implemented'(14 件は最初の Given、2 件は再利用した Given の後の step)"
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc/execute-implementation-and-publish-runner-result.feature"
+    exit_code: 1
+    summary: "15 scenarios (15 failed), 114 steps (45 passed, 54 skipped, 15 failed)。passed の 45 は既存の hook"
+    total: 15
+    red: 15
+    fail_reason: "15 件とも最初の Given の 'not implemented'"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd --tags \"@atdd_SPEC-003-01-1 or @atdd_SPEC-003-01-2 or @atdd_SPEC-003-01-3 or @atdd_SPEC-003-02-1 or @atdd_SPEC-003-03-1 or @atdd_SPEC-003-04-1 or @atdd_SPEC-004-02-1 or @atdd_SPEC-004-04-3 or @atdd_SPEC-005-02-9 or @atdd_SPEC-005-04-1 or @atdd_SPEC-005-06-4 or @atdd_SPEC-011-06-3\""
+    exit_code: 1
+    summary: "12 scenarios (3 passed, 1 skipped, 8 failed), 72 steps (47 passed, 17 skipped, 8 failed)"
+    total: 12
+    red: 8
+    executed_matches_atdd_scenarios: true
+    fail_reason: "8 件は最初の Given の 'not implemented'。passed の 3 件と skipped の 1 件は前の機能が step を実装済み(green_added_note)"
+  - stage: tdd
+    tier: tier-facade
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 1
+    summary: "857 tests, 842 ok, 15 not ok。落ちたのは追加した 15 件だけ(追加前は 842 tests で全件 ok)"
+    total: 857
+    added: 15
+    red: 15
+    fail_reason: "未実装(標準の slot runner が解決と保存の後に実装を起動せず、exitcode.txt を公開しない)"
+format_check:
+  tier: tier-facade
+  command: "shfmt -d ."
+  exit_code: 0
+lint:
+  tier: tier-facade
+  command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+  exit_code: 0
+  extra: "追加した bats も shellcheck -x -s bash で確認し exit 0"
+dom_snapshot_tests: not_applicable
+issues:
+  - path: docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md
+    kind: cross_uc_scenarios
+    summary: "UC BDD の 3 件が他の機能にまたがる(完了通知の送信 = 71e88789、background-rerun.sh が作る行 = 9aedf7cc、abort-green.sh が書く aborted.txt = d0977c60)。ATDD の SPEC-005-02-9 は Given / When / Then のすべてが他の機能(中止・リラン・完了通知・速報比較依頼の作成)。読み替えが要る前提(SSH は ssh のスタブ、port=9 の接続拒否、120 秒と 5 秒、10 MB の出力、絶対パス)と、前の機能から引き継ぐ保留・仮の終了コード 6 に依存する既存テストも記録した"
+    blocker: false
+decisions_needed:
+  - id: completion-notice-scope
+    question: "完了通知の送信(71e88789 の担当)を、この機能ではどこまで作るか"
+    recommended: "送信しない。作るのは起動前の検査(RAPID_CROSSCHECK_RUNNER が未設定・実行不可なら終了コード 2)まで。UC BDD『RAPID_CROSSCHECK_MODE=foreground でも …』は Then の前半(slot_executions が SUCCEEDED)を判定してから、後半だけ cucumber の skipped を返す(71e88789 で外す)"
+    alternatives:
+      - "この機能で送信まで作る(71e88789 の担当の境界を越える)"
+    detail: docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md
+  - id: atdd-spec-005-02-9
+    question: "ATDD の SPEC-005-02-9(新しい run_id で速報比較依頼が作成される)を S7 でどう扱うか"
+    recommended: "この機能の担当部分(元の run の slot_executions は ABORTED のまま、新しい run_id の slot_executions は runner の終端の更新で SUCCEEDED)を判定してから、『速報比較依頼が作成される』は cucumber の skipped を返す(fe00211d で外す)"
+    alternatives:
+      - "テストが完了通知と依頼の作成まで代行する(合格が何も保証しない)"
+    detail: docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md
+pending_from_previous_ucs:
+  - where: "features/uc/steps/persist-execution-spec.steps.js(UC BDD『run 開始時に自 slot の節を保存する』の Then『実装スクリプトの起動より前に確定保存されている』)"
+    resolvable_in_this_uc: true
+    note: "保存の段は実行の段より前、の保留。実行の段が stdout.log / exitcode.txt を書くと、同じ step が execution-spec.json の確定と実装の出力の前後を判定する。いまの features/uc 全体の skipped 1 件がこれ"
+  - where: "features/atdd/steps/resolve-execution-target-from-job-map.steps.js(SPEC-004-02-1 の Then)"
+    resolvable_in_this_uc: true
+    note: "実装が実行されると、同じ step が実装の受け取った引数で判定する。この UC の atdd_scenarios に含まれる"
+  - where: "facade/features/steps/configure-feature-flags.steps.js(読み取り権限の無いジョブマップの Given)"
+    resolvable_in_this_uc: false
+    note: "root で実行したときだけ skipped を返す環境の条件で、機能の保留ではない"
+observations:
+  - "単体テストは入口 facade/runners/standard-runner.sh から見える結果だけを判定し、lib/runner-result.sh の関数の名前と分け方、状態導出関数の置き場は固定していない(契約 standard_runner.custom_runner で呼び方が未定のため)。状態導出関数(judge_slot_status)の単体テストなど、層ごとのテストは S4 の TDD で足す"
+  - "標準の slot runner が保存に成功した後は仮の終了コード 6 で終わることを前提にした既存のテスト(standard_runner_resolve.bats / standard_runner.bats の各 1 件、tier BDD の persist-execution-spec と resolve-execution-target-from-job-map の step、UC BDD / ATDD の補助)は、この UC の実装で前提が変わる。S4 / S6 で洗い出して仕様どおりの結果に直す(issue の 7)"
+  - "RAPID_CROSSCHECK_MODE が off 以外の tier BDD(5 件)は、文言に無いが RAPID_CROSSCHECK_RUNNER に実行できるスタブを渡す必要がある(仕様の起動前の検査。issue の 3)"
+  - "時間を確かめるテスト、MB 級の入力を作るテストは書いていない。仕様の文言の『120 秒』『5 秒後』『10 MB』は、テストの合図まで終わらない実装スクリプトへ読み替える(issue の 5)"
+  - "bats と cucumber は 1 つずつ直列に実行した。macOS の手元で実行した"
+completed_at: '2026-12-15T15:06:00+09:00'
+completed_by: dist-impl-implement@0.15.0

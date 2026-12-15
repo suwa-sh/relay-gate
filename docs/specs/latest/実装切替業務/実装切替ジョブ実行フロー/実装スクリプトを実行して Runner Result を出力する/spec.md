@@ -71,7 +71,7 @@ sequenceDiagram
     Repo->>FS: 読み込み
     FS-->>UC: slots.<role>.host / user / script / work_dir / fixed_params と run 単位の params
   else 通常起動
-    UC->>UC: 前 UC の ExecutionTarget と保存済み spec を使う
+    UC->>UC: 前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)
   end
   UC->>Repo: started-at.txt を出力
   Repo->>GW: 一時 → mv
@@ -285,7 +285,7 @@ Feature: 実装スクリプトを実行して Runner Result を出力する
 
 ```gherkin
   Scenario: SSH 失敗でも 3 ファイルを揃える(SPEC-003-02)
-    Given green のジョブマップが host=host-unreachable を解決する
+    Given green のジョブマップが host=host-unreachable user=batch を解決する
     When green runner が起動し SSH 接続に失敗する
     Then facade/<run_id>/green/ に stdout.log(空) stderr.log exitcode.txt が揃う
     And exitcode.txt の内容は "6" であり runner の終了コードも 6 である

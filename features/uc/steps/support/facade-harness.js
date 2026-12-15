@@ -1,17 +1,18 @@
 // facade.sh を実プロセスとして起動する統合テストの補助(UC BDD と ATDD の step が共有する。step も hook も登録しない)。
-// 対象: UC「slot 実行モードを選択して runner を起動する」(uc_id=09730858)と、facade.sh を起動する先行 UC の Scenario。
+// 対象: UC「slot 実行モードを選択して runner を起動する」(uc_id=09730858)と、facade.sh や標準の slot runner を起動するほかの UC の Scenario。
 // cucumber の読込対象のディレクトリ(features/uc/steps/)にあるが、@cucumber/cucumber を require しない。
 // features/atdd/steps/ からは相対パスの require で使う(複製しない)。
 //
 // I/O 境界は実体で検証する:
 //   - facade.sh(facade/bin/facade.sh)を実プロセスとして起動する
-//   - runner は Scenario の一時ディレクトリ(World の root)に置く実スクリプトのテスト用 runner。
-//     暫定注入・契約確定後に削除: 実装を実行して started-at.txt / exitcode.txt を書く runner の中身は後続 UC の担当で、
-//     標準の slot runner が今できるのはジョブマップの解決まで(解決に失敗したときだけ成果物を揃える。解決に成功した後は、
-//     成果物を書かずに仮の終了コードで終わる)。このため、成功した実行の成果物が要る Scenario はテスト用 runner が代わりに書く
-//     (根拠: docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 1〜3、
-//      docs/impl/latest/7c41c7cd/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml の前提 A-004)
-//   - 標準の slot runner そのものを起動する Scenario は、実行ログ(standard-runner.sh.log)の解決の行で判定する
+//   - runner は 2 種類を使い分ける:
+//       (a) Scenario の一時ディレクトリ(World の root)に置く実スクリプトのテスト用 runner。runner IF に従う自作の runner の代わりで、
+//           起動引数・環境変数・起動の順を記録し、Runner Result の 3 ファイルを書く。facade の起動のしかたを見る Scenario が使う
+//       (b) 標準の slot runner(一時ディレクトリの /opt/relay-gate に複製した runners/standard-runner.sh)。ジョブマップの解決・
+//           execution-spec.json の保存・実装の実行・Runner Result の公開までを本物が行う(deployStandardRunner)
+//   - 実ホストへ接続しない: runner を起動する環境の PATH の先頭には、必ず ssh のスタブを置く(runnerPath。facadeEnv も同じ)。
+//     仕様の例示のホスト名(host-green-01 など)の行を標準の slot runner が実行しても、スタブが起動引数を記録するだけで終わる。
+//     ローカルの sshd も使わない(docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 5)
 //   - 管理 DB は initdb + pg_ctl の一時 PostgreSQL(facade/features/steps/support/temp-postgres.js を再利用)。常設のサービスに接続しない
 //   - 暫定注入・契約確定後に削除: 参照名(RAPID_DB_CONN_REF=mgmt-db)を一時の pg_service.conf(環境変数 PGSERVICEFILE)で
 //     一時 PostgreSQL に結び付ける。参照名の解決方法は仕様に無く、実装者の前提 A-001
@@ -168,6 +169,103 @@ function assertNoInvocations(world) {
   }
 }
 
+// ---- ssh のスタブ(実ホストへ接続しない) ----
+// スタブは呼び出しごとに「call」の行と起動引数(1 行 1 引数)を <root>/ssh-stub-calls に記録してから、種類ごとの動きをする。
+//   record … 何も出さず終了コード 0(既定)
+//   refuse … 接続拒否(ssh 自身の失敗の終了コード 255)
+//   remote … 接続先のホストの代わり。最後の引数(接続先のシェルへ渡す 1 つの文字列)を、接続先のシェルと同じく sh に解釈させて実行する。
+//            options.paths に挙げた仕様の例示の絶対パス(/var/app/work など)は、接続先のファイルシステムの代わりに World の root の下の
+//            同じ相対位置へ読み替える(ジョブマップ・execution-spec.json・実行ログには仕様の例示のパスがそのまま残る)
+function sshBinDir(world) {
+  return path.join(world.root, 'ssh-stub-bin');
+}
+
+function sshRecordFile(world) {
+  return path.join(world.root, 'ssh-stub-calls');
+}
+
+function installSsh(world, kind, options = {}) {
+  const bodies = {
+    record: ['exit 0'],
+    refuse: ['echo "ssh: connect to host ${4#*@} port 22: Connection refused" >&2', 'exit 255'],
+    remote: [
+      'cmd="${@: -1}"',
+      ...(options.paths || []).map((specPath) => `cmd="\${cmd//${specPath.replace(/\//g, '\\/')}/${world.sandbox(specPath)}}"`),
+      'exec sh -c "$cmd"',
+    ],
+  };
+  assert.ok(bodies[kind], `unknown ssh stub kind: ${kind}`);
+  const lines = ['#!/usr/bin/env bash', `{ echo call; printf 'arg=%s\\n' "$@"; } >>'${sshRecordFile(world)}'`, ...bodies[kind]];
+  writeExecutable(path.join(sshBinDir(world), 'ssh'), lines.join('\n') + '\n');
+}
+
+// runner を起動する環境の PATH(先頭が ssh のスタブ)。スタブがまだ無ければ、記録だけするスタブを置く
+function runnerPath(world) {
+  if (!fs.existsSync(path.join(sshBinDir(world), 'ssh'))) {
+    installSsh(world, 'record');
+  }
+  return `${sshBinDir(world)}:${process.env.PATH}`;
+}
+
+// ssh のスタブの呼び出し(呼び出しごとの起動引数の配列)
+function sshCalls(world) {
+  const file = sshRecordFile(world);
+  const calls = [];
+  // 記録は行ごとに改行で終わる(最後の改行の後ろの空文字は行ではない)
+  for (const line of fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').slice(0, -1) : []) {
+    if (line === 'call') {
+      calls.push([]);
+    } else if (line.startsWith('arg=') && calls.length > 0) {
+      calls[calls.length - 1].push(line.slice('arg='.length));
+    } else if (calls.length > 0 && calls[calls.length - 1].length > 0) {
+      // 改行を含む引数の続き
+      const last = calls[calls.length - 1];
+      last[last.length - 1] += `\n${line}`;
+    }
+  }
+  return calls;
+}
+
+// ---- 標準の slot runner の配置 ----
+// relay-gate を一時ディレクトリの /opt/relay-gate に配置する(複製。リポジトリの facade/ には書かない。1 Scenario で 1 回)。
+// 入口(runners/standard-runner.sh)の位置には「本物(standard-runner.real.sh へ名前を変えた複製)へ同じ引数で処理を渡し、終了コードを
+// <runner>.<role>.status に記録する」包みを置く。facade が待たない background の runner の終わりを、テストが待つためだけに使う
+// (代わりのスタブではない。解決・保存・実行・公開は本物が行う。
+//  根拠: docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 4 の案 A と同じ包み)
+const STANDARD_RUNNER_DEPLOY_DIRS = ['runners', 'lib', 'src'];
+const STANDARD_RUNNER_STATUS_WRAPPER =
+  '#!/usr/bin/env bash\n' +
+  'real="$(dirname "$0")/standard-runner.real.sh"\n' +
+  'if [ "${1:-}" = "--help" ]; then exec "$real" "$@"; fi\n' +
+  'role=""; prev=""\n' +
+  'for a in "$@"; do if [ "$a" = "--" ]; then break; fi; if [ "$prev" = "--role" ]; then role="$a"; fi; prev="$a"; done\n' +
+  'status=0\n' +
+  '"$real" "$@" || status=$?\n' +
+  'printf "%s\\n" "$status" >"$0.$role.status.tmp" && mv "$0.$role.status.tmp" "$0.$role.status"\n' +
+  'exit "$status"\n';
+
+function deployStandardRunner(world) {
+  if (!world.fhStandardRunner) {
+    const home = world.sandbox(SPEC_HOME);
+    for (const dir of STANDARD_RUNNER_DEPLOY_DIRS) {
+      fs.cpSync(path.join(FACADE_HOME, dir), path.join(home, dir), { recursive: true });
+    }
+    const runner = path.join(home, 'runners', 'standard-runner.sh');
+    fs.accessSync(runner, fs.constants.X_OK);
+    fs.renameSync(runner, path.join(path.dirname(runner), 'standard-runner.real.sh'));
+    writeExecutable(runner, STANDARD_RUNNER_STATUS_WRAPPER);
+    world.fhStandardRunner = runner;
+  }
+  return world.fhStandardRunner;
+}
+
+// facade が起動した標準の slot runner(その role)の終わりを待ち、終了コード(文字列)を返す
+function waitStandardRunner(world, role) {
+  const file = `${world.fhStandardRunner}.${role}.status`;
+  waitForFile(file);
+  return fs.readFileSync(file, 'utf8').trim();
+}
+
 // ---- feature-flag.env ----
 // Given に書かれた KEY=value を world.flags に載せる。仕様の例示の絶対パス(/opt/relay-gate/… /etc/relay-gate/…)は root 配下へ写像する
 function setFlags(world, text) {
@@ -293,7 +391,8 @@ function facadeEnv(world, cwd) {
     RELAY_GATE_ARTIFACT_ROOT: world.artifactRoot,
     RELAY_GATE_LOG_DIR: world.logDir,
     PWD: cwd,
-    PATH: `${world.fhFakeBin}:${process.env.PATH}`,
+    // 先頭から: psql の記録用ラッパー、ssh のスタブ(実ホストへ接続しない)
+    PATH: `${world.fhFakeBin}:${runnerPath(world)}`,
   };
   delete env.RELAY_GATE_HOME;
   if (world.pgServiceFile) {
@@ -459,6 +558,11 @@ module.exports = {
   stopManagementDb,
   dbRows,
   psqlCalled,
+  installSsh,
+  runnerPath,
+  sshCalls,
+  deployStandardRunner,
+  waitStandardRunner,
   startFacade,
   runFacade,
   runDir,

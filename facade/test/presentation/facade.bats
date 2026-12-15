@@ -2,7 +2,7 @@
 # UC 09730858 × tier-facade: ジョブを起動するコマンド bin/facade.sh の入口の単体テスト(S2 test-scaffold の最初の failing テスト)。
 # 出典: tier-facade.md「コマンド契約」「出力契約」「UC ロジック」。判定するのは入口から見える振る舞いだけで、
 # src/ の関数の分け方は固定しない(層ごとの単体テストは S4 の TDD で足す)。
-# runner は BATS_TEST_TMPDIR に置く実スクリプトのスタブ(標準の runner は --help 以外は仮の応答のため使わない)。
+# runner は BATS_TEST_TMPDIR に置く実スクリプトのスタブ(標準の runner は実装を実行するため、起動順序と管理 DB を確かめるここでは使わない)。
 # RAPID_CROSSCHECK_MODE=off の設定だけを使うため、管理 DB は要らない。
 # 時間を確かめるテストは書かない。リポジトリの中にファイルを書かない(書くのは BATS_TEST_TMPDIR だけ)。
 

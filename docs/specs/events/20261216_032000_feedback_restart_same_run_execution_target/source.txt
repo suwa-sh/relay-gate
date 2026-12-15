@@ -1,0 +1,18 @@
+Spec 差分更新(design 無しモード): 2026-12-16 の利用者決定(案 A: いまの動きのまま明記する)を仕様へ反映した(dist-pipeline feedback mode。spec 単独)。動き・操作・結果・受入基準は変えず、文章で明記するだけ。上流(usdm / rdra / nfr / arch / infra)は今回どれも変わらない。
+
+feedback_request_id: 20261216_restart_same_run_execution_target
+input_sha256: 901e3d465e13a422e674a70576adcc20eef79dc765b6e733ab081587b93967a4
+request_ids: CR-5ebe8db7-003
+direct_work_unit_ids: CR-5ebe8db7-003#1
+causal_work_unit_ids: CR-5ebe8db7-003#1
+packet: docs/pipeline/feedback-runs/20261216_restart_same_run_execution_target/stage-packets/spec.md
+trigger_event: specs:20261216_015000_feedback_impl_feedback_5ebe8db7
+previous_event_ref: 20261216_015000_feedback_impl_feedback_5ebe8db7
+
+CR-5ebe8db7-003#1(spec 直接所有): 同じ run_id の通常起動の再起動で実装を動かす実行先を、いまの動きのまま明記した。
+- CLI 契約 runner IF の idempotency に、同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で起動し、保存済みの自 slot の節は使わず変えもしない(finalize_execution_spec は節が既にあっても EXECUTION_TARGET_* を書き換えない)こと、再起動の前にジョブマップを変更していると食い違いうること、この再起動はリラン(background-rerun.sh)に当たらないことを書き足した。
+- UC「execution-spec.json を確定保存する」の spec.md の概要と分岐条件「実行設定の確定条件」、tier-facade.md のクラッシュ耐性(同一 run_id での再起動)とビジネスルールに同じ内容を書いた。
+- 反証レビューの指摘で、実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足した。
+- 既存のシナリオの When / Then、シナリオ名、受入基準(USDM)、RDRA は変えない。保存済みの節で再実行する手段の案内は書かない(復元起動は完了済み・中止済みの background slot だけが対象のため)。判断記録: decisions/spec-decision-048。
+
+元の方針資料(tmp/RelayGateのしくみ.md)との照合: 方針の「execution-spec.json はリラン時の正本」の「リラン」は、background-rerun.sh が新しい run_id を発行し元の execution-spec.json から復元して起動する経路を指す。同じ run_id の通常起動の再起動はリランに当たらない。保存済みの節を上書きしないので、「job map を変更しても、実行済みまたはリラン対象の設定を上書きしない」と食い違わない。

@@ -1,0 +1,171 @@
+stage: S7
+uc_id: "5ebe8db7"
+manifest_sha256: 8a6e07d43bd07869435611825f4e093e16f596def6dcf77cc0665e761947e73c
+manifest_projection: v2
+result: pass
+branch_slug: execute-implementation-and-publish-runner-result
+tiers:
+  - tier-facade
+tier_impl_attempt: 1
+atdd_confirmed: true
+features:
+  - features/atdd/SPEC-003-01.feature
+  - features/atdd/SPEC-003-02.feature
+  - features/atdd/SPEC-003-03.feature
+  - features/atdd/SPEC-003-04.feature
+  - features/atdd/SPEC-004-02.feature
+  - features/atdd/SPEC-004-04.feature
+  - features/atdd/SPEC-005-02.feature
+  - features/atdd/SPEC-005-04.feature
+  - features/atdd/SPEC-005-06.feature
+  - features/atdd/SPEC-011-06.feature
+feature_changed: false
+feature_changed_note: "bootstrap P7 生成の feature 本文は変えていない"
+steps:
+  - features/atdd/steps/execute-implementation-and-publish-runner-result.steps.js
+  - features/atdd/steps/resolve-execution-target-from-job-map.steps.js
+  - features/atdd/steps/persist-execution-spec.steps.js
+  - features/atdd/steps/select-slot-mode-and-launch-runners.steps.js
+  - features/uc/steps/support/facade-harness.js
+steps_changed: true
+steps_changed_files:
+  - path: features/atdd/steps/execute-implementation-and-publish-runner-result.steps.js
+    change: "skeleton(全 step が未実装で fail)から 8 件分の step を実装した"
+  - path: features/atdd/steps/resolve-execution-target-from-job-map.steps.js
+    change: "SPEC-004-02-1 の保留(skipped を返す分岐)を外し、実装が実際に受け取った引数で必ず判定するようにした。冒頭のコメントを現状に合わせた"
+  - path: features/atdd/steps/persist-execution-spec.steps.js
+    change: "SPEC-004-03-2 の Given で、1 回目の runner が公開した 3 ファイルを消してから再起動する読み替えを入れた(UC の統合テストと同じ)。冒頭のコメントを現状に合わせた"
+steps_unchanged_note: "features/uc/steps/support/facade-harness.js は require で再利用しただけで、書き換えていない"
+tier_impl_changed: false
+atdd_scenarios:
+  - SPEC-003-01-1
+  - SPEC-003-01-2
+  - SPEC-003-01-3
+  - SPEC-003-02-1
+  - SPEC-003-03-1
+  - SPEC-003-04-1
+  - SPEC-004-02-1
+  - SPEC-004-04-3
+  - SPEC-005-02-9
+  - SPEC-005-04-1
+  - SPEC-005-06-4
+  - SPEC-011-06-3
+selection:
+  method: "一意タグ @atdd_{SPEC-ID}-{連番} の完全一致(cucumber tag expression の or 結合)。名前の部分一致フィルタは使わず、feature 全体も回していない"
+  tag_expression: "@atdd_SPEC-003-01-1 or @atdd_SPEC-003-01-2 or @atdd_SPEC-003-01-3 or @atdd_SPEC-003-02-1 or @atdd_SPEC-003-03-1 or @atdd_SPEC-003-04-1 or @atdd_SPEC-004-02-1 or @atdd_SPEC-004-04-3 or @atdd_SPEC-005-02-9 or @atdd_SPEC-005-04-1 or @atdd_SPEC-005-06-4 or @atdd_SPEC-011-06-3"
+  executed_tags_verified_by: "cucumber JSON レポートから実行 Scenario の @atdd_ タグを抽出し、atdd_scenarios の 12 件と集合一致することと、Scenario ごとの step の状態を確かめた"
+run:
+  cwd: "."
+  command: "npx cucumber-js --config cucumber.cjs features/atdd --tags '<selection.tag_expression>'"
+  exit_code: 0
+  summary: "12 scenarios (11 passed, 1 skipped), 72 steps (71 passed, 1 skipped)"
+  scenarios_expected: 12
+  scenarios_executed: 12
+  scenarios_passed: 11
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  selected_count_matches_atdd_scenarios: true
+  runs: 3
+  runs_note: "3 回流し、3 回とも同じ結果(3 回目は json 出力で Scenario ごとのタグと step の状態を確かめた)"
+skipped_scenarios:
+  - scenario: SPEC-005-02-9
+    location: "features/atdd/SPEC-005-02.feature:56"
+    skipped_step: "新しい run_id で速報比較依頼が作成される"
+    judged_before_skip: "新しい run の両 slot の runner が終了コード 0 で終わり Runner Result の 3 ファイルが揃う(When)。新しい run の slot_executions が blue / green とも SUCCEEDED・exit_code=0・completed_at あり。元の run の slot_executions は ABORTED のまま、parallel_runs も ABORTED のまま、成果物は aborted.txt だけのまま(Then の前半)"
+    reason: "依頼の作成は、依頼作成の機能 fe00211d(両系成功時に速報比較依頼を作成する)の担当で、この機能では作らない(確定済みの判断)。依頼の行(または依頼の表)がまだ無い間だけ skipped を返す"
+    unskip_condition: "fe00211d が依頼の作成を作ると、同じ step が「新しい run_id の依頼だけがある」を判定する"
+    refs:
+      - "docs/impl/latest/5ebe8db7/review/review-notes.md の 2"
+      - "docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 4 の表と 6 の問い 2 の案 A"
+previous_skip_released:
+  scenario: SPEC-004-02-1
+  location: "features/atdd/SPEC-004-02.feature:8"
+  step: "p1, \"p2 p3\", a, b の順で 4 引数として渡される"
+  note: "実行の段ができたので保留の分岐を外した。解決の段が組み立てた引数の並びと、実装が実際に受け取った 4 引数の両方を判定している。合格"
+repaired_regression:
+  scenario: SPEC-004-03-2
+  location: "features/atdd/SPEC-004-03.feature:14"
+  before: "失敗(実行ログに execution-spec slot already exists が出ない。1 回目の runner が Runner Result を公開するため、再起動が二重起動の判定で終わり保存の段まで進まない)"
+  after: "合格"
+  how: "Given で、1 回目の runner が公開した stdout.log / stderr.log / exitcode.txt を両 slot とも消してから同じ run_id で再起動する(UC の統合テスト features/uc/steps/persist-execution-spec.steps.js と同じ読み替え)"
+  basis: "docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md"
+  tier_impl_vs_spec: "食い違いではない(二重起動の判定と上書きしないの両方が仕様どおり)"
+full_atdd_run:
+  command: "npx cucumber-js --config cucumber.cjs features/atdd"
+  before:
+    exit_code: 1
+    summary: "209 scenarios (46 passed, 152 undefined, 11 failed)"
+    failed:
+      - "この機能の skeleton 8 件(SPEC-003-01-1 / -2 / -3、SPEC-003-03-1、SPEC-003-04-1、SPEC-005-02-9、SPEC-005-04-1、SPEC-011-06-3)"
+      - "SPEC-004-03-2(実行の段の影響)"
+      - "SPEC-005-06-5 と SPEC-008-03-2(未着手の機能の Scenario。共有の Given「RAPID_CROSSCHECK_MODE=off」が skeleton だったため failed に数えられていた)"
+  after:
+    exit_code: 1
+    summary: "209 scenarios (54 passed, 1 skipped, 154 undefined), 1255 steps (796 passed, 9 skipped, 450 undefined)"
+    scenarios_failed: 0
+    new_failures: 0
+  note: "全体の exit code 1 は、未着手の機能の Scenario の step が未定義であるため(作業の前後で同じ。CI は完了済みの機能のタグだけを選んで実行する)。SPEC-005-06-5 と SPEC-008-03-2 は、共有の Given が実装されたので failed から undefined(残りの step が未定義)に変わった。どちらも未着手の機能の担当"
+full_uc_run:
+  command: "npx cucumber-js --config cucumber.cjs features/uc"
+  before:
+    exit_code: 0
+    summary: "124 scenarios (123 passed, 1 skipped), 942 steps (941 passed, 1 skipped)"
+  after:
+    exit_code: 0
+    summary: "124 scenarios (123 passed, 1 skipped), 942 steps (941 passed, 1 skipped)"
+    new_failures: 0
+ci_union_regression:
+  ci_now:
+    scope: "CI と同じ選択(scripts/ci/atdd-tag-expression.js が出す、状態が completed の機能の atdd_scenarios。現時点で 47 件。この機能はまだ completed でないため含まれない)"
+    command: "npx cucumber-js --config cucumber.cjs features/atdd --tags \"$(node scripts/ci/atdd-tag-expression.js)\""
+    exit_code: 0
+    summary: "47 scenarios (47 passed), 283 steps (283 passed)"
+  ci_after_completion:
+    scope: "上の 47 件と、この機能の 12 件の和集合(重複を除いて 55 件。この機能が completed になった後の CI の選択)"
+    union_count: 55
+    exit_code: 0
+    summary: "55 scenarios (54 passed, 1 skipped), 331 steps (330 passed, 1 skipped)"
+    scenarios_failed: 0
+    skipped:
+      - scenario: SPEC-005-02-9
+        note: "skipped_scenarios の 1 件。cucumber は skipped を失敗にしない(exit code 0)"
+    runs: 2
+ssh_block:
+  how: "runner を起動するすべての環境(facade を介した起動、runner の直接起動)の PATH の先頭に ssh のスタブを置く(features/uc/steps/support/facade-harness.js の runnerPath)。この機能の steps の直接起動も同じ runnerPath を通す"
+  verified_before_full_run: true
+  verification: "テストのプロセスの PATH の先頭に「呼ばれたら記録して 255 で終わる見張りの ssh」を置き、見張りが記録できること自体を確かめてから、12 件の選択実行、features/atdd 全体、features/uc 全体、CI のタグ式の実行をすべて流した。Scenario ごとのスタブを通らない ssh の呼び出しは 0 件"
+  real_host_connections: none
+harness:
+  process: "relay-gate を Scenario ごとの一時ディレクトリの /opt/relay-gate に複製し、facade.sh と標準の slot runner を実プロセスとして起動する。実装スクリプトは一時ディレクトリの実スクリプト"
+  ssh: "成功の回の ssh のスタブは接続先のホストの代わりで、接続先のシェルへ渡す文字列を sh に解釈させて実行する(仕様の例示のパスは一時ディレクトリの下へ読み替える)。ローカルの sshd は使わない"
+  database: "SPEC-011-06-3 と SPEC-005-02-9 で initdb + pg_ctl の一時 PostgreSQL を使う(常設のサービスには接続しない)"
+  time_and_size: "「起動時」「書き込み中」は、テストの合図まで終わらない実装スクリプトへ読み替えた。時間を測る step、大きい入力を作る step は無い"
+  external_connections: none
+injections:
+  - what: "リラン由来の run の Given で、background-rerun.sh(9aedf7cc)の代わりに step が parallel_runs / slot_executions の行、書き換え済みの execution-spec.json、runner へ渡す環境変数を用意する(SPEC-011-06-3 と SPEC-005-02-9)"
+    where: "features/atdd/steps/execute-implementation-and-publish-runner-result.steps.js の arrangeRerun"
+    basis: "docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 1 の表、2 の #11、4 の表。参照名の結び付けは A-001(docs/impl/latest/09730858/stages/attempt-3/S4_tier-impl.tier-facade.assumptions.yaml)"
+  - what: "SPEC-005-02-9 の Given で、中止の機能(d0977c60)の代わりに step が元の run の aborted.txt と slot_executions / parallel_runs の ABORTED の行を用意する"
+    where: "features/atdd/steps/execute-implementation-and-publish-runner-result.steps.js"
+    basis: "docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 2 の #14 と 4 の表"
+  - what: "速報クロスチェックが off 以外の起動で、完了通知の送信先に実行できる記録用のスタブを渡す"
+    where: "features/atdd/steps/execute-implementation-and-publish-runner-result.steps.js の writeNoticeRunner"
+    basis: "docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 3 の末尾"
+  - what: "SPEC-004-03-2 の Given で、1 回目の runner が公開した 3 ファイルを step が消してから再起動する"
+    where: "features/atdd/steps/persist-execution-spec.steps.js"
+    basis: "docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md"
+injections_note: "注入箇所には根拠と「暫定注入・契約確定後に削除」のコメントが付いている。前提の新規抽出なし"
+spec_mismatch:
+  tier_impl_vs_spec: none
+  note: "tier-facade の実装と、この機能の仕様の食い違いは見つかっていない"
+not_added: "時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない"
+not_verified:
+  - "Linux での実行(実行したのは macOS だけ)"
+cross_uc_refs:
+  - docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md
+issues: []
+issues_note: "この段での新規起票なし(根拠にしたのは起票済みの 2 件)"
+completed_at: "2026-12-15T16:25:00+09:00"
+completed_by: dist-impl-implement@0.15.0

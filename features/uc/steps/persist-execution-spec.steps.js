@@ -8,21 +8,20 @@
 // I/O 境界は実体で検証する:
 //   - relay-gate を Scenario の一時ディレクトリの /opt/relay-gate に配置し(複製。リポジトリの facade/ には書かない)、
 //     その標準の slot runner(runners/standard-runner.sh)を実プロセスとして起動する。
-//     暫定注入・契約確定後に削除: 標準の slot runner は終わったことを外に残さないため(保存に成功した後は成果物を書かずに仮の終了コード 6。
-//     前提 A-013、docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml)、配置した
-//     runners/standard-runner.sh の位置に「本物(standard-runner.real.sh へ名前を変えた複製)へ同じ引数で処理を渡し、終了コードを
+//     配置した runners/standard-runner.sh の位置には「本物(standard-runner.real.sh へ名前を変えた複製)へ同じ引数で処理を渡し、終了コードを
 //     <runner>.<role>.status に記録する」包みを置く。facade が待たない background の runner の終わりを待つためだけに使う
 //     (根拠: docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 4 の案 A と同じ包み)
+//   - 標準の slot runner は保存の後に実装を実行する(UC「実装スクリプトを実行して Runner Result を出力する」5ebe8db7)。
+//     仕様の例示のホスト名(host-green-01 など)へ実際に接続しないよう、runner を起動する環境の PATH の先頭に ssh のスタブを置く
+//     (support/facade-harness.js の runnerPath。スタブは起動引数を記録して終了コード 0 で終わる)
 //   - 「ジョブスケジューラが facade.sh … を実行する」「run を開始する」: facade/bin/facade.sh を実プロセスとして起動する(support/facade-harness.js)
 //   - 固定の run_id を書く Scenario(既存の節・一時ファイル・復元起動・読み取り専用・残留 lock): facade が渡すのと同じ環境変数
 //     (設定・成果物・実行ログの置き場、自 slot の実装版とジョブマップの場所、RAPID_CROSSCHECK_MODE=off)と runner IF の引数で runner を
 //     直接起動する。role ディレクトリは facade が作るものなので、起動の前に step が作る
 //     (根拠: docs/impl/latest/7c41c7cd/issues/20261123_142047_cross-uc-scenarios.md の 5、
 //      docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md)
-//   - 保存に成功したかは、成果物(execution-spec.json・lock・一時ファイル)と実行ログで判定する。runner の終了コード 6 は、保存の後の段
-//     (実装の実行)がまだ無い間の仮の値のため、成功の印にも失敗の印にも使わない。保存の失敗は、実行ログの ERROR の行と
-//     role ディレクトリの exitcode.txt=6(仮の 6 では書かれない)で見分ける
-//     (docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md の 2)
+//   - 保存に成功したかは、成果物(execution-spec.json・lock・一時ファイル)と実行ログで判定する。保存の失敗は、実行ログの ERROR の行と
+//     runner の終了コード 6・role ディレクトリの exitcode.txt=6 で見分ける(保存に成功した回は、実装の終了コードが exitcode.txt に入る)
 // Given が要点だけを書いている Scenario は、書かれていない列・ジョブマップを仕様のほかの例示の値で補う(書かれた値は変えない)。
 // この機能は管理 DB に触らない。速報クロスチェックが off 以外の Scenario だけ、facade のために一時 PostgreSQL を使う。
 // リポジトリの中にはファイルを書かない。書くのは World の root(Scenario ごとの一時ディレクトリ)の中だけ。
@@ -155,10 +154,10 @@ function waitRunners(world) {
 
 // ---- runner の直接起動 ----
 
-// facade が runner へ渡すのと同じ環境変数(テストのプロセスの環境は引き継がない)
+// facade が runner へ渡すのと同じ環境変数(テストのプロセスの環境は引き継がない)。PATH の先頭は ssh のスタブ(実ホストへ接続しない)
 function directEnv(world, role) {
   const env = {
-    PATH: process.env.PATH,
+    PATH: h.runnerPath(world),
     RELAY_GATE_CONFIG_DIR: world.configDir,
     RELAY_GATE_ARTIFACT_ROOT: artifactRoot(world),
     RELAY_GATE_LOG_DIR: world.logDir,
@@ -307,23 +306,27 @@ Then(literal('slots.blue は存在しない'), function () {
   assert.equal(Object.prototype.hasOwnProperty.call(spec.slots, 'blue'), false, `slots.blue should not exist\n${dump(this)}`);
 });
 
-// 実装の実行の段(UC「実装スクリプトを実行して Runner Result を出力する」5ebe8db7)がまだ無い間は、比べる相手(実装の起動)が無い。
-// 保存には成功し(ERROR なし・slots.green あり)、role ディレクトリに実行の段の成果物(stdout.log / exitcode.txt)が無い間だけ
-// cucumber の skipped を返す(docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md の 2 の #1)。
-// 後続の機能が実行の段を作ると、同じ step が「execution-spec.json の確定(mtime)が実装の出力(stdout.log)より前」を判定する
+// 実行の段(UC「実装スクリプトを実行して Runner Result を出力する」5ebe8db7)ができたので、保留(skipped)を外して前後を判定する
+// (docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md の 2 の #1、
+//  docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 7)。見るのは 2 つ:
+//   - 実装は起動されている(ssh のスタブが 1 回呼ばれ、Runner Result が公開されている)
+//   - execution-spec.json の確定(mtime)が、実装の起動の直前に書く started-at.txt と、実装の出力 stdout.log より後でない
+//     (保存の成功は実行ログに行が出ないため、ファイルの確定の時刻で前後を見る)
 Then(literal('実装スクリプトの起動より前に確定保存されている'), function () {
   assertNoErrorLog(this, this.runId);
   const file = specFile(this, this.runId);
   assert.ok(readSpec(this, this.runId).slots.green, `slots.green should be saved\n${dump(this)}`);
   const roleDir = path.join(runDir(this, this.runId), 'green');
-  const stdoutLog = path.join(roleDir, 'stdout.log');
-  const executed = fs.existsSync(stdoutLog) || fs.existsSync(path.join(roleDir, 'exitcode.txt'));
-  if (!executed) {
-    return 'skipped';
+  for (const name of ['started-at.txt', 'stdout.log', 'exitcode.txt']) {
+    assert.ok(fs.existsSync(path.join(roleDir, name)), `${name} should exist (the implementation should be started)\n${dump(this)}`);
   }
-  assert.ok(fs.existsSync(stdoutLog), `stdout.log should exist when the implementation ran\n${dump(this)}`);
-  assert.ok(fs.statSync(file).mtimeMs <= fs.statSync(stdoutLog).mtimeMs, `execution-spec.json should be finalized before the implementation starts\n${dump(this)}`);
-  return undefined;
+  assert.equal(h.sshCalls(this).length, 1, `the implementation should be started once through ssh\n${dump(this)}`);
+  for (const name of ['started-at.txt', 'stdout.log']) {
+    assert.ok(
+      fs.statSync(file).mtimeMs <= fs.statSync(path.join(roleDir, name)).mtimeMs,
+      `execution-spec.json should be finalized before ${name}\n${dump(this)}`,
+    );
+  }
 });
 
 // ---- ローカル実行と任意列なしのジョブマップでは null で保存する(SPEC-004-04) ----
@@ -416,6 +419,21 @@ Given(literal('run_id=20260830T113000-JOB001-3f9a1c2e の execution-spec.json �
   const green = readSpec(this, RUN_ID).slots.green;
   assertSlot(green, { host: 'host-green-01', map_version: 'map-v3' });
   this.pesSpecBefore = readSpecText(this, RUN_ID);
+});
+
+// 保存済みの状態を作った 1 回目の runner は、実装の実行まで終えて Runner Result を公開している。そのまま同じ run_id で起動すると、
+// 二重起動の判定(exitcode.txt が既にある = 既存の値で終える)が先に働き、保存の段まで進まない。仕様の Given どおり
+// 「保存の後・公開の前に前回の runner が止まった」状態(started-at.txt だけが残る。通常起動は再実行する)にするため、公開済みの 3 ファイルを消す
+Given(literal('Runner Result はまだ公開されていない(前回の runner が保存の後・公開の前に停止した。green/ に exitcode.txt も aborted.txt もまだ無い)'), function () {
+  const roleDir = path.join(runDir(this, RUN_ID), 'green');
+  for (const name of ['stdout.log', 'stderr.log', 'exitcode.txt']) {
+    fs.rmSync(path.join(roleDir, name));
+  }
+  for (const name of ['exitcode.txt', 'aborted.txt']) {
+    assert.equal(fs.existsSync(path.join(roleDir, name)), false, `${name} should not exist`);
+  }
+  // 保存済みの節はそのまま(消したのは Runner Result だけ)
+  assert.equal(readSpecText(this, RUN_ID), this.pesSpecBefore, 'execution-spec.json should be unchanged');
 });
 
 Given(literal('その後 green-job-map.csv の JOB001 行を host=host-green-02 map_version=map-v4 に変更した'), function () {
@@ -563,7 +581,7 @@ When(literal('green runner が execution-spec.json を保存しようとする')
 
 Then(literal('runner は終了コード 6 で終了する'), function () {
   assert.equal(this.pesDirect.status, 6, `exit code\n${dump(this, RUN_ID)}`);
-  // 保存に成功した後の仮の 6 では exitcode.txt を書かない。保存の失敗は Runner Result を揃える(exitcode.txt=6)
+  // 保存の失敗は実装を実行せずに Runner Result を揃える(exitcode.txt=6。runner の終了コードと同じ値)
   assert.equal(fs.readFileSync(path.join(runDir(this, RUN_ID), 'green', 'exitcode.txt'), 'utf8'), '6\n');
   assert.equal(fs.existsSync(specFile(this, RUN_ID)), false, 'execution-spec.json should not be created');
 });
@@ -606,6 +624,8 @@ Then(literal('lock を強制取得して保存を完了し、実行ログに "WA
   assertNoErrorLog(this, RUN_ID);
   assert.ok(readSpec(this, RUN_ID).slots.green, `slots.green should be saved\n${dump(this, RUN_ID)}`);
   assert.equal(fs.existsSync(path.join(runDir(this, RUN_ID), 'execution-spec.lock')), false, 'execution-spec.lock should not remain');
-  assert.equal(fs.existsSync(path.join(runDir(this, RUN_ID), 'green', 'exitcode.txt')), false, 'the save should not fail (no Runner Result)');
+  // 保存に成功したので実行の段へ進んでいる(実装の代わりの ssh のスタブが終了コード 0 で終わり、exitcode.txt は 0。保存の失敗なら 6)
+  assert.equal(this.pesDirect.status, 0, `exit code\n${dump(this, RUN_ID)}`);
+  assert.equal(fs.readFileSync(path.join(runDir(this, RUN_ID), 'green', 'exitcode.txt'), 'utf8'), '0\n');
   assertLogMessage(this, RUN_ID, `stale execution-spec lock reclaimed run_id=${RUN_ID} age_seconds=120`, 'WARN');
 });

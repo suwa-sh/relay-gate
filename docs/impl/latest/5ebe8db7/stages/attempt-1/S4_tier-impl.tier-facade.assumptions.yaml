@@ -1,0 +1,268 @@
+schema_version: '1.0'
+uc_id: 5ebe8db7
+tier: tier-facade
+attempt: 1
+extraction:
+  candidate_count: 50
+  excluded_as_explicit: 23
+  recorded_count: 27
+  excluded_note: '仕様・契約・プロジェクト規約に明示があったため除外した 21 件: started-at.txt の形式(UTC ISO 8601 秒精度 Z 付き。RELAY_GATE_NOW 設定時はその値)と出力の時点 / 3 ファイルを一時ファイルから mv で stdout.log → stderr.log → exitcode.txt の順に公開すること / ssh に付けるオプションは -n と -o BatchMode=yes だけ / credential_ref を ssh の引数に使わないこと / ssh の 255 を 6 に読み替え stderr.log の末尾に error: ssh failed を足すこと / 状態導出規則(exitcode.txt 優先)/ PARAM 併用の文言と終了コード 2 / restored run already started の文言と exitcode.txt=2 / RAPID_CROSSCHECK_RUNNER の 2 つの文言 / rapid-crosscheck.env の 2 つの文言 / 更新 0 件の WARN の文言と INSERT しないこと / parallel_runs の更新の条件と 3 つの実行ログの文言 / 管理 DB の失敗・0 件で終了コードを変えないこと / off では管理 DB の設定を読まず RDB クライアントを呼ばないこと / ssh exec・local exec・runner result published の実行ログの文言 / 実装の標準入力を閉じること / 引数を 1 つずつ単一クォートで囲み順序を保つこと(固定引数 → params)/ ローカル実行の起動形(cd work_dir && script args を直接起動)/ 書き込み失敗は実行ログに ERROR と終了コード 6 / 復元起動はジョブマップを読まず保存の段を行わないこと / 管理 DB へは PATH の psql に service=<参照名> を渡すこと(CLAUDE.md の利用者決定) / 2026-12-16 の仕様反映で明示されたため外した 2 件: 同じ run_id / role の通常起動の再起動では、そのときのジョブマップから解決した実行先で動き、保存済みの execution-spec.json の自 slot の節は読まず変えないこと(tier-facade.md 冪等性 / CLI 契約 runner IF の idempotency) / RAPID_CROSSCHECK_MODE が off 以外の tier BDD では RAPID_CROSSCHECK_RUNNER に実行できる実体を渡すこと(ティア完了条件の Given)'
+assumptions:
+  - id: A-001
+    category: input_validation
+    assumption: 復元起動(--execution-spec)の execution-spec.json の検査は run_id → job_id → parent_run_id → params → slots.<role> → mode → host → user → host / user の片方だけ null → script → work_dir → fixed_params の順に行い、最初の 1 件だけを報告する。script と work_dir の空文字は欠落、host と user の空文字・params と fixed_params の文字列以外の要素・mode の列挙外は不正として扱う
+    target: facade/src/domain/execution_spec_reader.sh:295
+    reason: 仕様は必須フィールドと「片方だけ null は不正」を定めるが、複数の違反があるときの順と、空文字・型違いの扱いを定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(バリデーション)
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#分岐条件一覧(リランの実行設定復元)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).exit_codes
+  - id: A-002
+    category: data_format
+    assumption: '復元起動の検査の stderr.log の文言は `error: execution-spec invalid path=<path> role=<role> <種別>=<項目>` とし、種別は欠落が missing、型・値の不正が invalid、--run-id / --job-id との不一致が mismatch。自 slot の節が無いときの項目は slots.<role>、host / user の片方だけが null のときは null の側を missing=host / missing=user で報告する。ファイルが無いときは `error: execution-spec not found path=<path> role=<role>`、読めないときは `reason=unreadable`、JSON として解釈できないときは `reason=not_json` を付ける。いずれも exitcode.txt=2'
+    target: facade/src/usecase/runner_restore.sh:83
+    reason: '仕様の例示は `error: execution-spec invalid path=... role=green missing=host` の 1 つだけで、欠落以外(型不正・不一致・ファイルなし・解析不能)の文言が無い。契約 exit_codes の 2 は「spec なし・run_id 不一致・欠落」を挙げるが文言を定めていない'
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(バリデーション)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).exit_codes
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).options(--execution-spec)
+  - id: A-003
+    category: input_validation
+    assumption: 復元起動では execution-spec.json の parent_run_id のキーが無い文書を null と同じに扱う。schema_version・rapid_crosscheck_mode・slots.<role> のほかのキー(hang_detect_limit_minutes / credential_ref / map_version / impl_version / finalized_at)と、slots.<role>.mode と --mode の一致は検査しない
+    target: facade/src/domain/execution_spec_reader.sh:315
+    reason: 仕様の必須フィールドは mode / host / user / script / work_dir / fixed_params と params だけで、ほかのキーの扱いと --mode との照合の要否が書かれていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(バリデーション)
+      - 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#コマンド契約(引数・オプション: --execution-spec)'
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.execution_spec_rules
+  - id: A-004
+    category: input_validation
+    assumption: 復元起動で読む execution-spec.json は bash だけで解釈し、トップレベルがオブジェクトでない文書・同じ道筋のキーの重複・エスケープで書かれたキー・U+0000 を含む文字列・対になっていないサロゲートを「JSON として解釈できない」(reason=not_json、exitcode.txt=2)として扱う。文字列の値は \uXXXX(サロゲートの対を含む)を UTF-8 に戻して実装の引数にする
+    target: facade/src/domain/execution_spec_reader.sh:100
+    reason: 仕様は execution-spec.json の読み方(JSON の重複キー・シェルの変数で表せない文字の扱い)を定めていない。jq などの追加パッケージは使えない(dev-rules)
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(バリデーション)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.execution_spec_rules
+      - docs/dev-rules/coding-rules.md
+  - id: A-005
+    category: persistence
+    assumption: リラン由来 run の終端の判定(parallel_runs を COMPLETED にするか)の「自 slot が background」は、復元起動で読んだ execution-spec.json の slots.<role>.mode で判定する(起動引数 --mode ではない)。parent_run_id も同じ文書から読む。通常起動(--execution-spec なし)では、既存の execution-spec.json に parent_run_id があっても読まず、parallel_runs を更新しない
+    target: facade/src/presentation/standard_runner.sh:190
+    reason: 仕様は「execution-spec.json の parent_run_id が非 null かつ自 slot が background」と書くが、background を --mode と slots.<role>.mode のどちらで見るかを定めていない。tier BDD の Given は slots.green.mode が background と書く
+    confidence: medium
+    spec_refs:
+      - 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(エラーハンドリング: リラン由来 run の parallel_runs COMPLETED UPDATE)'
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#分岐条件一覧(リラン由来 run の終端)
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/_model-summary.yaml#tables.parallel_runs
+  - id: A-006
+    category: error_handling
+    assumption: ローカル実行で作業ディレクトリへ移れない・実装スクリプトが無い・実行できないときは、実行エラー 6 に読み替えず、シェルの終了コード(1 / 127 / 126)とシェルのエラー文をそのまま exitcode.txt と stderr.log に公開する(状態は FAILED)。relay-gate 自身の error 行は足さない
+    target: facade/src/gateway/ssh_adapter.sh:36
+    reason: 仕様が 6 に読み替えると定めるのは SSH 接続失敗(ssh の 255)だけで、ローカル実行の起動失敗の終了コードと文言が無い
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#出力契約(実行方式 / 終了コード)
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#計算ルール一覧(runner 終了コード)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).notes
+  - id: A-007
+    category: error_handling
+    assumption: 'SSH 実行の行で ssh コマンドそのものを起動できない(PATH に無い)ときも SSH の失敗として扱い、exitcode.txt=6 と stderr.log の `error: ssh failed host=... user=... exit_code=6` を公開する'
+    target: facade/src/usecase/runner_result.sh:239
+    reason: 仕様の SSH 失敗は接続失敗(ssh の 255)だけを書いており、ssh コマンドが無い環境の扱いが無い
+    confidence: high
+    spec_refs:
+      - 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(エラーハンドリング: SSH 接続失敗)'
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#external_interfaces(SSH(実装スクリプトの実行))
+  - id: A-008
+    category: security
+    assumption: SSH 実行で接続先のシェルへ渡す文字列の work_dir と script は、英数字と `_@%+=:,./-` だけの値はそのまま、それ以外の文字を含む値と空の値は単一クォートで囲む(値の中の単一クォートは `'\''`)。引数は仕様どおり常に 1 つずつ単一クォートで囲む
+    target: facade/src/domain/slot_execution.sh:65
+    reason: 仕様の引数連結規則は引数の単一クォートを定めるが、work_dir と script の表記(空白や記号を含むパスを接続先のシェルに解釈させない方法)を定めていない。例示は `cd /var/app/work && /opt/app/bin/job001.sh` の形
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#分岐条件一覧(引数連結規則)
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#計算ルール一覧(SSH コマンド)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).standard_runner.ssh_launch
+  - id: A-009
+    category: data_format
+    assumption: SSH 失敗の原因の行を stderr.log の末尾に足すとき、ssh の stderr が改行で終わっていなければ改行を 1 つ入れてから足す(原因の行を 1 行として読めるようにする)。それ以外は実装の stdout / stderr を 1 バイトも変えない
+    target: facade/src/gateway/filesystem_adapter.sh:152
+    reason: '仕様は「末尾に error: ssh failed ... を足す」とだけ書き、直前が改行で終わっていない場合の扱いが無い'
+    confidence: high
+    spec_refs:
+      - 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#出力契約(成果物: stderr.log)'
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.files
+  - id: A-010
+    category: error_handling
+    assumption: '実装の起動の前の設定の検査は、保存の段の後に RAPID_CROSSCHECK_MODE(未設定・空・列挙外)→ RAPID_CROSSCHECK_RUNNER(未設定・実行不可)→ rapid-crosscheck.env(不在・RAPID_DB_CONN_REF の欠落)の順に行い、最初の 1 件だけを報告する。保存の段を通らない復元起動でも RAPID_CROSSCHECK_MODE を検査し、保存の段と同じ文言(`error: option required option=RAPID_CROSSCHECK_MODE` / `error: invalid value env=RAPID_CROSSCHECK_MODE value=...`)で exitcode.txt=2 にする'
+    target: facade/src/usecase/runner_result.sh:123
+    reason: 仕様は各検査の文言と終了コード 2 を定めるが、複数が同時に当たるときの順と、復元起動で RAPID_CROSSCHECK_MODE が未設定・列挙外のときの扱いを定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#コマンド契約(環境変数 / 読み込む設定)
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(バリデーション)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).environment
+  - id: A-011
+    category: input_validation
+    assumption: rapid-crosscheck.env は facade.sh と同じ検査関数で読み、仕様の 2 つ(不在・RAPID_DB_CONN_REF の欠落)に加えて、読めないファイル・入力の守備範囲の違反(NUL / UTF-8 / BOM / CR)・形式違反の行・キーの重複も実装を起動せずに終了コード 2(入力の複製の失敗は 6)で止め、検証コマンドと同じ error 行と hint 行を stderr.log に書く。RAPID_DB_CONN_REF の空の値は欠落と同じに扱う
+    target: facade/src/usecase/runner_result.sh:92
+    reason: 仕様の runner の節は「ファイル不在・キー欠落」だけを書き、壊れた rapid-crosscheck.env を runner が読んだときの扱いが無い。facade.sh の同じ読み込みに合わせた
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#コマンド契約(読み込む設定)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#config_files.rapid-crosscheck.env
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#config_input_rules
+  - id: A-012
+    category: input_validation
+    assumption: RAPID_CROSSCHECK_RUNNER の「実行不可」は「通常のファイルでない、または runner のプロセスユーザーに実行権限が無い」で判定する。値は facade.sh / background-rerun.sh が解決した後のパスとして受け取り、相対パスの解決や --help の問い合わせはしない
+    target: facade/src/usecase/runner_result.sh:145
+    reason: 仕様は「未設定・実行不可」と文言を定めるが、実行不可の判定方法(存在・種別・権限)と相対パスの扱いを runner の節では定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#コマンド契約(環境変数)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).environment
+  - id: A-013
+    category: persistence
+    assumption: slot_executions と parallel_runs の completed_at には、exitcode.txt を公開した後に 1 回だけ読んだホストの現在時刻(ローカル日時・秒精度。RELAY_GATE_NOW 設定時はその値)を両方の表へ同じ値で渡す
+    target: facade/src/usecase/runner_result.sh:168
+    reason: 仕様は「日時はホストで作りバインド値で渡す」「completed_at=now」と定めるが、時刻を読む時点と、2 つの表で同じ値にするかを定めていない
+    confidence: high
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/_model-summary.yaml#tables.slot_executions
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/_model-summary.yaml#tables.parallel_runs
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#conventions.datetime_generation
+  - id: A-014
+    category: data_format
+    assumption: slot_executions の終端の更新が失敗したとき(SQL の失敗・接続できない・RDB クライアントを起動できないのどれでも)の実行ログは `ERROR management db update failed table=slot_executions run_id=<run_id> role=<role>` の 1 行にする
+    target: facade/src/usecase/runner_result.sh:175
+    reason: 仕様は「実行ログに ERROR を残す」とだけ書き、slot_executions の失敗の文言が無い(parallel_runs の失敗の文言 `management db update failed table=parallel_runs run_id=...` と同じ形にして role を足した)
+    confidence: medium
+    spec_refs:
+      - 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(エラーハンドリング: slot_executions UPDATE 失敗)'
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).execution_log
+  - id: A-015
+    category: error_handling
+    assumption: リラン由来 run では、slot_executions の更新が失敗または 0 件でも、続けて parallel_runs の COMPLETED への更新を試みる
+    target: facade/src/usecase/runner_result.sh:180
+    reason: 仕様は「slot_executions 更新の後に」parallel_runs を更新すると書くが、前の更新が失敗・0 件だったときに続けるかを定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(エラーハンドリング)
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#状態遷移一覧(並行稼働実行)
+  - id: A-016
+    category: persistence
+    assumption: slot_executions の更新と parallel_runs の更新は、それぞれ別の RDB クライアントの呼び出し(別のトランザクション)で行い、更新件数は UPDATE ... RETURNING の行の有無で判定する
+    target: facade/src/repository/slot_execution_repo.sh:40
+    reason: 仕様は 2 つの条件付き UPDATE を定めるが、トランザクションの単位と 0 件の判定方法を定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/_model-summary.yaml#tables.slot_executions
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/_model-summary.yaml#tables.parallel_runs
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#データモデル変更
+  - id: A-017
+    category: persistence
+    assumption: '実装の起動の前に、role ディレクトリが無ければ作り、前回の途中の成果物を片付ける: started-at.txt は今回の値で置き換え、stdout.log.tmp / stderr.log.tmp は空にし、exitcode.txt が無いまま残った確定名の stdout.log / stderr.log は削除する。これらの名前にディレクトリやリンクがあれば実装を起動せず、実行ログに `ERROR runner result write failed ...` を残して終了コード 6(exitcode.txt は書かない)'
+    target: facade/src/repository/runner_result_repo.sh:25
+    reason: 仕様は「started-at.txt だけがある場合、通常起動では上書きして再実行する」「このとき実装はそのときのジョブマップから解決した実行先で動く」と書くが、残っている一時ファイル・確定名の stdout.log / stderr.log の扱いと、起動前に書けないと分かったときの扱いを定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(冪等性 / クラッシュ耐性)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).idempotency
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.publish_rule
+  - id: A-018
+    category: persistence
+    assumption: 復元起動の二重起動(started-at.txt が既にある)の報告では、先に起動した runner の started-at.txt を書き換えず、stdout.log(空)→ stderr.log(error 行)→ exitcode.txt=2 の順に書く
+    target: facade/src/repository/runner_result_repo.sh:67
+    reason: '仕様は「exitcode.txt=2 と stderr.log `error: restored run already started ...` で終了する」と書くが、既存の started-at.txt と stdout.log の扱いを定めていない'
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(冪等性)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).idempotency
+  - id: A-019
+    category: error_handling
+    assumption: 復元起動の検査は、引数(PARAM の併用・空の --execution-spec)→ RELAY_GATE_NOW の形式 → exitcode.txt あり(既存の値で終了)/ aborted.txt だけ(6)→ started-at.txt あり(2)→ execution-spec.json の存在・解析・値の検証 → 起動前の設定の検査、の順に行う
+    target: facade/src/usecase/runner_restore.sh:53
+    reason: 仕様は各検査の結果を定めるが、復元起動で複数が同時に当たるときの順を定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(バリデーション / 冪等性)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).idempotency
+  - id: A-020
+    category: input_validation
+    assumption: 値が空・値が無い --execution-spec は、ほかの値を取るオプションと同じ文言 `option required option=--execution-spec` で終了コード 2 にする。この違反と PARAM の併用は、run_id と role が分かっていれば実行ログの ERROR に加えて Runner Result(exitcode.txt=2)も揃える
+    target: facade/src/presentation/standard_runner.sh:93
+    reason: 契約 exit_codes の 2 は「spec なし」を挙げるが、空の --execution-spec の文言が無い
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).exit_codes
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#コマンド契約(オプション)
+  - id: A-021
+    category: data_format
+    assumption: 共通ライブラリ lib/runner-result.sh の呼び方は、実行の入口を `execute_implementation <script> <run_id> <role> <mode> [parent_run_id]`(解決と保存、または復元の後に同じシェルで呼ぶ。3 ファイルを公開できたら戻り値 0、runner が終える値は RUNNER_RESULT_EXIT_CODE)、復元の入口を `restore_execution_target <script> <run_id> <job_id> <role> <spec_path>`(戻り値 0 で EXECUTION_TARGET_* / ARGUMENT_LIST / RUNNER_RESTORE_PARENT_RUN_ID / RUNNER_RESTORE_SLOT_MODE、非 0 のとき終える値は RUNNER_RESTORE_EXIT_CODE)とする
+    target: facade/src/usecase/runner_result.sh:200
+    reason: 契約 standard_runner.custom_runner は Runner Result 公開のライブラリの関数の呼び方を「まだ定めていない」としている。解決・保存のライブラリ(runner_resolve_library / runner_spec_library)と同じ形に合わせた
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).standard_runner.custom_runner
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).standard_runner.runner_spec_library
+  - id: A-022
+    category: error_handling
+    assumption: この機能では完了通知を送信しない(lib/runner-notify.sh は変更しない)。作るのは起動前の検査(RAPID_CROSSCHECK_RUNNER が未設定・実行不可なら終了コード 2)までで、仕様の「完了通知は試みる」は UC「速報クロスチェック runner へ完了通知を送信する」の実装に委ねる
+    target: facade/src/usecase/runner_result.sh:11
+    reason: tier-facade.md は管理 DB の更新の失敗・0 件のとき「完了通知は試みる」と書くが、送信の詳細は別の UC にある。どこまで作るかは dispatch の可変プロンプト(review-notes.md の確定済みの判断 (1))による
+    confidence: high
+    spec_refs:
+      - 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(エラーハンドリング: 完了通知の送信失敗)'
+      - docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md#6(問い 1)
+      - docs/impl/latest/5ebe8db7/review/review-notes.md
+  - id: A-023
+    category: error_handling
+    assumption: 3 ファイルの公開に失敗したとき、実装の出力が入った一時ファイル(stdout.log.tmp / stderr.log.tmp)は消さずに残す。確定名にディレクトリが置かれていて mv が中へ移してしまった場合は元の名前へ戻す
+    target: facade/src/gateway/filesystem_adapter.sh:137
+    reason: 仕様は書き込み失敗を「実行ログに ERROR、終了コード 6」とだけ書き、公開できなかった実装の出力の扱いを定めていない
+    confidence: medium
+    spec_refs:
+      - 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(エラーハンドリング: 3 ファイルの書き込み失敗 / クラッシュ耐性)'
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.publish_rule
+  - id: A-024
+    category: error_handling
+    assumption: 状態導出で、exitcode.txt はあるが値を数値として読めないときは FAILED にする(0 と読めたときだけ SUCCEEDED)
+    target: facade/src/repository/runner_result_repo.sh:78
+    reason: 状態導出規則は「0 = SUCCEEDED / 非 0 = FAILED」だけで、壊れた exitcode.txt の扱いが無い
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#出力契約(状態導出規則)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#shared_rules.exitcode_to_status
+  - id: A-025
+    category: data_format
+    assumption: 実行ログの `runner result published run_id=... role=... exit_code=N status=...` は INFO で出し、SSH 失敗の回の `ssh exec finished ... exit_code=` には読み替えた後の 6 を出す(ssh の 255 は実行ログに出さない)
+    target: facade/src/usecase/runner_result.sh:267
+    reason: 仕様の実行ログの例示は `runner result published` にレベルを付けておらず、SSH 失敗の回の `ssh exec finished` の exit_code の値(255 か 6 か)を定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#UC ロジック(実行ログ)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).execution_log
+  - id: A-026
+    category: input_validation
+    assumption: 'tier BDD の Given の読み方: (1)「execution-spec.json の slots.blue が host=null user=null … である」に続く When は --execution-spec を付けない通常起動なので、保存済みの節と同じ実行先のジョブマップ(host / user が空の行)も置いて実行する。(2) RAPID_CROSSCHECK_MODE が off 以外で実行先が書かれていない Scenario は、host=localhost の SSH 実行の行(ssh のスタブが接続先のシェルの代わりに実装を起動する)と終了コード 0 の実装を補う。(3)「状態導出関数」は lib/runner-result.sh を source して runner_result_repo_slot_status(成果物ディレクトリを読んで domain の judge_slot_status で導出する)を呼ぶ。(4)「完了通知は送られない」は、RAPID_CROSSCHECK_RUNNER を渡さず、実行ログに解決・保存・実行・公開のほかの行が無いことで確かめる。(5) SSH 接続失敗の Scenario の <user> は Given と Then の両方で batch とし、「ssh が 255 で終わる」は PATH の先頭に置いた ssh のスタブが 255 を返すことで作る(実ホストへ接続しない)'
+    target: facade/features/steps/execute-implementation-and-publish-runner-result.steps.js:386
+    reason: tier-facade.md のティア完了条件は要点だけを書いており、通常起動の When と execution-spec.json の Given の組み合わせ方、書かれていない実行先、状態導出関数の呼び方、完了通知が無いことの確かめ方、<user> の具体値と SSH 接続を失敗させる方法を定めていない
+    confidence: medium
+    spec_refs:
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#ティア完了条件(BDD)
+      - docs/dev-rules/test-strategy.md#実体テストの環境前提(I/O 境界)
+      - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).standard_runner.custom_runner
+  - id: A-027
+    category: security
+    assumption: 標準の slot runner を実プロセスで起動する facade/ 内の既存テスト(単体テスト 6 ファイルと tier BDD の step 2 ファイル)は、PATH の先頭に ssh のスタブ(起動引数を記録して終了コード 0)を置いて実ホストへ接続しない。保存に成功した回の期待値は、仮の終了コード 6 から、スタブが返す終了コード 0 と exitcode.txt=0 に直した
+    target: facade/test/presentation/runner_stubs.bash:8
+    reason: テストから実ホストへ接続しない方法と、実行の段ができた後の既存テストの期待値は仕様に無い。ssh のスタブで遮断することは dispatch の可変プロンプト(足場からの申し送り)による
+    confidence: high
+    spec_refs:
+      - docs/dev-rules/test-strategy.md#実体テストの環境前提(I/O 境界)
+      - docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#ティア完了条件(BDD)
+      - docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md#7
