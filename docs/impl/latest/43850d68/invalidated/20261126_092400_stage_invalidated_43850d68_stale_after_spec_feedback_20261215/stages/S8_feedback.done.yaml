@@ -1,0 +1,267 @@
+stage: S8
+uc_id: 43850d68
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+mode: publish
+previous_mode: refresh
+mode_note: 最終確認(2026-12-15)の回答を同じ draft へ反映した refresh。要求 1 件目(CR-43850d68-001)は変えず、利用者が spec_change で却下した前提 A-005 / A-018 / A-019 を 1 件の要求 CR-43850d68-002 にまとめて追加した。feedback_id と created_at は維持
+result: pass
+status: published
+tier_impl_attempt: 5
+policy:
+  source: CLAUDE.md「方針の正本」と利用者の方針(2026-11-18 / 2026-11-26)
+  summary: 仕様の変更は元の方針資料と一致しているかを第一の基準にする。実装者が補った前提は、前提であること自体を要求にしない(人が spec_change で却下したものだけ要求)。回収用の印の同時回収の競合は利用者が既知の制約として受け入れたため要求にしない。性能・作為的な条件の要求は作らない
+  precedent:
+  - docs/impl/latest/7c41c7cd/feedback-requests/20261123_175902_impl_feedback_7c41c7cd.md
+  - docs/impl/latest/7c41c7cd/stages/S8_feedback.done.yaml
+inputs:
+  issues_dir: docs/impl/latest/43850d68/issues/
+  findings:
+  - docs/impl/latest/43850d68/stages/attempt-1/S5_verify.tier-facade.findings.yaml
+  - docs/impl/latest/43850d68/stages/attempt-2/S5_verify.tier-facade.findings.yaml
+  - docs/impl/latest/43850d68/stages/attempt-3/S5_verify.tier-facade.findings.yaml
+  - docs/impl/latest/43850d68/stages/attempt-4/S5_verify.tier-facade.findings.yaml
+  - docs/impl/latest/43850d68/stages/attempt-5/S5_verify.tier-facade.findings.yaml
+  findings_note: attempt 1〜4 は履歴、current は attempt-5
+  ui_review_findings: []
+  assumptions: docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml
+  s1_done: docs/impl/latest/43850d68/stages/S1_uc-init.done.yaml
+  s1_done_note: 仕様の欠落・矛盾の記録は無い
+  s2_done: docs/impl/latest/43850d68/stages/S2_test-scaffold.done.yaml
+  s4_done: docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.done.yaml
+  s5_done: docs/impl/latest/43850d68/stages/attempt-5/S5_verify.tier-facade.done.yaml
+  s6_done: docs/impl/latest/43850d68/stages/S6_uc-bdd.done.yaml
+  s7_done: docs/impl/latest/43850d68/stages/S7_atdd.done.yaml
+  review_notes: docs/impl/latest/43850d68/review/review-notes.md
+  review_notes_note: 1 回目の最終確認(2026-12-15)。実装承認、A-005 / A-018 / A-019 を spec_change で却下、ほかの前提は承認、要望は 2 件(案 A)
+  user_decision_events:
+  - docs/impl/events/20261126_091000_config_confirmed_43850d68_attempt_limit_4
+  - docs/impl/events/20261126_091300_config_confirmed_43850d68_attempt_limit_5
+  policy_documents:
+  - tmp/RelayGateのしくみ.md
+  - tmp/RelayGateの利用イメージ.md
+  review_event: docs/impl/events/20261126_091900_s9_review_generated_43850d68/event.yaml
+resolution:
+  issues:
+  - path: docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md
+    verdict: requested_in_part
+    origin: spec (part) + record
+    decision_reason: 5 の案 A の採用(attempt-1 S4 done の decision)と同時に、lib/runner-spec.sh の呼び方を契約に書く要望を出すと決めていた。CLI 契約は runner-spec.sh を自作 runner が読み込んで使えるとしつつ呼び方をまだ定めていない。この部分を CR-43850d68-001 にした。残りは機能をまたぐシナリオの担当の分け方などの記録
+    evidence:
+    - docs/impl/latest/43850d68/stages/S2_test-scaffold.done.yaml (decisions_needed how-to-observe-save-phase-exit-code)
+    - docs/impl/latest/43850d68/stages/attempt-1/S4_tier-impl.tier-facade.done.yaml (decision)
+    - docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml (standard_runner.custom_runner / runner_resolve_library.out_of_scope)
+  - path: docs/impl/latest/43850d68/issues/20261126_093000_uc-bdd-direct-runner-without-impl.md
+    verdict: not_requested
+    origin: implementation
+    decision_reason: 前の機能の step が facade を介さない起動で GREEN_IMPL を渡していなかった。仕様どおりの形に S6 で直し済み
+    evidence: docs/impl/latest/43850d68/stages/S6_uc-bdd.done.yaml (previously_failing_now_passing)
+  - path: docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md
+    verdict: requested_in_part
+    origin: implementation (step) + spec (runner side)
+    decision_reason: step が RAPID_CROSSCHECK_MODE を渡していなかった点は実装起因で S6 で直し済み。runner 側の欠落・範囲外の扱いが仕様に無い点は、利用者が前提 A-005 / A-018 / A-019 を spec_change で却下したため CR-43850d68-002 にした
+    evidence:
+    - docs/impl/latest/43850d68/stages/S6_uc-bdd.done.yaml (previously_failing_now_passing)
+    - docs/impl/latest/43850d68/review/review-notes.md
+  new_issues_in_this_stage: 0
+  findings:
+    attempt_1:
+      blocker: 3
+      major: 7
+      minor: 16
+      verdict: blocker 3 件はいずれも実装起因(attempt 2 で修正)
+    attempt_2:
+      blocker: 1
+      major: 8
+      minor: 21
+      verdict: blocker 1 件(残留 lock の同時回収)は実装起因(attempt 3 で修正)
+    attempt_3:
+      blocker: 1
+      major: 7
+      minor: 20
+      verdict: blocker 1 件(回収用の印の残留)は実装起因(利用者決定で上限 4、attempt 4 で修正)
+    attempt_4:
+      blocker: 2
+      major: 8
+      minor: 17
+      verdict: NUL の blocker は実装起因(attempt 5 で修正)。回収用の印の同時回収の blocker は利用者が既知の制約として受け入れ(上限 5)
+    attempt_5:
+      blocker: 0
+      major: 7
+      minor: 18
+      verdict: findings 起因の要求なし。前提の確認記録(spec_absent 21)、記録漏れ 2(unlisted)、分類の違い 2(category_mismatch)
+  rejected_spec_change: 3
+  rejected_implementation_change: 0
+  rejected_spec_change_ids:
+  - A-005
+  - A-018
+  - A-019
+classification:
+  spec_origin: 2
+  implementation_origin: 9
+  environment_origin: 1
+  record_only: 4
+  note: 仕様起因 = 保存の共通ライブラリの呼び方(CR-43850d68-001)と、facade を介さない起動での RAPID_CROSSCHECK_MODE の欠落・範囲外の扱い(CR-43850d68-002。spec_change で却下された前提 3 件)。実装起因 = attempt 1〜4 の blocker 7 件(うち 1 件は既知の制約として受け入れ)と issue 2 件(step の環境変数)。CI のタグ式スクリプトの不具合はオーケストレータが修正済みで仕様起因ではない(件数外)。環境起因 = Linux で未実行。記録のみ = 機能をまたぐシナリオの担当、仮の終了コード 6、保留シナリオ 1 件、unlisted 2 件
+policy_document_check:
+  result: no_contradiction
+  documents_read: true
+  note: '方針資料 2 件を execution-spec / lock / 共通ライブラリ / RAPID_CROSSCHECK_MODE で検索した。CR-001: execution-spec.json を run 開始時に一度だけ確定しリランの正本にする記述と一致、共通ライブラリの記載は無い。CR-002: RAPID_CROSSCHECK_MODE は foreground / background / off の feature flag で、runner は off か否かで完了通知と速報管理 DB の書き込みを決める(しくみ.md 設定契約)。off は運用者が速報クロスチェックを止めるために選ぶ値(しくみ.md)。推奨案 A(止める・成果物を書かない)は矛盾しない。欠落を off とみなす案 C は方針と合わないことを欠点に書いた。facade を介さない runner 起動の記載は無い'
+requests:
+- id: CR-43850d68-001
+  title: 自作の runner が実行の指示書の保存ライブラリを呼ぶときの呼び方を定める
+  severity: spec-gap
+  related_assumptions:
+  - A-001
+  recommended: 案 A(いまの実装の呼び方を約束する入口として書く)
+- id: CR-43850d68-002
+  title: facade を介さずに slot runner を起動したとき、照合モード RAPID_CROSSCHECK_MODE が無い・範囲外の場合の扱いを定める
+  severity: spec-gap
+  related_assumptions:
+  - A-005
+  - A-018
+  - A-019
+  recommended: 案 A(いまの実装どおり、*_IMPL の欠落と同じ設定検証エラー・終了コード 2・成果物を書かない。*_IMPL → RAPID_CROSSCHECK_MODE の順で既存 JSON の読み込みより先。文言は option required / invalid value env= の形、hint なし)
+  options:
+  - A
+  - B
+  - C
+not_requested_candidates:
+- key: reclaim_guard_concurrent_reclaim
+  summary: 回収用の印の同時回収の競合で片方の slot の節が失われうる(A-021)
+  related_assumptions:
+  - A-021
+  user_confirmation: not_required
+  reason: 利用者が既知の制約として受け入れた(2026-11-26。最終確認 2026-12-15 でも A-021 を承認)。要求にしない
+- key: placeholder_exit_after_save
+  summary: 保存に成功した後、実装の実行の段が無い間は仮の終了コード 6(A-013)
+  related_assumptions:
+  - A-013
+  user_confirmation: not_required
+  reason: 後続の機能の担当範囲
+- key: runner_creates_run_directory
+  summary: run ディレクトリが無ければ保存の段が作る(A-010)
+  related_assumptions:
+  - A-010
+  user_confirmation: approved
+  reason: 7c41c7cd の A-006(承認済み)と同じ扱い。最終確認(2026-12-15)で A-010 は承認
+assumptions_summary:
+  count: 21
+  consistent: 0
+  spec_absent: 21
+  contradicts: 0
+  unlisted: 2
+  unlisted_ids:
+  - V-001
+  - V-002
+  category_mismatch: 2
+  rejected_spec_change: 3
+  rejected_implementation_change: 0
+  handling: spec_change で却下された 3 件(A-005 / A-018 / A-019)は CR-43850d68-002 にまとめた。ほかは要求にせず as-built の事実として記録した(feedback/as-built-summary.md 第 5 節)。A-001 は CR-43850d68-001 の元だが、要求の根拠は前提であることではなく S2 で約束した要望と契約内の記述の食い違い
+  human_decision: docs/impl/latest/43850d68/review/review-notes.md(2026-12-15)
+  answer_required:
+    security:
+    - A-015
+    - A-016
+    - A-017
+    security_decision: approved
+  assumptions_sha256: 116240641d7e82735d18ae9c5d48b995901f81a2aaaf8a01fa156aa2a1e72aae
+  assumption_verdicts_sha256: 376cba1a922ca19dddf9879c49716d04c09dd49d971300b2921d77c7def49e80
+  sha256_note: S4 done と S5 findings からの転記(再計算していない)
+  rejected_spec_change_ids:
+  - A-005
+  - A-018
+  - A-019
+  approved: 20
+  approved_note: A-005 / A-018 / A-019 を除く前提 18 件と記録漏れ V-001 / V-002
+test_results:
+  tdd: 834 tests, 834 ok
+  bdd_tier: 174 scenarios (174 passed)
+  uc_bdd: 109 scenarios (108 passed, 1 skipped)
+  atdd: 4 scenarios (4 passed)
+  atdd_regression: 47 scenarios (46 passed, 1 skipped)
+  tests_run_in_this_stage: false
+feedback_request:
+  feedback_id: 20261126_133210_impl_feedback_43850d68
+  draft_path: null
+  draft_path_before_publish: docs/impl/latest/43850d68/feedback/draft.md
+  draft_sha256: 3e5728c48d494f6f51c75a2cb7a346fb16f854385f41ddb4ca6e0e13e23e6e2a
+  request_count: 2
+  blocker_count: 0
+  request_ids:
+  - CR-43850d68-001
+  - CR-43850d68-002
+  supersedes: null
+  published: true
+  published_path: docs/impl/latest/43850d68/feedback-requests/20261126_133210_impl_feedback_43850d68.md
+  input_sha256: 3e5728c48d494f6f51c75a2cb7a346fb16f854385f41ddb4ca6e0e13e23e6e2a
+  published_sha256: 3e5728c48d494f6f51c75a2cb7a346fb16f854385f41ddb4ca6e0e13e23e6e2a
+  review_approved_event_id: 20261126_092200_review_approved_43850d68_feedback_publish
+  review_evidence_event_id: 20261126_092100_s9_review_regenerated_43850d68
+  publish_started_event_id: 20261126_092300_feedback_request_publish_started_43850d68
+  published_event_id: 20261126_092301_feedback_request_published_43850d68
+  published_at: '2026-12-15T12:01:52+09:00'
+  verify: 'feedbackRequest.js verify (distillery 1.16.0) PASS: 2 requests'
+  previous_draft_sha256: bf0832cfd097ca2175d1f12de135bcea88869355662ae78422ba7eb74200fa4d
+as_built_summary: docs/impl/latest/43850d68/feedback/as-built-summary.md
+as_built_summary_sha256: aad95997007a30a7b6b41f5792d1a09fa91b5cab509f3764d1edc93144db7578
+issues_added: []
+learnings: 3
+learning_files:
+- docs/impl/latest/43850d68/learnings/20261126_133210_lock-reclaim-needs-crash-model-first.md
+- docs/impl/latest/43850d68/learnings/20261126_133210_direct-runner-steps-must-pass-facade-env.md
+- docs/impl/latest/43850d68/learnings/20261126_133210_nul-check-with-wc-and-tr.md
+proposals:
+  skill: true
+  context: true
+proposal_files:
+- docs/impl/latest/43850d68/learnings/20261126_133210_proposal-skill.md
+- docs/impl/latest/43850d68/learnings/20261126_133210_proposal-context.md
+checks:
+  yaml_parse: yaml.safe_load で確認
+  mermaid_lint: npx md-mermaid-lint docs/impl/latest/43850d68/feedback/as-built-summary.md が exit 0
+  feedback_verify: PASS
+  tests_run: false
+  git_commands_executed: 実行していない
+completed_at: '2026-12-15T11:55:00+09:00'
+completed_by: dist-impl-feedback@0.15.0
+rejected_assumptions_reflected:
+- id: A-005
+  decision: rejected
+  rejection_kind: spec_change
+  request_id: CR-43850d68-002
+  aspect: 扱い(止めるか・終了コード・成果物を書くか)
+- id: A-018
+  decision: rejected
+  rejection_kind: spec_change
+  request_id: CR-43850d68-002
+  aspect: stderr.log の文言(欠落と範囲外のそれぞれ、hint の有無)
+- id: A-019
+  decision: rejected
+  rejection_kind: spec_change
+  request_id: CR-43850d68-002
+  aspect: 設定の検査の順(*_IMPL との順、既存の節がある再起動との順)
+refresh:
+  refreshed_at: '2026-12-15T11:55:00+09:00'
+  review_notes: docs/impl/latest/43850d68/review/review-notes.md
+  updated: []
+  added:
+  - CR-43850d68-002
+  removed: []
+  note: CR-43850d68-001 は本文を変えていない(bytes そのまま)。CR-43850d68-002 を末尾に追加した
+publish:
+  published_at: '2026-12-15T12:01:52+09:00'
+  method: 'atomic rename without replace (renamex_np RENAME_EXCL), same bytes'
+  approval_checks:
+    - 'approval references the latest S9 evidence; feedback_review_evidence (feedback_id / draft_sha256 / request_count) exact match'
+    - 'implementation_review_evidence 4 fields exact match across S9 done / S9 event / approval'
+    - 'validateAssumptions.js record / verdicts re-run on attempt 5 tier-facade: sha256 and verdicts_sha256 match S4 / S5 done; evidence recomputed = 4fd8227a...'
+    - 'assumption_decisions 1:1 with 23 verdicts; 7 answer-required are confirmed; 3 rejected all spec_change; single approval for the evidence'
+  draft_checks:
+    - 'opened with O_NOFOLLOW once; SHA-256 from the same fd = draft_sha256'
+    - 'UTF-8, no BOM, LF only, NFC; front matter identity; CR ids 001 / 002; 4 required sections each; blocker 0 recounted from bytes'
+    - 'feedbackRequest.js verify (distillery 1.16.0) PASS: 2 requests'
+  path_checks:
+    - 'all parent components plain directories (lstat) with realpath inside the canonical UC root; draft regular non-symlink; destination absent; same st_dev'
+    - 'pre-rename lstat dev / inode / size unchanged; post-rename destination same dev / inode, regular non-symlink; re-hash matches'
+  status_yaml_note: 'status.yaml is outside this write-set; the orchestrator moves state to blocked_on_spec'
+publish_completed_by: dist-impl-feedback@0.15.0

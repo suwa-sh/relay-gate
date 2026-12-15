@@ -1,0 +1,23 @@
+Spec 差分更新(design 無しモード): 2026-12-15 の利用者決定 2 件(2 件とも案 A)を仕様へ反映した(dist-pipeline feedback mode。spec 単独)。上流(usdm / rdra / nfr / arch / infra)は今回どれも変わらない。
+
+feedback_request_id: 20261126_133210_impl_feedback_43850d68
+input_sha256: 3e5728c48d494f6f51c75a2cb7a346fb16f854385f41ddb4ca6e0e13e23e6e2a
+request_ids: CR-43850d68-001, CR-43850d68-002
+direct_work_unit_ids: CR-43850d68-001#1, CR-43850d68-002#1
+causal_work_unit_ids: CR-43850d68-001#1, CR-43850d68-002#1
+packet: docs/pipeline/feedback-runs/20261126_133210_impl_feedback_43850d68/stage-packets/spec.md
+trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location
+previous_event_ref: 20261123_201000_feedback_impl_feedback_7c41c7cd
+
+CR-43850d68-001#1(spec 直接所有): 共通ライブラリ lib/runner-spec.sh の呼び方。
+- 自作の runner へ約束する入口として、保存の入口 finalize_execution_spec <script> <run_id> <job_id> <role> <mode> [PARAM...] の名前・引数・呼ぶ前提(同じシェルで resolve_execution_target と runner_resolve_guard_existing_result が 0 を返した後)・読む環境変数・結果の受け取り方(戻り値 0 と RUNNER_SPEC_URI / 0 以外と RUNNER_SPEC_EXIT_CODE(2 または 6)。Runner Result は揃え済み)・読み込みの性質を書いた。内容は実装の説明欄の原文に合わせた。
+- 約束した呼び方は後方互換を保つ対象。残りの共通ライブラリ 2 ファイル(runner-result.sh / runner-notify.sh)は対象外のまま。
+- 正本: CLI 契約 runner IF の standard_runner.runner_spec_library。custom_runner、runner_resolve_library.out_of_scope、UC「ジョブマップで JOB_ID から実行先を解決する」の tier-facade.md の「対象外」の記述を直した。UC「execution-spec.json を確定保存する」の spec.md / tier-facade.md から参照し、自作の runner が保存の入口を呼ぶ場面を足した。判断記録: decisions/spec-decision-044。
+
+CR-43850d68-002#1(spec 直接所有): facade を介さない起動で RAPID_CROSSCHECK_MODE が届かない・範囲外の場合。
+- 通常起動の保存の段で設定検証エラーとして止める。exitcode.txt=2、runner は終了コード 2。execution-spec.json を作らず、既存のファイルも変えない。復元起動は対象外。
+- stderr.log: 未設定・空は error: option required option=RAPID_CROSSCHECK_MODE、範囲外は error: invalid value env=RAPID_CROSSCHECK_MODE value=<値>。hint の行なし。
+- 検査の順: 自 slot の *_IMPL → RAPID_CROSSCHECK_MODE。最初の 1 つだけを出す。どちらも既存の execution-spec.json を読むより先(自 slot の節がある再起動でも 2)。
+- 正本: UC「execution-spec.json を確定保存する」の tier-facade.md(環境変数の検査の表)と CLI 契約の slot runner の exit_codes / environment。BDD を tier-facade 側に 4 場面足した(既存の期待値は不変)。判断記録: decisions/spec-decision-045。
+
+元の方針資料(tmp/RelayGateのしくみ.md / tmp/RelayGateの利用イメージ.md)との照合: 共通ライブラリと facade を介さない起動は方針資料に記載が無く、食い違いは無い。off は feature flag で選ぶ値で、欠落を off とみなさない決定は方針と合う。

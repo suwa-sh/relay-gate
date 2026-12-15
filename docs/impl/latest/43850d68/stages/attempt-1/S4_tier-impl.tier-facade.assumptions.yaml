@@ -1,0 +1,158 @@
+schema_version: "1.0"
+uc_id: "43850d68"
+tier: "tier-facade"
+attempt: 1
+extraction:
+  candidate_count: 29
+  excluded_as_explicit: 13
+  recorded_count: 16
+  excluded_note: "仕様・契約に明示があったため除外した 13 件: JSON の文字列のエスケープ(`\"` / `\\` / U+0001〜U+001F だけをエスケープし、ほかのバイトはそのまま。spec.md 計算ルール『文字列は JSON エスケープ』と JSON の文法の必須のエスケープの復唱)/ mkdir による lock と execution-spec.lock の名前(tier-facade.md UC ロジック 手順 1、契約 artifact_layout)/ 0.5 秒・30 秒・60 秒の値(同 手順 1。仮採用)/ 残留 lock の rmdir → mkdir と WARN の文言(同 手順 1)/ 一時ファイルの名前 execution-spec.json.tmp と mv による置換(同 手順 4、契約 artifact_layout.publish_rule)/ 手順 2〜4 が失敗しても lock を解放すること(同 手順 5)/ パーミッション 0640・UTF-8・末尾改行(同 出力契約。仮採用)/ finalized_at を UTC ISO 8601 秒精度 Z 付きにし RELAY_GATE_NOW 設定時はその値を使うこと(同 データモデル変更)/ 残留の判定にも RELAY_GATE_NOW を使うこと(契約 conventions.environment_variables の RELAY_GATE_NOW『時刻取得すべて』)/ *_IMPL が無いときの文言と終了コード 2(同 コマンド契約)/ write failed と invalid の文言と終了コード 6、実行ログに ERROR を 1 回、Runner Result を揃えること(同 出力契約・エラーハンドリング)/ `INFO execution-spec slot already exists` の文言と、既存の節があれば内容を比べずに何もしないこと(同 手順 3、spec.md 分岐条件)/ host・user・credential_ref・map_version の空を null、credential_ref を加工せずに転記すること(spec.md 計算ルール・分岐条件、契約 runner_resolve_library.functions の empty_values)"
+assumptions:
+  - id: A-001
+    category: error_handling
+    assumption: "共通ライブラリ lib/runner-spec.sh の保存の入口を `finalize_execution_spec <script> <run_id> <job_id> <role> <mode> [PARAM...]` とする。同じシェルで resolve_execution_target と runner_resolve_guard_existing_result が 0 を返した後に呼び、結果の EXECUTION_TARGET_* を読む。保存した・既にあったときは戻り値 0 で保存先を RUNNER_SPEC_URI に載せ、保存しなかったときは戻り値を 0 以外にして runner が終える値(2 / 6)を RUNNER_SPEC_EXIT_CODE に載せる(解決の入口の RUNNER_RESOLVE_EXIT_CODE と同じ形)。tier BDD では、バッククォートで runner IF の引数を書いた When の 4 件(新規作成・ローカル実行の null・*_IMPL なし・--execution-spec)だけが標準の slot runner の実プロセスを起動し、残りの 7 件(既存ファイルへの追加・再起動・同時保存・credential_ref の 2 件・残留 lock・書き込みの失敗)の『… 保存フェーズを実行する』『… 同時に起動する』は runner を起動せず、この関数を標準の slot runner と同じ順で呼ぶ別の bash プロセスで保存の段を 1 回だけ実行し、成果物と戻り値・RUNNER_SPEC_EXIT_CODE で判定する(同じ step 文言を終了コード 0 の Scenario と共有するため)。この 7 件の状況の runner の実プロセスでの振る舞いは facade/test/presentation/standard_runner_spec_lock.bats と standard_runner_spec.bats で確かめる"
+    target: "facade/src/usecase/runner_spec.sh:61"
+    reason: "CLI 契約は runner-spec.sh の呼び方を out_of_scope(まだ定めていない)とし、関数名は spec.md の usecase 名 finalize_execution_spec だけがある。dispatch の可変プロンプト(S2 の issue の案 A の採用)で、関数を source して呼んで終了コード 0 を確かめること、名前と呼び方を実装者が決めて記録することが指示された"
+    confidence: medium
+    spec_refs:
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).standard_runner.runner_resolve_library.out_of_scope"
+      - "spec.md#データフロー(usecase FinalizeExecutionSpecCommand)"
+      - "tier-facade.md#ティア完了条件(BDD)"
+  - id: A-002
+    category: data_format
+    assumption: "新しく作る execution-spec.json は、トップレベルのキーを 1 行ずつ 2 字下げで並べ、slots の節は 1 節 1 行(4 字下げ、キーと値は `: `、要素は `, ` で区切る)にする。キーの並びは canonical C1 の例示の順(run 単位キー: schema_version / run_id / parent_run_id / job_id / params / rapid_crosscheck_mode / slots、節: mode / host / user / script / work_dir / fixed_params / hang_detect_limit_minutes / credential_ref / map_version / impl_version / finalized_at)"
+    target: "facade/src/domain/execution_spec.sh:115"
+    reason: "spec.md はスキーマと例示を示すが、空白・改行の入れ方とキーの並びを決めていない。読み手は JSON として読むため整形に依存しない"
+    confidence: high
+    spec_refs:
+      - "spec.md#execution-spec.json スキーマ(canonical C1)"
+      - "tier-facade.md#データモデル変更"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.files(execution-spec.json)"
+  - id: A-003
+    category: input_validation
+    assumption: "保存の段では、二重起動の判定(runner_resolve_guard_existing_result)の後、自 slot の *_IMPL の検査を、execution-spec.json の読み込みと節の有無の判定より先に行う。自 slot の節が既にある再起動でも *_IMPL が未設定・空なら終了コード 2 にする"
+    target: "facade/src/usecase/runner_spec.sh:70"
+    reason: "tier-facade.md は *_IMPL の非空を保存フェーズのバリデーションに挙げるが、既存の節がある場合との順を決めていない"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#コマンド契約(環境変数)"
+      - "tier-facade.md#UC ロジック(バリデーション / 冪等性)"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).idempotency"
+  - id: A-004
+    category: data_format
+    assumption: "hang_detect_limit_minutes は、ジョブマップのセルの数字の並び(解決の段で非負整数と検査済み)から先頭の 0 を外して JSON の数値として書く(`060` は 60、`000` は 0)。桁数の上限は設けない"
+    target: "facade/src/domain/execution_spec.sh:66"
+    reason: "スキーマは integer とするが、先頭の 0 を含むセルの書き方を決めていない。JSON の数値は先頭の 0 を許さない"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#データモデル変更(slots.<role>.hang_detect_limit_minutes)"
+      - "spec.md#バリエーション一覧(ハング検知上限設定: ジョブマップの値をそのまま保存)"
+  - id: A-005
+    category: data_format
+    assumption: "run 単位キー rapid_crosscheck_mode は、環境変数 RAPID_CROSSCHECK_MODE の値を検査せずに文字列で転記し、未設定・空なら JSON の null にする"
+    target: "facade/src/usecase/runner_spec.sh:84"
+    reason: "_api-summary.yaml と契約の feature-flag.env はこの値を必須の列挙(foreground / background / off)とし、facade.sh は検査済みの値を必ず渡す。値が無い・列挙外になるのは facade を介さずに runner を直接起動した場合だけで、そのときの扱いと既定値は仕様・契約に無い(既定値を探したが無かった)。列挙外の値を runner が別の値へ読み替えないことを優先した"
+    confidence: low
+    spec_refs:
+      - "tier-facade.md#コマンド契約(環境変数)"
+      - "tier-facade.md#データモデル変更(run 単位キー)"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).environment"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#config_files.feature-flag.env(RAPID_CROSSCHECK_MODE)"
+      - "_api-summary.yaml#schemas(ExecutionSpec.rapid_crosscheck_mode)"
+  - id: A-006
+    category: persistence
+    assumption: "lock の mtime は `stat -c %Y`(GNU)を試し、使えなければ `stat -f %m`(BSD)で epoch 秒として読む。経過秒数 = 現在時刻 − mtime が 60 を超える(61 秒以上)ときだけ残留とみなす。mtime を読めない(取り直しの間に消えた等)ときは残留とみなさず、次の試行へ進む"
+    target: "facade/src/gateway/filesystem_adapter.sh:165"
+    reason: "仕様は『mtime が 60 秒より古ければ残留』とだけ書き、mtime の取り方と境界(60 秒ちょうど)を決めていない。外部コマンドの引数は GNU と BSD で違う"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#UC ロジック(書き込み手順 1)"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout(execution-spec.lock)"
+  - id: A-007
+    category: persistence
+    assumption: "lock の取得待ちの上限 30 秒は、経過時間ではなく試行の回数(0.5 秒 × 60 回)で数える。60 回目でも取れなければ書き込みの失敗(終了コード 6)にする。実際の待ち時間は sleep と各試行の処理の分だけ 30 秒より長くなりうる"
+    target: "facade/src/repository/execution_spec_repo.sh:17"
+    reason: "仕様は『0.5 秒待って再試行(最大 30 秒)』とだけ書く。RELAY_GATE_NOW の注入中は現在時刻が進まないため、時計で数えると終わらない"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#UC ロジック(書き込み手順 1)"
+      - "tier-facade.md#出力契約(終了コード 6: lock 取得のタイムアウト)"
+  - id: A-008
+    category: error_handling
+    assumption: "lock の mkdir が失敗し、かつ lock の名前に何も無い(run ディレクトリに書けない・作れない)ときは、待たずにすぐ書き込みの失敗(`error: execution-spec write failed ...`、終了コード 6)にする。待つのは lock が既にあるときだけ"
+    target: "facade/src/gateway/filesystem_adapter.sh:149"
+    reason: "仕様は mkdir の失敗を『0.5 秒待って再試行』とだけ書き、他の runner が持っている場合と書けない場合を分けていない"
+    confidence: high
+    spec_refs:
+      - "tier-facade.md#UC ロジック(書き込み手順 1)"
+      - "spec.md#E2E 完了条件(成果物ディレクトリへ書き込めない場合は終了コード 6 で終了する)"
+  - id: A-009
+    category: error_handling
+    assumption: "既存の execution-spec.json が、リンクである・通常のファイルでない(ディレクトリ等)・読めないときは、既存 JSON の解析の失敗として `error: execution-spec invalid path=... run_id=...`(終了コード 6)にし、書き換えない"
+    target: "facade/src/repository/execution_spec_repo.sh:72"
+    reason: "仕様は解析の失敗(slots なし・run_id 不一致を含む)と書き込みの失敗を分けるが、確定名にファイルでないものがある・読めない場合がどちらかを決めていない"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#出力契約(終了コード 6)"
+      - "tier-facade.md#UC ロジック(バリデーション)"
+  - id: A-010
+    category: persistence
+    assumption: "run ディレクトリ(facade/<run_id>/)が無いときは、保存の段が親ごと作ってから lock を取る(facade を介さずに runner を直接起動した場合)。作れなければ書き込みの失敗(終了コード 6)"
+    target: "facade/src/repository/execution_spec_repo.sh:99"
+    reason: "run ディレクトリを作るのは facade で、runner を直接起動したときの扱いが無い。解決の失敗で Runner Result を揃えるときに親ごと作る前の機能の前提(7c41c7cd A-006)と揃えた"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#データモデル変更(ファイル facade/<run_id>/execution-spec.json)"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout"
+  - id: A-011
+    category: input_validation
+    assumption: "既存の execution-spec.json は、トップレベルがオブジェクトの JSON 全体として字句と入れ子を検査し、トップレベルの slots がオブジェクトで 1 つだけあること、トップレベルの run_id が文字列で、--run-id を JSON エスケープした字面と一致することを確かめる。節の有無は slots の直下のキーの字面で判定する(\\u エスケープなどの別の書き方は同じキーとみなさない)"
+    target: "facade/src/domain/execution_spec.sh:257"
+    reason: "仕様は解析の失敗の例(slots なし・run_id 不一致)を挙げるが、どこまで JSON として検査するか、slots の重複・キーの書き方の違いの扱いを決めていない。jq を使わない(spec.md 計算ルール)"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#UC ロジック(バリデーション)"
+      - "spec.md#計算ルール一覧(JSON 組み立て: jq 非依存)"
+  - id: A-012
+    category: persistence
+    assumption: "節を足すときは、slots の閉じ括弧より前(既存の節と run 単位キー)と閉じ括弧から後ろのバイト列をそのまま残し、閉じ括弧の直前の空白(改行・字下げ)だけを外して、`,`(既存の節があるとき)と改行・4 字下げの新しい節・改行・2 字下げを挟む。書き戻すときは末尾の改行を 1 つにする"
+    target: "facade/src/domain/execution_spec.sh:292"
+    reason: "spec.md は『既存の slots オブジェクト末尾に追加。既存節と run 単位キーは文字列として保持する』とだけ書き、足す位置の空白の扱いを決めていない"
+    confidence: high
+    spec_refs:
+      - "spec.md#計算ルール一覧(節追加)"
+  - id: A-013
+    category: error_handling
+    assumption: "保存の段に成功した後(保存した・既にあった)、実装の実行の段(UC『実装スクリプトを実行して Runner Result を出力する』)がまだ無い間、標準の slot runner は role ディレクトリに成果物を書かず(exitcode.txt も無い)、仮の終了コード 6 で終える。run ディレクトリには execution-spec.json が残る"
+    target: "facade/src/presentation/standard_runner.sh:201"
+    reason: "tier-facade.md の終了コード表は 0 を『保存完了。次フェーズへ』とし、次フェーズが無い時点の終わり方が無い。前の機能の仮の終わり方(7c41c7cd A-004)を、保存の段の後ろへ移した"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#出力契約(終了コード)"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).exit_codes"
+  - id: A-014
+    category: error_handling
+    assumption: "残留 lock を強制取得したときの `WARN stale execution-spec lock reclaimed ...` は、保存の試みが終わった後に 1 回だけ実行ログへ出す(その後の保存が失敗しても出す)。rmdir の後の mkdir が他の runner に先を越されて失敗したときは、強制取得とせず通常の待ちに戻る"
+    target: "facade/src/usecase/runner_spec.sh:90"
+    reason: "仕様は WARN の文言と強制取得の手順だけを書き、出す時点と取り合いになった場合を決めていない"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#UC ロジック(書き込み手順 1 / クラッシュ耐性)"
+  - id: A-015
+    category: security
+    assumption: "パーミッション 0640 は一時ファイルに chmod してから mv で公開する(確定名が 0640 でない状態を作らない)。chmod できないときは書き込みの失敗(終了コード 6)にする。lock ディレクトリと run ディレクトリの権限は runner のプロセスの umask に任せる"
+    target: "facade/src/gateway/filesystem_adapter.sh:103"
+    reason: "仕様は成果物を 0640(仮採用)とだけ書き、権限を付ける時点、付けられない場合、lock と run ディレクトリの権限を決めていない"
+    confidence: medium
+    spec_refs:
+      - "tier-facade.md#出力契約(成果物)"
+      - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.files(execution-spec.json)"
+  - id: A-016
+    category: security
+    assumption: "tier BDD の Given『実行環境に SSH 秘密鍵 /home/batch/.ssh/id_green が存在する』は、テストから実在の /home に書けないため、Scenario の一時ディレクトリの下の home/batch/.ssh/id_green に鍵の形の内容(BEGIN 行を含む)を置いて読み替える。credential_ref の値は仕様の文字列 /home/batch/.ssh/id_green のままにし、鍵ファイルの各行と読み替えたパスが execution-spec.json に無いことを確かめる"
+    target: "facade/features/steps/persist-execution-spec.steps.js:359"
+    reason: "仕様の Given は実在のパスを書くが、テストの環境で用意する方法が無い。S2 の issue(機能をまたぐシナリオ)の 2 は UC BDD での読み替えを S6 で決めるとし、tier BDD の扱いを決めていない"
+    confidence: high
+    spec_refs:
+      - "tier-facade.md#ティア完了条件(BDD)(save_slot_spec_once は形式に合わない credential_ref も加工せずに転記する)"
+      - "docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md#2"

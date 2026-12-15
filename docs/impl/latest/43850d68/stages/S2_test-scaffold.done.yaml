@@ -1,0 +1,48 @@
+stage: S2
+uc_id: 43850d68
+manifest_sha256: 953f7c1b9ea8ea7600e626adacb1b3a651c8d7d388321a0a32b8c286b09968fa
+manifest_projection: v2
+result: pass
+scaffold_mode: scoped_rerun
+rerun: true
+rerun_reason: "spec reflux 2026-12-15 (commit 4fccea9). tier-facade.md got 6 new tier scenarios (4 for the env check before saving, 2 for lib/runner-spec.sh finalize_execution_spec) and 1 changed When (RAPID_CROSSCHECK_MODE=off added). the gherkin blocks of spec.md did not change"
+branch_slug: persist-execution-spec
+tiers:
+  - tier-facade
+scaffold_scope:
+  tiers:
+    - tier-facade
+  uc_feature: untouched
+  atdd: untouched
+transcription_check:
+  method: "the gherkin block of tier-facade.md was extracted by script and written to the feature; the body without the # header lines equals the spec block exactly. features/uc/persist-execution-spec.feature was compared the same way with the 2 blocks of spec.md and is still verbatim, so it was not regenerated"
+  tier_feature_verbatim: true
+  uc_feature_verbatim: true
+tier_bdd:
+  feature: facade/features/persist-execution-spec.feature
+  steps: facade/features/steps/persist-execution-spec.steps.js
+  changed_step: "the existing implemented When for the local-run scenario was renamed to the new wording (RAPID_CROSSCHECK_MODE=off BLUE_IMPL=blue-2.9.1). behavior unchanged: the harness already passes RAPID_CROSSCHECK_MODE=off"
+  new_skeleton_steps: 24
+  skeleton_note: "steps for the 6 new scenarios throw 'not implemented (S2 skeleton, implemented in S4): <step>'. 2 step texts match existing definitions in resolve-execution-target-from-job-map.steps.js and were not redefined; S4 must set world.result.status / world.lastInvocation / world.custom (options_kept, trap_kept, stdout, stderr) for them"
+  run: "cd facade && npx cucumber-js --config ../cucumber.cjs features -> exit 1: 181 scenarios = 174 passed + 7 failed. the 7 failed are exactly the new scenarios (Scenario Outline = 2 examples), each failing on the skeleton 'not implemented' error. undefined 0, ambiguous 0, parse errors 0"
+tdd:
+  added:
+    - facade/test/presentation/standard_runner_spec_env_check.bats
+    - facade/test/usecase/runner_spec_library_env_check.bats
+  added_tests: 6
+  added_tests_status: already_green
+  added_note: "the env check and the library entry were already implemented in attempt 5 (the spec reflux wrote the current behavior into the spec). the new tests cover points not asserted before: only the *_IMPL line when both are missing, no hint line, exit 2 without the 'already exists' log on a restart with the own slot present, and RUNNER_SPEC_EXIT_CODE=2 for unset GREEN_IMPL / RAPID_CROSSCHECK_MODE. they pass; no red was forced"
+  run: "cd facade && bats -r test -> exit 0: 840 ok (834 before + 6 added)"
+  gates: "shfmt -d and shellcheck -x on the 2 new files -> exit 0"
+red_baseline_rerun:
+  done_condition: "not required (scoped rerun). feature / tests parse and run"
+  new_or_changed_failing: 7
+  failing_reason: not_implemented_step_skeleton
+  already_green_new_unit_tests: 6
+  parse_or_config_errors: 0
+uc_bdd_check: "npx cucumber-js --config cucumber.cjs features/uc/persist-execution-spec.feature --dry-run -> 10 scenarios parsed, untouched"
+cross_uc_scenarios: "none added. every Then of the 6 new tier scenarios is this UC's responsibility (save phase of the slot runner / lib/runner-spec.sh). existing issue 20261126_083000_cross-uc-scenarios.md unchanged"
+issues_written: []
+performance_tests: none
+completed_at: "2026-12-15T12:28:30+09:00"
+completed_by: "dist-impl-implement@0.15.0 mode=test-scaffold"

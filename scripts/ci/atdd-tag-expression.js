@@ -22,11 +22,11 @@ if (!fs.existsSync(ucMapPath)) {
   process.exit(0);
 }
 
-const ucMap = YAML.parse(fs.readFileSync(ucMapPath, "utf8"));
+// uc_id は 8 桁 hex。数字だけの id(先頭 0 を含む)を数値に読まないよう、全スカラーを文字列で読む
+const ucMap = YAML.parse(fs.readFileSync(ucMapPath, "utf8"), { schema: "failsafe" });
 const tags = new Set();
 for (const uc of ucMap.use_cases || []) {
-  // uc_id は 8 桁 hex で、数字だけの id を YAML が数値に読むため文字列化する
-  const statusPath = path.join(latest, String(uc.uc_id), "status.yaml");
+  const statusPath = path.join(latest, uc.uc_id, "status.yaml");
   if (!fs.existsSync(statusPath)) continue;
   const status = YAML.parse(fs.readFileSync(statusPath, "utf8"));
   if (status.state !== "completed") continue;

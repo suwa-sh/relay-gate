@@ -1,0 +1,156 @@
+stage: S8
+uc_id: "43850d68"
+manifest_sha256: "0398cc769cfeb8f92009bdaf59fc5a483bff5ff7f81ba7b9eeaf6fa1f61e18a9"
+manifest_projection: v2
+mode: initial
+result: pass
+tier_impl_attempt: 5
+rerun_context: "2026-12-15 に公開した要望 2 件が同日に案 A で仕様へ反映された後の、同じ attempt 5 でのやり直し。新しい要望は 0 件のため draft は作らない"
+policy:
+  source: "CLAUDE.md「方針の正本」と利用者の方針(2026-11-18 / 2026-11-26 / 2026-12-15)"
+  summary: "実装者が補った前提は、前提であること自体を要求にしない(人が spec_change で却下したものだけ要求)。回収用の印の同時回収の競合は利用者が既知の制約として受け入れたため要求にしない。性能・作為的な条件の要求は作らない。枝葉の仕様は推奨案で自律して進める(2026-12-15)"
+inputs:
+  issues_dir: "docs/impl/latest/43850d68/issues/"
+  findings:
+    - "docs/impl/latest/43850d68/stages/attempt-5/S5_verify.tier-facade.findings.yaml"
+  findings_note: "current は attempt-5(仕様の反映後の再検証)。attempt 1〜4 は履歴で、分類は as-built-summary.md 第 4.2 節"
+  ui_review_findings: []
+  assumptions: "docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml"
+  s1_done: "docs/impl/latest/43850d68/stages/S1_uc-init.done.yaml"
+  s4_done: "docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.done.yaml"
+  s5_done: "docs/impl/latest/43850d68/stages/attempt-5/S5_verify.tier-facade.done.yaml"
+  s6_done: "docs/impl/latest/43850d68/stages/S6_uc-bdd.done.yaml"
+  s7_done: "docs/impl/latest/43850d68/stages/S7_atdd.done.yaml"
+  review_notes: "docs/impl/latest/43850d68/review/review-notes.md"
+  review_notes_note: "1 回目・2 回目の最終確認(2026-12-15)。どちらも仕様の反映前の回答"
+  previous_s8_done: "docs/impl/latest/43850d68/invalidated/20261126_092400_stage_invalidated_43850d68_stale_after_spec_feedback_20261215/stages/S8_feedback.done.yaml"
+resolution:
+  issues:
+    - path: "docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md"
+      verdict: not_requested
+      origin: "spec (part, reflected) + record"
+      decision_reason: "共通ライブラリの呼び方を契約に書く要望は、公開した CR-43850d68-001 として仕様へ反映済み(spec-decision-044)。残りは機能をまたぐシナリオの担当の分け方などの記録"
+    - path: "docs/impl/latest/43850d68/issues/20261126_093000_uc-bdd-direct-runner-without-impl.md"
+      verdict: not_requested
+      origin: implementation
+      decision_reason: "前の機能の step が GREEN_IMPL を渡していなかった。S6 で直し済み"
+    - path: "docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md"
+      verdict: not_requested
+      origin: "implementation (step) + spec (runner side, reflected)"
+      decision_reason: "step の不足は S6 で直し済み。runner 側の欠落・範囲外の扱いは、公開した CR-43850d68-002 として仕様へ反映済み(spec-decision-045)"
+  new_issues_in_this_stage: 0
+  findings:
+    attempt_5:
+      blocker: 0
+      major: 8
+      minor: 10
+      verdict: "findings 起因の要求なし。18 件すべて assumption_conformance の spec_absent(前提の確認記録)。major 8 件は A-001 / A-006 / A-010 / A-015 / A-016 / A-017 / A-021 / A-022"
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+classification:
+  spec_origin: 0
+  spec_origin_reflected: 2
+  implementation_origin: 2
+  environment_origin: 1
+  record_only: 3
+  note: "仕様起因で未解決のものは 0 件。公開済みの 2 件は反映済み。実装起因 = issue 2 件(step の環境変数。直し済み)。環境起因 = Linux で未実行。記録のみ = 機能をまたぐシナリオの担当、仮の終了コード 6、保留シナリオ 1 件"
+reflected_requests:
+  published_path: "docs/impl/latest/43850d68/feedback-requests/20261126_133210_impl_feedback_43850d68.md"
+  published_feedback_id: "20261126_133210_impl_feedback_43850d68"
+  feedback_run_result: "docs/pipeline/feedback-runs/20261126_133210_impl_feedback_43850d68/result.json"
+  feedback_run_status: completed
+  spec_event: "docs/specs/events/20261215_131000_feedback_impl_feedback_43850d68"
+  requests:
+    - id: CR-43850d68-001
+      disposition: applied
+      adopted_option: "A"
+      decision_record: "docs/specs/events/20261215_131000_feedback_impl_feedback_43850d68/decisions/spec-decision-044.yaml"
+      reflected_in:
+        - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml (standard_runner.runner_spec_library 新設 / custom_runner / runner_resolve_library.out_of_scope)"
+        - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md (参照)"
+        - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md (参照と索引、ティア完了条件の自作 runner の 2 場面)"
+        - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/ジョブマップで JOB_ID から実行先を解決する/tier-facade.md (対象外を残りの 2 ファイルに)"
+    - id: CR-43850d68-002
+      disposition: applied
+      adopted_option: "A"
+      decision_record: "docs/specs/events/20261215_131000_feedback_impl_feedback_43850d68/decisions/spec-decision-045.yaml"
+      reflected_in:
+        - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md (環境変数の検査の表 / 終了コード表 / バリデーション / 設定契約 / データモデル / ティア完了条件)"
+        - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md (概要 / 処理フロー / 分岐条件 / スキーマの注記)"
+        - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/_api-summary.yaml"
+        - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml (slot runner の exit_codes の code 2 / environment)"
+  implementation_alignment: "反映後に同じ attempt 5 で照合し直した。実装の動作は不変(S4 rerun_context)。S5 の仕様照合は対象のシナリオ 18 件すべて成功、blocker 0"
+  former_rejected_assumptions:
+    - id: A-005
+      status: "spec_change で却下 → CR-43850d68-002 → 仕様に明記。いまの前提の記録から外れた"
+    - id: A-018
+      status: "spec_change で却下 → CR-43850d68-002 → 仕様に明記。いまの前提の記録から外れた"
+    - id: A-019
+      status: "spec_change で却下 → CR-43850d68-002 → 仕様に明記。いまの前提の記録から外れた"
+not_requested_candidates:
+  - key: reclaim_guard_concurrent_reclaim
+    summary: "回収用の印の同時回収の競合で片方の slot の節が失われうる(A-021)"
+    related_assumptions: [A-021]
+    reason: "利用者が既知の制約として受け入れた(2026-11-26。最終確認でも承認)"
+  - key: placeholder_exit_after_save
+    summary: "保存に成功した後、実装の実行の段が無い間は仮の終了コード 6(A-013)"
+    related_assumptions: [A-013]
+    reason: "後続の機能の担当範囲"
+  - key: custom_runner_test_structure
+    summary: "自作の runner の 2 場面のテストの組み方(A-022)"
+    related_assumptions: [A-022]
+    reason: "反映後に足したテストの組み方の前提。spec_absent で却下されていない。人の判断はまだ無く、次の最終確認で扱う"
+assumptions_summary:
+  count: 18
+  consistent: 0
+  spec_absent: 18
+  contradicts: 0
+  unlisted: 0
+  category_mismatch: 0
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+  handling: "要求にせず as-built の事実として記録した(feedback/as-built-summary.md 第 5 節)。A-022 以外は 1 回目の最終確認で承認済み。A-022 は人の判断がまだ無い"
+  removed_since_previous_s8:
+    - A-003
+    - A-005
+    - A-018
+    - A-019
+  removed_note: "仕様の反映で明記されたため前提ではなくなった"
+  added_since_previous_s8:
+    - A-022
+  assumptions_sha256: "c8d882c9580b540f562b6c8ccb204cbd55191e109098d797233f3027e14a27c2"
+  assumption_verdicts_sha256: "44481236eeee8b67e076087febbed28e4967c1a0edf112d4426571323d678563"
+  sha256_note: "S4 done と S5 done からの転記(再計算していない)"
+test_results:
+  tdd: "842 tests, 842 ok"
+  bdd_tier: "181 scenarios (181 passed)"
+  uc_bdd: "109 scenarios (108 passed, 1 skipped)"
+  atdd: "4 scenarios (4 passed)"
+  atdd_regression: "47 scenarios (46 passed, 1 skipped)"
+  tests_run_in_this_stage: false
+feedback_request:
+  feedback_id: null
+  draft_path: null
+  request_count: 0
+  blocker_count: 0
+  supersedes: null
+  note: "有効な要求が 0 件のため draft を作らない。公開済みの feedback-requests/20261126_133210_impl_feedback_43850d68.md は変更していない"
+as_built_summary: "docs/impl/latest/43850d68/feedback/as-built-summary.md"
+issues_added: []
+learnings: 1
+learning_files:
+  - "docs/impl/latest/43850d68/learnings/20261215_125321_final-review-questions-at-policy-level.md"
+proposals:
+  skill: true
+  context: true
+proposal_files:
+  - "docs/impl/latest/43850d68/learnings/20261215_125321_proposal-skill.md"
+  - "docs/impl/latest/43850d68/learnings/20261215_125321_proposal-context.md"
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  mermaid_lint: "npx md-mermaid-lint docs/impl/latest/43850d68/feedback/as-built-summary.md"
+  draft_absent: "docs/impl/latest/43850d68/feedback/draft.md は存在しない"
+  tests_run: false
+  git_commands_executed: "実行していない"
+completed_at: "2026-12-15T12:53:21+09:00"
+completed_by: "dist-impl-feedback@0.15.0"

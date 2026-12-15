@@ -1,0 +1,87 @@
+stage: "S9"
+step: "review_generated"
+uc_id: "43850d68"
+manifest_sha256: "0398cc769cfeb8f92009bdaf59fc5a483bff5ff7f81ba7b9eeaf6fa1f61e18a9"
+manifest_projection: v2
+result: pass
+tier_impl_attempt: 5
+review_round: 3
+review_round_note: "仕様の反映後の最後の確認(3 回目)。1 回目・2 回目の回答は review/review-notes.md。利用者の指示(2026-12-15: 問いが細かすぎる。枝葉の仕様は推奨案でよい)により、問いは 1 問だけ"
+review_html: "docs/impl/latest/43850d68/review/index.html"
+review_html_note: "gitignore 済みの補助資料(.gitignore の docs/impl/**/review/*.html)。HTML と画像の SHA は記録しない"
+feedback_request_count: 0
+open_blocker_count: 0
+decision_summary:
+  approval_questions: 1
+  selection_questions: 0
+  assumption_questions: 0
+  recommended_choices: 1
+  assumption_questions_note: "回答必須の前提は 8 件(A-001 / A-006 / A-010 / A-015 / A-016 / A-017 / A-021 / A-022)。7 件は 1 回目に承認済み。新しい A-022(テスト側だけの前提)は、利用者の指示に従い問いにせず、承認扱いにすると資料で報告した。異論は補足で却下に変えられる"
+  questions:
+    - label: "承認"
+      question: "この内容で承認し、取り込みの依頼(プルリクエスト)を作ってよいか"
+      choices: ["承認して PR を作る", "直してほしい点がある(補足に書く)"]
+      recommended: "承認して PR を作る"
+      reply_template: "この内容で承認します。取り込みの依頼(プルリクエスト)を作ってください。前提の扱いは資料のとおりで構いません。"
+      on_other_choice: "補足の内容で直し、もう一度確認する。プルリクエストは作らない"
+feedback_review_evidence:
+  feedback_id: null
+  draft_sha256: null
+  request_count: 0
+  note: "S8 done(feedback_request.feedback_id null / draft_path null / request_count 0)と照合した。feedback/draft.md は存在しない"
+implementation_review_evidence:
+  gate_result: "6/6 pass"
+  open_blocker_count: 0
+  open_major_count: 8
+  assumption_evidence_sha256: "cfd4d8cf9a6ec3e83de82e5810e9d0f3275cdaf4b27b8f2fd152e7da17f6edf3"
+  note: "assumption_evidence_sha256 は validateAssumptions.js evidence tier-facade(attempt 5 の S5 done の assumptions_sha256 と assumption_verdicts_sha256)の出力値"
+  open_major_note: "major 8 件(F-001 / F-006 / F-010 / F-015 / F-016 / F-017 / F-021 / F-022)は、回答必須の前提 8 件の確認記録(spec_absent)と同じもの"
+assumptions_shown:
+  count: 18
+  answer_required: 8
+  answer_required_previously_approved: 7
+  answer_required_new_treated_as_approved: ["A-022"]
+  optional_previously_approved: 10
+  removed_since_previous_review: ["A-003", "A-005", "A-018", "A-019", "V-001", "V-002"]
+  removed_note: "A-003 / A-005 / A-018 / A-019 は仕様に明記されて前提から外れた。V-001 / V-002 は今回の検証で unlisted 0 件のため載っていない(理由は記録に無く、資料に未確認と書いた)"
+  shown_as: "扱いのまとめ表(3 行)+ 折りたたみの 18 件一覧。前提の ID は付録だけ"
+disclosed_limits:
+  - "Linux では未実行(macOS だけ)"
+  - "CI の受入シナリオ選択スクリプトの修正は CI で未実行(手元では 47 件で失敗 0)"
+  - "回収用の印の同時回収の競合は既知の制約(1 回目に承認)"
+  - "標準の slot runner は保存に成功しても仮の終了コード 6 で終える(後続の機能の担当)"
+  - "「保存の段は実装の実行の段の検査より前」という順序は、後続の機能ができるまで確かめられない(機能全体のテストの保留 1 件も同じ理由)"
+  - "実装のやり直しは 5 回(上限 3 回を 2 回延長)"
+validators:
+  - name: "human-html-review validate.py"
+    result: "VALID"
+    errors: 0
+    warnings: 0
+  - name: "dist-impl-review validateReviewHtml.js"
+    result: "pass"
+    exit_code: 0
+diagrams:
+  count: 4
+  types: ["flowchart", "architecture", "flowchart", "architecture"]
+  new_in_this_round: ["現在地(最後の確認)"]
+  reused: ["実装の構成(自作の runner の呼び方を仕様に記載済みへ更新)", "保存の段の処理フロー", "データフロー"]
+  diagram_design: "~/.claude/skills/diagram-design の SKILL.md / style-guide.md / type-flowchart.md を読んで適用した。外部フォントは読み込んでいない"
+visual_check:
+  method: "ローカルの Chrome を headless で起動して撮影した(1440px、および幅 390px の枠)"
+  confirmed:
+    - "1440px の最初の画面に「いま何の話か」「ユーザーにお願いしたいこと」「答え方」が入る(暗い配色)"
+    - "新しい図と更新した構成図を画像で目視(斜め線・線の重なり・接続点の共有・箱の裏を通る線なし)"
+    - "幅 390px の枠で冒頭が横にはみ出さない"
+  not_confirmed:
+    - "選択を変えたときの回答文の変化と、コピーボタンを押した結果は操作して確かめていない(スクリプトは base.html と同一で validate.py の照合に合格)"
+    - "明るい配色では見ていない"
+  showme_published: false
+facts_not_reverified:
+  - "テストの件数と結果、ゲートの結果、独立検証の件数は記録からの転記。S9 では流し直していない"
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  git_commands_executed: false
+  tests_run: false
+  write_set: ["docs/impl/latest/43850d68/review/index.html", "docs/impl/latest/43850d68/stages/S9_review_generated.done.yaml"]
+completed_at: "2026-12-15T13:00:17+09:00"
+completed_by: "dist-impl-review@0.15.0"

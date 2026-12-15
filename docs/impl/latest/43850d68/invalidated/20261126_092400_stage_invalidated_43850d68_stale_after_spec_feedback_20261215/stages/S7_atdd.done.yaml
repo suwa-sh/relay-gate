@@ -1,0 +1,96 @@
+stage: S7
+uc_id: "43850d68"
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+branch_slug: persist-execution-spec
+tiers:
+  - tier-facade
+tier_impl_attempt: 5
+atdd_confirmed: true
+features:
+  - features/atdd/SPEC-001-01.feature
+  - features/atdd/SPEC-004-03.feature
+  - features/atdd/SPEC-011-04.feature
+feature_changed: false
+feature_changed_note: "bootstrap P7 生成の feature 本文は変えていない"
+steps:
+  - features/atdd/steps/persist-execution-spec.steps.js
+  - features/atdd/steps/select-slot-mode-and-launch-runners.steps.js
+  - features/uc/steps/support/facade-harness.js
+steps_changed: true
+steps_note: "1) persist-execution-spec.steps.js: S2 の足場(未実装で fail)を実装に置き換えた。2) select-slot-mode-and-launch-runners.steps.js: 共有の Given「run を開始した」の先頭に、World に startRunOverride があるときだけそれを使う分岐を足した。startRunOverride は persist-execution-spec.steps.js の Before(タグ @atdd_SPEC-004-03-1 だけに掛かる)が置き、標準の slot runner で run を開始する。SPEC-011-04-1 の起動と判定は変えていない。3) facade-harness.js は require で使っただけで変更していない"
+tier_impl_changed: false
+atdd_scenarios:
+  - SPEC-001-01-5
+  - SPEC-004-03-1
+  - SPEC-004-03-2
+  - SPEC-011-04-1
+selection:
+  method: "一意タグ @atdd_{SPEC-ID}-{連番} の完全一致(cucumber tag expression の or 結合)。名前の部分一致フィルタは使わず、feature 全体も回していない"
+  tag_expression: "@atdd_SPEC-001-01-5 or @atdd_SPEC-004-03-1 or @atdd_SPEC-004-03-2 or @atdd_SPEC-011-04-1"
+  executed_tags_verified_by: "cucumber JSON レポートから実行 Scenario の @atdd_ タグを抽出し、atdd_scenarios の 4 件と集合一致・全 step passed を確認"
+run:
+  cwd: "."
+  command: "npx cucumber-js --config cucumber.cjs features/atdd --tags '<selection.tag_expression>'"
+  exit_code: 0
+  summary: "4 scenarios (4 passed), 25 steps (25 passed)"
+  scenarios_expected: 4
+  scenarios_executed: 4
+  scenarios_passed: 4
+  scenarios_skipped: 0
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  selected_count_matches_atdd_scenarios: true
+  runs: 2
+  runs_note: "2 回流し、2 回とも同じ結果(2 回目は json 出力で Scenario ごとのタグと step の状態を確かめた)"
+regression:
+  scope: "S7 を完了した機能(fd678b04 / eff24f55 / dcd8234d / 65b09d93 / 09730858 / 7c41c7cd)の uc-map atdd_scenarios と、この機能の 4 件の和集合(重複を除いて 47 件)"
+  command: "npx cucumber-js --config cucumber.cjs features/atdd --tags '<上の 47 タグの or 結合>'"
+  exit_code: 0
+  summary: "47 scenarios (46 passed, 1 skipped), 283 steps (282 passed, 1 skipped)"
+  scenarios_failed: 0
+  skipped:
+    - scenario: SPEC-004-02-1
+      step: "p1, \"p2 p3\", a, b の順で 4 引数として渡される"
+      note: "7c41c7cd の S7 と同じ保留(実装の実行は後続の機能 5ebe8db7 の担当)。回帰ではない"
+  runs: 2
+  runs_note: "2 回流し、2 回とも同じ結果"
+harness:
+  process: "relay-gate を Scenario ごとの一時ディレクトリの /opt/relay-gate に複製し、標準の slot runner を facade.sh から実プロセスとして起動する(blue=foreground / green=background / RAPID_CROSSCHECK_MODE=off)"
+  database: "この機能の 3 件は管理 DB に触らない。SPEC-011-04-1 は既存の step のまま initdb + pg_ctl の一時 PostgreSQL を使う(常設のサービスには接続しない)"
+  external_connections: none
+  success_judgement: "保存の成否は execution-spec.json(完全な JSON・両 slot の節)、lock と一時ファイルが残っていないこと、実行ログに ERROR の行が無いことで判定する。runner の終了コード 6 と facade の終了コードは保存後の仮の値なので判定に使わない"
+scenario_checks:
+  - scenario: SPEC-001-01-5
+    checks: "slots.blue / slots.green の impl_version が feature flag の BLUE_IMPL / GREEN_IMPL と一致。両ジョブマップ(9 列)のヘッダーに impl を含む列が無く、実装版の値も無い"
+  - scenario: SPEC-004-03-1
+    checks: "run_id / job_id / params、両 slot の mode・host・user・script・work_dir・fixed_params・hang_detect_limit_minutes(blue=0 / green=60)・credential_ref(参照名)・map_version・impl_version を照合。一時ディレクトリに置いた鍵ファイルのパスと各行、password / secret / token / PRIVATE KEY を含まない"
+  - scenario: SPEC-004-03-2
+    checks: "run の保存後に両ジョブマップを host=*-02 map_version=map-v4 へ変え、同じ run_id で両 runner を再起動。execution-spec.json の中身と mtime が変わらず、実行ログに role ごとの execution-spec slot already exists が出て、ERROR が無い"
+  - scenario: SPEC-011-04-1
+    checks: "既存の step(09730858 の S7 で合格済み)のまま。成果物ディレクトリ名と parallel_runs.run_id が一致"
+injections:
+  - what: "配置した runners/standard-runner.sh を、本物へ処理を渡して終了コードを <runner>.<role>.status に書く包みに差し替える(facade が待たない background の runner の終わりを待つため)"
+    where: "features/atdd/steps/persist-execution-spec.steps.js"
+    basis: "AssumptionRecord A-013(docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml)、docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 4 の案 A"
+  - what: "SPEC-004-03-2 で、同じ run_id の runner を、facade が渡すのと同じ環境変数(RAPID_CROSSCHECK_MODE=off と自 slot の *_IMPL を含む)と runner IF の引数で直接再起動する"
+    where: "features/atdd/steps/persist-execution-spec.steps.js"
+    basis: "docs/impl/latest/7c41c7cd/issues/20261123_142047_cross-uc-scenarios.md の 5、docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md"
+  - what: "SPEC-004-03-1 で、鍵ファイル /home/batch/.ssh/id_green を一時ディレクトリの home/batch/.ssh/id_green に置く"
+    where: "features/atdd/steps/persist-execution-spec.steps.js"
+    basis: "AssumptionRecord A-016(docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml)"
+injections_note: "注入箇所には根拠と「暫定注入・契約確定後に削除」のコメントが付いている。前提の新規抽出なし"
+ci_selection_finding:
+  file: scripts/ci/atdd-tag-expression.js
+  fact: "uc-map の uc_id 09730858 は YAML が数値 9730858 として読むため、String(uc.uc_id) が先頭の 0 を落とし、docs/impl/latest/9730858/status.yaml を探して見つからない。そのため CI の ATDD のタグ式から 09730858 の 14 件(この機能と共有の SPEC-011-04-1 を含む)が抜けている"
+  impact: "この機能の 4 件は uc_id 43850d68 が文字列として読まれるため、完了後に CI のタグ式へ入る(SPEC-011-04-1 もこの経路で入る)。09730858 だけの 13 件は CI で回っていない"
+  suggestion: "String(uc.uc_id).padStart(8, '0') にする(write-set 外のため未修正。オーケストレータの判断)"
+not_added: "時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない"
+not_verified:
+  - "Linux での実行(実行したのは macOS だけ)"
+issues: []
+issues_note: "新規起票なし(CI のタグ式の件は write-set 外の事実として ci_selection_finding に記録)"
+completed_at: "2026-11-26T14:10:00+09:00"
+completed_by: dist-impl-implement@0.15.0

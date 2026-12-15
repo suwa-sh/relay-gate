@@ -17,7 +17,7 @@ slot runner の presentation(runner IF の引数解析)、usecase(解決フロ�
 | `runner_resolve_guard_existing_result <run_id> <role>` | 二重起動の判定。解決に成功した runner が後続の段へ進む前に呼ぶ | 戻り値 0 は続けてよい。0 以外なら `RUNNER_RESOLVE_EXIT_CODE` で終える |
 
 - 呼ぶ前に環境変数 `RELAY_GATE_CONFIG_DIR` / `RELAY_GATE_ARTIFACT_ROOT` / `RELAY_GATE_LOG_DIR` を設定しておく。`source` した側の `set` のオプションと `trap` を変えず、`source` しただけでは何も出力しない
-- 残りの共通ライブラリ 3 ファイル(`runner-spec.sh` / `runner-result.sh` / `runner-notify.sh`)の呼び方は約束の対象外
+- `runner-spec.sh`(execution-spec.json の保存)の呼び方は runner IF の `standard_runner.runner_spec_library`(UC「execution-spec.json を確定保存する」)。残りの共通ライブラリ 2 ファイル(`runner-result.sh` / `runner-notify.sh`)の呼び方は約束の対象外
 
 ## コマンド契約
 

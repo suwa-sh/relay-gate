@@ -1,0 +1,93 @@
+stage: S6
+uc_id: "43850d68"
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+branch_slug: persist-execution-spec
+tiers:
+  - tier-facade
+tier_impl_attempt: 5
+source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#E2E完了条件(BDD)"
+feature: features/uc/persist-execution-spec.feature
+feature_changed: false
+feature_changed_note: "S2 で転写した feature 本文は変えていない"
+steps:
+  - features/uc/steps/persist-execution-spec.steps.js
+  - features/uc/steps/resolve-execution-target-from-job-map.steps.js
+steps_changed: true
+steps_changed_note: "1) persist-execution-spec.steps.js: S2 の足場(未実装で fail)を実装に置き換えた。2) resolve-execution-target-from-job-map.steps.js: facade を介さない runner の起動に、facade が常に渡す値と同じ形で GREEN_IMPL と RAPID_CROSSCHECK_MODE=off を足した。ジョブマップの場所と置き場は渡さないまま。前の機能の期待結果は変えていない"
+tier_impl_changed: false
+target_feature_run:
+  cwd: "."
+  command: "npx cucumber-js --config cucumber.cjs features/uc/persist-execution-spec.feature"
+  exit_code: 0
+  summary: "10 scenarios (9 passed, 1 skipped), 75 steps (74 passed, 1 skipped)"
+  scenarios_total: 10
+  scenarios_passed: 9
+  scenarios_skipped: 1
+  scenarios_failed: 0
+run:
+  cwd: "."
+  command: "npx cucumber-js --config cucumber.cjs features/uc"
+  exit_code: 0
+  summary: "109 scenarios (108 passed, 1 skipped), 828 steps (827 passed, 1 skipped)"
+  scenarios_total: 109
+  scenarios_passed: 108
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  runs: 2
+  runs_note: "全体を 2 回流し、2 回とも同じ結果。2 回目は json 出力で skipped の Scenario 名と step を確かめた"
+skipped_scenarios:
+  - scenario: "run 開始時に自 slot の節を保存する(SPEC-004-03)"
+    location: "features/uc/persist-execution-spec.feature:5"
+    skipped_step: "実装スクリプトの起動より前に確定保存されている"
+    reason: "比べる相手の実装の起動は、後続の機能 5ebe8db7(実装スクリプトを実行して Runner Result を出力する)の担当で、まだ無い。保存に成功し(ERROR なし、slots.green あり)、role ディレクトリに実行の段の成果物(stdout.log / exitcode.txt)が無い間だけ skipped を返す。同じ Scenario のほかの Then(保存の中身)はすべて判定して合格"
+    unskip_condition: "5ebe8db7 が実行の段を作ると、同じ step が「execution-spec.json の mtime が stdout.log の mtime 以下」を判定する"
+    refs:
+      - "docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md の 2 の #1"
+previously_skipped_now_passing:
+  - scenario: "値が空のジョブマップの場所のキーがある slot の runner は固定の名前のジョブマップで実行先を解決する(SPEC-004-01)"
+    location: "features/uc/select-slot-mode-and-launch-runners.feature:94"
+    note: "execution-spec.json が保存されるようになり保留が外れた。Then 2 行目の slots.green の判定が通った"
+previously_failing_now_passing:
+  - scenario: "環境変数でジョブマップの場所を受け取らない起動では既定の場所のジョブマップで解決する"
+    location: "features/uc/resolve-execution-target-from-job-map.feature:54"
+    note: "step に GREEN_IMPL と RAPID_CROSSCHECK_MODE=off を渡すように直した。終了コード 2 にならず解決の判定が通る"
+    refs:
+      - docs/impl/latest/43850d68/issues/20261126_093000_uc-bdd-direct-runner-without-impl.md
+      - docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md
+harness:
+  process: "relay-gate を Scenario ごとの一時ディレクトリの /opt/relay-gate に複製し、標準の slot runner と facade.sh を実プロセスとして起動する。仕様の絶対パスは一時ディレクトリの下に置き換える"
+  database: "この機能は管理 DB に触らない。速報クロスチェックが background の 2 件だけ、facade のために initdb + pg_ctl の一時 PostgreSQL を使う(常設のサービスには接続しない)"
+  external_connections: none
+  success_judgement: "保存の成否は成果物(execution-spec.json・lock・一時ファイル)と実行ログで判定する。runner の終了コード 6 は保存後の仮の値なので判定に使わない。保存の失敗は ERROR の行と role ディレクトリの exitcode.txt=6 で見分ける。UC の feature は終了コード 0 を求めていないため、保存関数の戻り値の呼び出しは使っていない(tier BDD 側で確かめ済み)"
+injections:
+  - what: "配置した runners/standard-runner.sh を、本物へ処理を渡して終了コードを <runner>.<role>.status に書く包みに差し替える(facade が待たない background の runner の終わりを待つため)"
+    where: "features/uc/steps/persist-execution-spec.steps.js"
+    basis: "AssumptionRecord A-013(docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml)、docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 4 の案 A"
+  - what: "固定の run_id を書く Scenario で、facade が渡すのと同じ環境変数(RAPID_CROSSCHECK_MODE=off と自 slot の *_IMPL を含む)と runner IF の引数で runner を直接起動する。role ディレクトリは起動の前に step が作る"
+    where: "features/uc/steps/persist-execution-spec.steps.js"
+    basis: "docs/impl/latest/7c41c7cd/issues/20261123_142047_cross-uc-scenarios.md の 5、docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md"
+  - what: "復元起動の Given で、background-rerun.sh の代わりに step が元の execution-spec.json(runner に 1 回保存させたもの)を新しい run_id のディレクトリへ写す"
+    where: "features/uc/steps/persist-execution-spec.steps.js"
+    basis: "docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md の 2 の #2"
+  - what: "SSH 秘密鍵 /home/batch/.ssh/id_green を一時ディレクトリの home/batch/.ssh/id_green に読み替える"
+    where: "features/uc/steps/persist-execution-spec.steps.js"
+    basis: "AssumptionRecord A-016(docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml)"
+injections_note: "注入箇所には根拠と「暫定注入・契約確定後に削除」のコメントが付いている。前提の新規抽出なし"
+cross_uc_checks:
+  - "復元起動: 仮の 6 で偶然通らないよう、ジョブマップを片付けてから起動し、実行ログにジョブマップの行が無いこと、execution-spec.json の mtime と中身が変わらないことを確かめた"
+  - "読み取り専用: 仮の 6 と区別するため、実行ログの ERROR の行(1 回)と role ディレクトリの exitcode.txt=6 を確かめた。実装スクリプトは、起動されると印を残す一時ディレクトリの実スクリプトにして、印が無いことを確かめた"
+not_added: "時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない"
+not_verified:
+  - "Linux での実行(実行したのは macOS だけ)"
+cross_uc_refs:
+  - docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md
+  - docs/impl/latest/43850d68/issues/20261126_093000_uc-bdd-direct-runner-without-impl.md
+  - docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md
+issues: []
+issues_note: "新規起票なし"
+completed_at: "2026-11-26T13:21:22+09:00"
+completed_by: dist-impl-implement@0.15.0

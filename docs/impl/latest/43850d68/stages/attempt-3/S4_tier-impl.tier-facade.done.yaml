@@ -1,0 +1,131 @@
+stage: S4
+tier: tier-facade
+attempt: 3
+uc_id: "43850d68"
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+rerun: true
+findings_provided: true
+findings_paths:
+  - "docs/impl/latest/43850d68/stages/attempt-2/S5_verify.tier-facade.findings.yaml"
+api_summary_check: "_api-summary.yaml に schema_version distillery.api-summary/v2 の記載は無く、_contract-slice.json も無い(契約 slice の hash 照合の対象外。attempt 1 / 2 と同じ)"
+ddd_guide: "impl-config.yaml の capabilities に has_ddd_plugin が無いため、docs/dev-rules/coding-rules.md の基準だけで実装した"
+findings_response:
+  - id: F-001
+    severity: blocker
+    action: fixed
+    note: "残留 lock の回収(rmdir → mkdir)を、lock の隣の execution-spec.lock.reclaim の mkdir ガードで直列化した。ガードを取った後に lock がまだあり、まだ 60 秒より古いかを確かめ直してから rmdir するため、別の runner が新しく取った lock は消さない。ガードを取れない・確かめ直しで残留でないときは回収せず通常の再試行に戻り、待ちの上限(30 秒)で終了コード 6(fail-closed)。ガードは必ず解放し、ガード自体の残留判定は作っていない。前提 A-006 / A-007 / A-014 を書き換え、A-021 を追加した"
+    regression_tests:
+      - "facade/test/repository/execution_spec_repo_reclaim.bats(差し込み口 execution_spec_repo_before_reclaim で、古さの観測と削除の間に lock を新しいものへ入れ替える 2 件: 入れ替わった lock を消さない / 別の runner が古い時点の内容を後から公開しても両 slot の節が残る。ほかにガードを他者が持つ場合・通常の回収の 2 件)"
+      - "facade/test/presentation/standard_runner_spec_lock.bats(同時起動・残留 lock の回収の 2 件に、ガードが残らないことの確認を追加)"
+    red_check: "ガード内の確かめ直しを一時的に外すと、入れ替えの 2 件が fail することを確認してから戻した"
+  - id: F-002
+    severity: minor
+    action: fixed
+    note: "走査の文字列の字句で生のまま許さない範囲を [:cntrl:] から U+0001〜U+001F のバイト範囲に変え、DEL を受け付ける(生成側はもともと DEL をエスケープしない)。自分が組み立てた DEL を含む文書を読み戻せること、U+0001 / U+001F / タブの生の文字は拒否することを domain の単体テストで確かめた"
+    regression_tests:
+      - "facade/test/domain/execution_spec.bats(DEL の読み戻し 1 件、生の制御文字の拒否 1 件)"
+  - id: "F-008 / F-009 / F-011 / F-012 / F-014 / F-017 / F-018 / F-019"
+    severity: major
+    action: kept_for_review
+    note: "仕様に無い前提の確認事項(最終確認で利用者が判断)。実装は変えていない。A-006(F-008)と A-007(F-009)は F-001 の修正に合わせて記述を書き換えた。A-009 / A-010 / A-012 は対象行だけ更新した"
+  - id: "F-003 / F-010 / F-015 / F-016 / F-020 / F-021 / F-022"
+    severity: minor
+    action: kept_for_review
+    note: "仕様に無い前提の確認事項。前提の記述を維持した(A-014 は F-001 の修正に合わせて書き換えた)"
+  - id: "F-004 / F-005"
+    severity: minor
+    action: kept_for_review
+    note: "前提 A-002 / A-003 の確認事項。記述を維持した"
+  - id: "F-006 / F-007 / F-013"
+    severity: minor
+    action: not_changed
+    note: "前提 A-004 / A-005 / A-011 が仕様・利用者の補足の復唱との判定。id の安定のため残した"
+  - id: "F-023 / F-024 / F-025 / F-026 / F-027 / F-028 / F-029 / F-030"
+    severity: minor
+    action: not_changed
+    note: "分類の違いの可視化。実行不具合ではないため分類は attempt 2 のままにした"
+implementation:
+  summary: "attempt 2 の保存の段の残留 lock の回収を、mkdir ガードとガード内の確かめ直しで直列化した。JSON の走査が DEL を受け付けるようにした"
+  management_db_touched: false
+code_changes:
+  added:
+    - path: facade/test/repository/execution_spec_repo_reclaim.bats
+      change: "残留 lock の回収の単体テスト 4 件(実ファイル。sleep は別の runner の解放を遅らせる 1 秒だけ)"
+  modified:
+    - path: facade/src/repository/execution_spec_repo.sh
+      change: "execution_spec_repo_before_reclaim(差し込み口)/ execution_spec_repo_lock_age / execution_spec_repo_reclaim を追加し、execution_spec_repo_lock の回収をガード経由にした"
+    - path: facade/src/domain/execution_spec.sh
+      change: "EXECUTION_SPEC_STRING_PATTERN の禁止範囲を U+0001〜U+001F のバイト範囲にした(DEL を許す)"
+    - path: facade/test/domain/execution_spec.bats
+      change: "domain の単体テスト 2 件を追加"
+    - path: facade/test/presentation/standard_runner_spec_lock.bats
+      change: "2 件にガードが残らないことの確認を追加"
+  feature_bodies_changed: false
+  contracts_changed: false
+  outside_write_set: []
+tdd_notes:
+  - "時間を確かめるテスト、MB 級の入力のテストは書いていない。プロセスの停止による順序制御・OS コマンドの差し替えによる故障注入はしていない"
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_runs:
+  - gate: format
+    cwd: facade
+    command: "shfmt -d ."
+    exit_code: 0
+  - gate: lint
+    cwd: facade
+    command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+    exit_code: 0
+    extra: "変更・追加した bats 3 ファイルも shellcheck -x -s bash -e SC1091 で確認し exit 0"
+  - gate: tdd
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 0
+    summary: "828 tests, 828 ok, 0 not ok(attempt 2 の 822 件 + 追加 6 件)"
+  - gate: bdd_tier
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 0
+    summary: "174 scenarios (174 passed), 1444 steps (1444 passed)"
+regression_runs:
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc"
+    exit_code: 1
+    summary: "109 scenarios (98 passed, 11 failed)。attempt 2 と同じで新しい失敗は無い(10 件はこの機能の S2 の足場で S6 の担当、1 件は既存の issue 20261126_093000)"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd"
+    exit_code: 1
+    summary: "209 scenarios (43 passed, 1 skipped, 162 undefined, 3 failed)。attempt 2 と同じ(failed の 3 件はこの機能の足場)"
+gate_run_notes:
+  - "macOS(Darwin 25.5.0、arm64)、root 以外の利用者で実行。4 ゲートとも最後のソース変更の後に、1 つずつ順に実行した"
+cleanup_check: "実行後、facade/ に log・var が無いこと、TMPDIR に relay-gate-* が残っていないことを確認した"
+issues_added: []
+assumptions:
+  path: "attempt-3/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 21
+  by_category:
+    input_validation: 4
+    data_format: 3
+    error_handling: 5
+    persistence: 6
+    performance: 0
+    security: 3
+  sha256: f14c645251cc0e96c4e73a04341b763720b69258037e58dbf35349ade601fe80
+  extraction:
+    candidate_count: 34
+    excluded_as_explicit: 13
+    recorded_count: 21
+  validator: "validateAssumptions.js record --attempt 3: ok true"
+  changes_from_attempt_2: "A-006 / A-007 / A-014 を回収のガード方式に合わせて書き換え、A-021(回収のガード。persistence)を追加。A-009 / A-010 / A-012 / A-011 は対象行を更新"
+  from_variable_prompt: "A-006 / A-014 / A-021 は dispatch のオーケストレータの修正方針(F-001)に従った"
+review_refute_loop: not_run
+review_refute_loop_note: "外部レビューはこの S4 では実行していない。S5 の別モデル Verifier に委ねる"
+completed_at: "2026-11-26T10:13:42+09:00"
+completed_by: dist-impl-implement@0.15.0

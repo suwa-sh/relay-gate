@@ -76,8 +76,15 @@ filesystem_adapter_name_is_publishable() {
 # 戻り値: 0 … 公開した / 1 … 書けない・mv できない・確定名に通常のファイルを置けない
 #   (一時ファイルは残さない。確定名に先に置かれていたものには触れない)
 filesystem_adapter_publish_file() {
-  local file="$1" tmp="$1$FILESYSTEM_ADAPTER_TMP_SUFFIX"
-  shift
+  filesystem_adapter_publish_file_with_mode "" "$@"
+}
+
+# filesystem_adapter_publish_file と同じ公開を、一時ファイルのパーミッションを mode にしてから行う(mode が空なら umask のまま)
+# 引数: mode(例 0640。空可) file line...
+# 戻り値: filesystem_adapter_publish_file と同じ(chmod できないときも 1)
+filesystem_adapter_publish_file_with_mode() {
+  local mode="$1" file="$2" tmp="$2$FILESYSTEM_ADAPTER_TMP_SUFFIX"
+  shift 2
   # 一時ファイルの名前に他人の持つファイルが残っていれば、それへ書いて確定名へ移すことはしない(移した後では取り消せない)
   if ! filesystem_adapter_name_is_publishable "$tmp" || ! filesystem_adapter_name_is_publishable "$file" \
     || { [ -e "$tmp" ] && [ ! -O "$tmp" ]; }; then
@@ -92,6 +99,10 @@ filesystem_adapter_publish_file() {
       rm -f -- "$tmp" 2>/dev/null
       return 1
     }
+  fi
+  if [ -n "$mode" ] && ! chmod -- "$mode" "$tmp" 2>/dev/null; then
+    rm -f -- "$tmp" 2>/dev/null
+    return 1
   fi
   if ! mv -f -- "$tmp" "$file" 2>/dev/null; then
     rm -f -- "$tmp" 2>/dev/null
@@ -116,4 +127,72 @@ filesystem_adapter_publish_failure() {
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$@" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1
+}
+
+# ---- execution-spec.json の排他(facade/<run_id>/execution-spec.lock。mkdir による原子的な排他) ----
+
+# filesystem_adapter_lock_acquire の戻り値
+FILESYSTEM_ADAPTER_LOCK_ACQUIRED=0
+FILESYSTEM_ADAPTER_LOCK_HELD=1
+FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE=2
+
+# lock ディレクトリを mkdir で 1 回だけ取りにいく(待たない)
+# 引数: lock_dir
+# 戻り値: 0 … 取得した / 1 … 既にある(他の runner が持っている、または残留)/ 2 … 作れない(書き込めない・親が無い等)
+filesystem_adapter_lock_acquire() {
+  if mkdir -- "$1" 2>/dev/null; then
+    return "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED"
+  fi
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    return "$FILESYSTEM_ADAPTER_LOCK_HELD"
+  fi
+  return "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE"
+}
+
+# lock ディレクトリを rmdir で解放する(無ければ何もしない。失敗しても止めない)
+# 引数: lock_dir
+filesystem_adapter_lock_release() {
+  rmdir -- "$1" 2>/dev/null || true
+}
+
+# filesystem_adapter_mtime の結果(epoch 秒)
+FILESYSTEM_ADAPTER_MTIME=""
+
+# パスの更新時刻(epoch 秒)を FILESYSTEM_ADAPTER_MTIME に載せる。GNU の stat(-c %Y)と BSD の stat(-f %m)の両方に対応する
+# 引数: path
+# 戻り値: 0 … 読めた / 1 … 無い・読めない
+# shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
+filesystem_adapter_mtime() {
+  local value=""
+  FILESYSTEM_ADAPTER_MTIME=""
+  value="$(stat -c %Y -- "$1" 2>/dev/null)" || value="$(stat -f %m -- "$1" 2>/dev/null)" || value=""
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+    return 1
+  fi
+  FILESYSTEM_ADAPTER_MTIME="$value"
+}
+
+# filesystem_adapter_read_text の結果(ファイルの内容。末尾の改行は除く)
+FILESYSTEM_ADAPTER_TEXT=""
+
+# リンクでない通常のファイルの内容を FILESYSTEM_ADAPTER_TEXT に載せる
+# 引数: file
+# 戻り値: 0 … 読めた / 1 … 通常のファイルでない・読めない・NUL を含む
+# shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
+filesystem_adapter_read_text() {
+  FILESYSTEM_ADAPTER_TEXT=""
+  if [ -L "$1" ] || [ ! -f "$1" ] || [ ! -r "$1" ]; then
+    return 1
+  fi
+  # NUL を含むファイルは扱わない(read はそこで止まり、残りを見ずに上書きしてしまうため)。
+  # NUL の有無は、バイト数と NUL を除いたバイト数の比較で判定する(macOS / Linux の標準コマンドだけで済ませる)
+  local total without_nul
+  total="$(wc -c <"$1" 2>/dev/null)" || return 1
+  without_nul="$(LC_ALL=C tr -d '\000' <"$1" 2>/dev/null | wc -c)" || return 1
+  if [ "$((total))" -ne "$((without_nul))" ]; then
+    return 1
+  fi
+  # 最後まで読むと read は 1 を返す(内容は載っている)。開けないときは内容が空のまま
+  { IFS= read -r -d '' FILESYSTEM_ADAPTER_TEXT <"$1"; } 2>/dev/null || true
+  FILESYSTEM_ADAPTER_TEXT="${FILESYSTEM_ADAPTER_TEXT%$'\n'}"
 }

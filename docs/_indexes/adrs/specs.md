@@ -49,3 +49,5 @@
 | 41 | [入力の複製の作業名は、プロセスの番号を含むテンプレートを mktemp に渡して作る](../../specs/events/20261123_201000_feedback_impl_feedback_7c41c7cd/decisions/spec-decision-041.yaml) | approved |
 | 42 | [共通ライブラリ lib/runner-resolve.sh の 5 関数を、自作の runner へ約束する入口として仕様に書く](../../specs/events/20261123_201000_feedback_impl_feedback_7c41c7cd/decisions/spec-decision-042.yaml) | approved |
 | 43 | [あるが読めないジョブマップは、どの読み手も config file is not readable で報告する](../../specs/events/20261123_201000_feedback_impl_feedback_7c41c7cd/decisions/spec-decision-043.yaml) | approved |
+| 44 | [共通ライブラリ lib/runner-spec.sh の保存の入口を、自作の runner へ約束する入口として仕様に書く](../../specs/events/20261215_131000_feedback_impl_feedback_43850d68/decisions/spec-decision-044.yaml) | approved |
+| 45 | [facade を介さない起動で RAPID_CROSSCHECK_MODE が届かない・範囲外なら、保存の段で設定検証エラーとして止める](../../specs/events/20261215_131000_feedback_impl_feedback_43850d68/decisions/spec-decision-045.yaml) | approved |

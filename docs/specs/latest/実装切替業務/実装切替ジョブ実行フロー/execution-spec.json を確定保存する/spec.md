@@ -2,7 +2,7 @@
 
 ## 概要
 
-run 開始時(並行稼働実行の STARTED 遷移時)に、各 slot runner がジョブマップから解決した自 slot の実行設定(host・user・script・work_dir・fixed_params・hang_detect_limit_minutes・credential_ref・map_version)と実装版(impl_version。出所は feature flag の `BLUE_IMPL` / `GREEN_IMPL`。facade が環境変数で runner に渡す)を、run 単位で 1 ファイルの `facade/<run_id>/execution-spec.json` の `slots.<role>` 節として一度だけ確定保存する。マップ版はジョブマップの任意列 `map_version` を転記し、列が無ければ `null`。ローカル実行(host / user が無い・空)では `host` / `user` を `null` で保存する。run 単位のキー(run_id / parent_run_id / job_id / params / rapid_crosscheck_mode)は最初に書いた runner が書き、以後変更しない。既に自 slot の節があれば何もしない。認証情報は値を保存せず参照名だけを保存する。`--execution-spec <path>` 指定の復元起動では書き込まない。
+run 開始時(並行稼働実行の STARTED 遷移時)に、各 slot runner がジョブマップから解決した自 slot の実行設定(host・user・script・work_dir・fixed_params・hang_detect_limit_minutes・credential_ref・map_version)と実装版(impl_version。出所は feature flag の `BLUE_IMPL` / `GREEN_IMPL`。facade が環境変数で runner に渡す)を、run 単位で 1 ファイルの `facade/<run_id>/execution-spec.json` の `slots.<role>` 節として一度だけ確定保存する。マップ版はジョブマップの任意列 `map_version` を転記し、列が無ければ `null`。ローカル実行(host / user が無い・空)では `host` / `user` を `null` で保存する。run 単位のキー(run_id / parent_run_id / job_id / params / rapid_crosscheck_mode)は最初に書いた runner が書き、以後変更しない。既に自 slot の節があれば何もしない。認証情報は値を保存せず参照名だけを保存する。`--execution-spec <path>` 指定の復元起動では書き込まない。通常起動で自 slot の `BLUE_IMPL` / `GREEN_IMPL` または `RAPID_CROSSCHECK_MODE` が届かない・範囲外(facade.sh を介さない起動で起こる)なら、保存せずに設定検証エラー(終了コード 2)で止める。保存の段は共通ライブラリ `lib/runner-spec.sh` の保存の入口 `finalize_execution_spec` に置き、自作の runner も同じ呼び方で使える(CLI 契約 runner IF の `standard_runner.runner_spec_library`)。
 
 ## データフロー
 
@@ -52,26 +52,31 @@ sequenceDiagram
   alt リランの実行設定復元: --execution-spec 指定あり
     UC->>UC: 書き込まない(既存 spec を正本として読む)
   else 通常起動
-    UC->>Dom: SlotSpec を組み立てる
-    UC->>Repo: 自 slot 節を一度きり追加
-    Repo->>GW: lock 取得
-    GW->>FS: mkdir execution-spec.lock(失敗なら 0.5 秒待って再試行、最大 30 秒。仮採用)
-    GW->>FS: execution-spec.json を読む
-    alt 実行設定の確定条件: slots.role が既にある
-      Repo-->>UC: 保存済み(何もしない)
-    else 無い
-      alt ファイル自体が無い
-        Repo->>Dom: run 単位キー(run_id / parent_run_id=null / job_id / params / rapid_crosscheck_mode)で新規作成
+    alt 保存前の環境変数の検査: 自 slot の *_IMPL → RAPID_CROSSCHECK_MODE の順で、未設定・空・範囲外がある
+      UC->>GW: Runner Result を揃える(exitcode.txt=2、stderr.log に最初の 1 行)
+      UC-->>Sched: 終了コード 2(execution-spec.json は作らず、既存のファイルも変えない)
+    else 検査を通った
+      UC->>Dom: SlotSpec を組み立てる
+      UC->>Repo: 自 slot 節を一度きり追加
+      Repo->>GW: lock 取得
+      GW->>FS: mkdir execution-spec.lock(失敗なら 0.5 秒待って再試行、最大 30 秒。仮採用)
+      GW->>FS: execution-spec.json を読む
+      alt 実行設定の確定条件: slots.role が既にある
+        Repo-->>UC: 保存済み(何もしない)
+      else 無い
+        alt ファイル自体が無い
+          Repo->>Dom: run 単位キー(run_id / parent_run_id=null / job_id / params / rapid_crosscheck_mode)で新規作成
+        end
+        Repo->>Dom: slots.role 節を追加(他 slot の節は変更しない)
+        Repo->>GW: 一時ファイルへ全体を書く
+        GW->>FS: execution-spec.json.tmp
+        GW->>FS: mv execution-spec.json.tmp execution-spec.json(成果物公開判定)
       end
-      Repo->>Dom: slots.role 節を追加(他 slot の節は変更しない)
-      Repo->>GW: 一時ファイルへ全体を書く
-      GW->>FS: execution-spec.json.tmp
-      GW->>FS: mv execution-spec.json.tmp execution-spec.json(成果物公開判定)
+      GW->>FS: rmdir execution-spec.lock
+      Repo-->>UC: 保存先 URI
     end
-    GW->>FS: rmdir execution-spec.lock
-    Repo-->>UC: 保存先 URI
   end
-  UC-->>Sched: 次 UC「実装スクリプトを実行して Runner Result を出力する」へ
+  UC-->>Sched: 次 UC「実装スクリプトを実行して Runner Result を出力する」へ(終了コード 2 で止めた場合を除く)
 ```
 
 ## バリエーション一覧
@@ -94,6 +99,7 @@ sequenceDiagram
 | 実行設定の確定条件 | `slots.<role>` が存在しないときだけ自 slot 節を追加する。存在すれば内容を比較せず何もしない。run 単位キーはファイル新規作成時にだけ書く。run 開始時(runner の解決直後、実装実行前)に保存する | tier-facade | repository `save_slot_spec_once` | run 開始時に自 slot の節を保存する(SPEC-004-03) / 既存の節は上書きしない(SPEC-004-03) / blue と green の両方が保存すると両節が揃う |
 | 認証情報の非保存 | JSON には `credential_ref`(参照名)だけを書く。relay-gate は SSH 鍵ファイルの中身や実行環境の鍵パス・パスワード・トークンを自ら読んで書くことはしない。`credential_ref` 列の値は加工せずにそのまま転記する(形式の検査・除去はしない。参照名の形式に合わない値もジョブマップの検証で warn して受理された値としてそのまま転記される。形式の扱いの正本は CLI 契約 `config_files` の `<slot>-job-map.csv` columns.credential_ref) | tier-facade | domain `SlotSpec` | 認証情報の値を保存しない(SPEC-004-03) |
 | 成果物公開判定 | `execution-spec.lock` を `mkdir` で取得してから読み書きし、`.tmp` に全文を書いてから `mv` で全体を置換する。確定名が存在するときのみ完了とみなす | tier-facade | gateway `filesystem_adapter` | 一時ファイル経由で確定保存する(SPEC-003-03) |
+| 保存前の環境変数の検査(条件「速報クロスチェック有効判定」の前提) | 通常起動では、lock を取って既存の `execution-spec.json` を読むより先に、自 slot の `BLUE_IMPL` / `GREEN_IMPL` が非空か → `RAPID_CROSSCHECK_MODE` が foreground / background / off のいずれかか、の順に確かめる。最初に当たった 1 つで設定検証エラー(終了コード 2、`execution-spec.json` を書かない)。値が無いことを off とみなさない(off は運用者が feature flag で選ぶ値)。文言は tier-facade.md のコマンド契約 | tier-facade | usecase `finalize_execution_spec` | 保存フェーズは RAPID_CROSSCHECK_MODE が届かないとき exitcode.txt=2 で終了し execution-spec.json を作らない / 保存フェーズは RAPID_CROSSCHECK_MODE が範囲外なら exitcode.txt=2 で終了し既存のファイルを変えない / 保存フェーズは自 slot の *_IMPL と RAPID_CROSSCHECK_MODE が両方欠けると *_IMPL の行だけを出す / 保存フェーズは自 slot の節が既にある再起動でも RAPID_CROSSCHECK_MODE が範囲外なら終了コード 2 で終了する(tier-facade.md) |
 | リランの実行設定復元 | runner IF に `--execution-spec <path>` があれば書き込まない(background-rerun.sh が新 run ディレクトリへコピーし `run_id` / `parent_run_id` / `restored_at` を書き換える。UC「元の execution-spec.json から復元して新しい run_id で起動する」) | tier-facade | usecase `finalize_execution_spec` | 復元起動では保存しない(SPEC-009-02) |
 
 ## 計算ルール一覧
@@ -122,7 +128,7 @@ sequenceDiagram
 ```
 
 - `run_id` は facade が発行した値(`{ローカル yyyymmddThhmmss}-{job_id}-{8 桁 hex}`。成果物ディレクトリ名・管理 DB の `parallel_runs.run_id` と同じ値)
-- `rapid_crosscheck_mode` は `foreground` / `background` / `off`(facade から環境変数で渡された値)
+- `rapid_crosscheck_mode` は `foreground` / `background` / `off`(facade から環境変数で渡された値)。値が届かない・範囲外なら保存しない(分岐条件「保存前の環境変数の検査」)
 - `slots.<role>.impl_version` は feature flag の `BLUE_IMPL` / `GREEN_IMPL`、`map_version` はジョブマップの任意列(無ければ `null`)、`host` / `user` はローカル実行なら `null`
 
 ## 状態遷移一覧
@@ -241,6 +247,6 @@ Feature: execution-spec.json を確定保存する
 
 ### 統合契約
 
-- [CLI コマンド契約](../../../_cross-cutting/api/cli-command-contract.yaml)(runner IF を uses)
+- [CLI コマンド契約](../../../_cross-cutting/api/cli-command-contract.yaml)(runner IF を uses。共通ライブラリ `lib/runner-spec.sh` の呼び方は runner IF の `standard_runner.runner_spec_library`)
 - [AsyncAPI Spec](../../../_cross-cutting/api/asyncapi.yaml)(この UC は publish / subscribe しない)
 - 復元起動: [元の execution-spec.json から復元して新しい run_id で起動する](../../../実行復旧業務/background%20側リランフロー/元の%20execution-spec.json%20から復元して新しい%20run_id%20で起動する/spec.md)

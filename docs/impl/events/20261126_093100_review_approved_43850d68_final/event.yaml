@@ -1,0 +1,101 @@
+event_id: 20261126_093100_review_approved_43850d68_final
+type: review_approved
+uc_id: 43850d68
+stage: S9
+payload:
+  approval_kind: final_approval
+  review_evidence_event_id: 20261126_093000_s9_review_generated_43850d68_final
+  feedback_review_evidence:
+    feedback_id: null
+    draft_sha256: null
+    request_count: 0
+  implementation_review_evidence:
+    gate_result: 6/6 pass
+    open_blocker_count: 0
+    open_major_count: 8
+    assumption_evidence_sha256: cfd4d8cf9a6ec3e83de82e5810e9d0f3275cdaf4b27b8f2fd152e7da17f6edf3
+  assumption_decisions:
+  - tier: tier-facade
+    id: A-001
+    decision: confirmed
+    answered: explicit
+  - tier: tier-facade
+    id: A-002
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-004
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-006
+    decision: confirmed
+    answered: explicit
+  - tier: tier-facade
+    id: A-007
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-008
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-009
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-010
+    decision: confirmed
+    answered: explicit
+  - tier: tier-facade
+    id: A-011
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-012
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-013
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-014
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-015
+    decision: confirmed
+    answered: explicit
+  - tier: tier-facade
+    id: A-016
+    decision: confirmed
+    answered: explicit
+  - tier: tier-facade
+    id: A-017
+    decision: confirmed
+    answered: explicit
+  - tier: tier-facade
+    id: A-020
+    decision: confirmed
+    answered: approved_as_a_whole
+  - tier: tier-facade
+    id: A-021
+    decision: confirmed
+    answered: explicit
+  - tier: tier-facade
+    id: A-022
+    decision: confirmed
+    answered: explicit
+  assumption_decisions_note: the 7 answer-required assumptions other than A-022 were
+    approved one by one in round 1. A-022 (test setup only) was shown in the round-3
+    document as treated-as-approved, and the user replied that the handling of assumptions
+    in the document is fine
+  assumption_hash_recheck:
+    tier-facade:
+      assumptions_sha256: c8d882c9580b540f562b6c8ccb204cbd55191e109098d797233f3027e14a27c2
+      assumption_verdicts_sha256: 44481236eeee8b67e076087febbed28e4967c1a0edf112d4426571323d678563
+  user_reply: 'chat reply on 2026-12-15: この内容で承認します。取り込みの依頼(プルリクエスト)を作ってください。前提の扱いは資料のとおりで構いません。'
+  review_notes: docs/impl/latest/43850d68/review/review-notes.md
+  next_state: delivery_ready
+created_at: '2026-12-15T13:57:47+09:00'

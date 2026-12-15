@@ -1,0 +1,14 @@
+stage: S3
+uc_id: 43850d68
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+contracts_verified:
+- id: management-db
+  type: rdb-schema
+  lock_fresh: true
+  input_sha256: bbe77902949f155ada1a352661e41cc16409fa58b4076cde648cb028b5de11ac
+  uc_scope_check: pass
+  note: '_model-summary.yaml has tables: [] (this UC writes execution-spec.json only; run_id equality with parallel_runs.run_id is a value relation, not a table access)'
+completed_at: '2026-11-26T09:00:00+09:00'
+completed_by: dist-impl-run@0.15.0

@@ -1,0 +1,453 @@
+schema_version: '1.0'
+uc_id: 43850d68
+tier: tier-facade
+attempt: 1
+verified_at: "2026-11-26T00:15:28+00:00"
+gate_reexec:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+verification_evidence:
+  - check: format
+    command: shfmt -d .
+    cwd: facade
+    exit_code: 0
+  - check: lint
+    command: find src test -name '*.sh' -exec shellcheck -x {} +
+    cwd: facade
+    exit_code: 0
+  - check: tdd
+    command: bats -r test
+    cwd: facade
+    exit_code: 0
+    tests: 809
+    passed: 809
+    skipped: 0
+    log: /tmp/relay-gate-verify-bats.FEBql0
+  - check: bdd_tier
+    command: npx --no-install cucumber-js --config ../cucumber.cjs features
+    cwd: facade
+    exit_code: 0
+    scenarios: 174
+    steps: 1444
+    target_uc_scenarios: 11
+    log: /tmp/relay-gate-verify-bdd.3N3gSO
+    note: 既存ローカル依存を使用。npm cacheはmktempでOS一時ディレクトリに限定。設定のbddコマンドと同じ全tier featureを実行。
+  - check: environment_probe
+    command: TCP loopback bind; temp-postgres.js createDatabase/query/stopTempPostgres
+    exit_code: 0
+    note: bash/shfmt/shellcheck/bats/node/python3/initdb/pg_ctl/psqlを確認。一時PostgreSQLのinitdb+pg_ctl起動、SELECT 1、停止を確認。BDDでも同helper経由の実DB試験が通過。
+viewpoints_checked:
+  spec_conformance:
+    status: done
+    note: runner IF 1件、ExecutionSpec/SlotSpecの全フィールド、保存手順1〜5、ビジネスルール4項を突合。tier BDD 11シナリオは仕様gherkinと完全一致。_api-summaryは旧CLI形式でv2契約sliceの照合条件に非該当。対象UCはDB操作なし。登録済みmanagement-dbのscope 6表はsourceと生成schema.jsonが一致。解析の型不正はF-001、キー比較とenum違反はF-013/F-007に集約。UIなし。
+  readability_maintainability:
+    status: done
+    note: presentation/usecase/domain/repository/gatewayの責務、仕様語彙、コメント、AAAを確認。format/lint通過。独立の欠陥指摘なし。
+  security:
+    status: done
+    note: credential_refは文字列転記で鍵ファイルを読まない。引数は配列保持、保存内容に評価処理なし。0640とリンク拒否を実体確認。権限等の前提判断は観点8に記録。
+  performance:
+    status: done
+    note: 通常のジョブマップは既存解決処理を1回実行し、保存はrun単位JSONの1読込み・1置換。対象UCにDBクエリ/N+1なし。利用者方針に従い不要な処理と走査の構造のみ確認し、時間計測・MB級入力・巨大列数等は使用しない。
+  operability:
+    status: done
+    note: invalid/write failedの文言、run_id/role/path、WARN/ERROR、ローカルログ日時とUTC finalized_at、設定パスを確認。公開名の0640と末尾改行を検証。
+  fault_tolerance:
+    status: done
+    note: 読取り専用、通常の既存JSON不正・run_id不一致・slots欠落、残留tmp、既存lockの解放待ち、実体のlockタイムアウト、同時保存を検証。残留lockからの2runner同時保存は30試行すべて両節保持。NUL破損ファイルの追加ケースは利用者基準でminor。
+  refactoring:
+    status: done
+    note: JSON組立てとファイルI/Oを分離し、保存の入口は共通ライブラリへ集約。実ファイル・実プロセスのTDD/BDDを再実行。既知の後続UC未実装を考慮し、試験用保存フェーズの呼出し方を観点8で照合。
+  assumption_conformance:
+    status: done
+    note: 観点1〜7と全ゲート完了後に初めて前提を開き、id/assumption/targetだけを読んでS4固定指示と照合。verdictとverified_categoryを確定した後にreason/confidence/spec_refs/categoryを参照。A-001〜A-016を各1回、未記録V-001を1回判定。分類差7件。
+assumptions_sha256: 3ca0c68584824e44a7edce4dd5febe2e926f3a9e6c8aad41caa230d414bd0706
+assumption_verdicts:
+  - id: A-001
+    tier: tier-facade
+    assumption: "共通ライブラリ lib/runner-spec.sh の保存の入口を `finalize_execution_spec <script> <run_id> <job_id> <role> <mode> [PARAM...]` とする。同じシェルで resolve_execution_target と runner_resolve_guard_existing_result が 0 を返した後に呼び、結果の EXECUTION_TARGET_* を読む。保存した・既にあったときは戻り値 0 で保存先を RUNNER_SPEC_URI に載せ、保存しなかったときは戻り値を 0 以外にして runner が終える値(2 / 6)を RUNNER_SPEC_EXIT_CODE に載せる(解決の入口の RUNNER_RESOLVE_EXIT_CODE と同じ形)。tier BDD では、バッククォートで runner IF の引数を書いた When の 4 件(新規作成・ローカル実行の null・*_IMPL なし・--execution-spec)だけが標準の slot runner の実プロセスを起動し、残りの 7 件(既存ファイルへの追加・再起動・同時保存・credential_ref の 2 件・残留 lock・書き込みの失敗)の『… 保存フェーズを実行する』『… 同時に起動する』は runner を起動せず、この関数を標準の slot runner と同じ順で呼ぶ別の bash プロセスで保存の段を 1 回だけ実行し、成果物と戻り値・RUNNER_SPEC_EXIT_CODE で判定する(同じ step 文言を終了コード 0 の Scenario と共有するため)。この 7 件の状況の runner の実プロセスでの振る舞いは facade/test/presentation/standard_runner_spec_lock.bats と standard_runner_spec.bats で確かめる"
+    target: "facade/src/usecase/runner_spec.sh:61"
+    category: error_handling
+    verified_category: data_format
+    verdict: spec_absent
+    finding_id: F-003
+    evidence: "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).standard_runner.runner_resolve_library.out_of_scope は runner-spec.sh の呼び方をまだ定めていない。tier-facade.md は保存フェーズの0/2/6だけを定め、関数引数と結果変数は定めない。runner_spec_library.batsとtier BDDで実呼び出しを確認した。"
+  - id: A-002
+    tier: tier-facade
+    assumption: "新しく作る execution-spec.json は、トップレベルのキーを 1 行ずつ 2 字下げで並べ、slots の節は 1 節 1 行(4 字下げ、キーと値は `: `、要素は `, ` で区切る)にする。キーの並びは canonical C1 の例示の順(run 単位キー: schema_version / run_id / parent_run_id / job_id / params / rapid_crosscheck_mode / slots、節: mode / host / user / script / work_dir / fixed_params / hang_detect_limit_minutes / credential_ref / map_version / impl_version / finalized_at)"
+    target: "facade/src/domain/execution_spec.sh:115"
+    category: data_format
+    verified_category: data_format
+    verdict: spec_absent
+    finding_id: F-004
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#execution-spec.json スキーマ(canonical C1)は型と例示、tier-facade.md#出力契約はUTF-8・末尾改行・0640を定めるが空白やキー順の強制はない。domain/execution_spec.shの生成結果はスキーマに適合する。"
+  - id: A-003
+    tier: tier-facade
+    assumption: "保存の段では、二重起動の判定(runner_resolve_guard_existing_result)の後、自 slot の *_IMPL の検査を、execution-spec.json の読み込みと節の有無の判定より先に行う。自 slot の節が既にある再起動でも *_IMPL が未設定・空なら終了コード 2 にする"
+    target: "facade/src/usecase/runner_spec.sh:70"
+    category: input_validation
+    verified_category: input_validation
+    verdict: consistent
+    finding_id: F-005
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#コマンド契約(環境変数)は通常起動で自slotの*_IMPLが未設定・空ならexitcode.txt=2と明示し、既存節の場合の例外を設けない。spec.md#処理フローもSlotSpec組立ての後にrepositoryで既存節を判定する。"
+  - id: A-004
+    tier: tier-facade
+    assumption: "hang_detect_limit_minutes は、ジョブマップのセルの数字の並び(解決の段で非負整数と検査済み)から先頭の 0 を外して JSON の数値として書く(`060` は 60、`000` は 0)。桁数の上限は設けない"
+    target: "facade/src/domain/execution_spec.sh:66"
+    category: data_format
+    verified_category: data_format
+    verdict: consistent
+    finding_id: F-006
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#データモデル変更はhang_detect_limit_minutesをintegerとする。docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#config_files(<slot>-job-map.csv).columns.hang_detect_limit_minutes はinteger(>=0)で上限を持たない。execution_spec.batsの060→60と0→0が通過した。"
+  - id: A-005
+    tier: tier-facade
+    assumption: run 単位キー rapid_crosscheck_mode は、環境変数 RAPID_CROSSCHECK_MODE の値を検査せずに文字列で転記し、未設定・空なら JSON の null にする
+    target: "facade/src/usecase/runner_spec.sh:84"
+    category: data_format
+    verified_category: data_format
+    verdict: contradicts
+    finding_id: F-007
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#execution-spec.json スキーマ(canonical C1)と_api-summary.yaml#schemas(ExecutionSpec.rapid_crosscheck_mode)はforeground/background/offだけを許す。標準runnerを有効なジョブマップ・GREEN_IMPL付きで直接起動し当該環境変数だけ省いた追加テストmissing_rapidでは、rapid_crosscheck_mode:nullのexecution-spec.jsonを保存し設定エラーのstderr.log/exitcode.txtを作らなかった。直接起動はCLI契約standard_runner.homeにも記載される。再現用スクリプト: /tmp/relay-gate-verify-cases.S7u7bS/check.py。暫定のプロセス終了コード6自体は指摘対象外。"
+  - id: A-006
+    tier: tier-facade
+    assumption: "lock の mtime は `stat -c %Y`(GNU)を試し、使えなければ `stat -f %m`(BSD)で epoch 秒として読む。経過秒数 = 現在時刻 − mtime が 60 を超える(61 秒以上)ときだけ残留とみなす。mtime を読めない(取り直しの間に消えた等)ときは残留とみなさず、次の試行へ進む"
+    target: "facade/src/gateway/filesystem_adapter.sh:165"
+    category: persistence
+    verified_category: error_handling
+    verdict: spec_absent
+    finding_id: F-008
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順1)はmtimeが60秒より古い場合の回収を明示するが、statの選択とmtime取得失敗の分岐は定めない。60秒超という境界は明示済み。実体で120秒前のlock回収と通常の待機を検証した。"
+  - id: A-007
+    tier: tier-facade
+    assumption: "lock の取得待ちの上限 30 秒は、経過時間ではなく試行の回数(0.5 秒 × 60 回)で数える。60 回目でも取れなければ書き込みの失敗(終了コード 6)にする。実際の待ち時間は sleep と各試行の処理の分だけ 30 秒より長くなりうる"
+    target: "facade/src/repository/execution_spec_repo.sh:17"
+    category: persistence
+    verified_category: error_handling
+    verdict: spec_absent
+    finding_id: F-009
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順1)は0.5秒間隔・最大30秒を定めるが、RELAY_GATE_NOW注入時を含む上限の数え方は定めない。実体のlockを保持した追加テストheld_lock_timeoutでwrite failedとRunner Resultの6を確認した。性能の時間計測は行っていない。"
+  - id: A-008
+    tier: tier-facade
+    assumption: "lock の mkdir が失敗し、かつ lock の名前に何も無い(run ディレクトリに書けない・作れない)ときは、待たずにすぐ書き込みの失敗(`error: execution-spec write failed ...`、終了コード 6)にする。待つのは lock が既にあるときだけ"
+    target: "facade/src/gateway/filesystem_adapter.sh:149"
+    category: error_handling
+    verified_category: error_handling
+    verdict: spec_absent
+    finding_id: F-010
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジックはmkdir失敗時の再試行を記載するが、権限等で作成不能な場合の即時打切りとの区別はない。出力契約の書込み失敗6は満たす。standard_runner_spec_lock.batsの読み取り専用runディレクトリの実体テストが通過した。
+  - id: A-009
+    tier: tier-facade
+    assumption: "既存の execution-spec.json が、リンクである・通常のファイルでない(ディレクトリ等)・読めないときは、既存 JSON の解析の失敗として `error: execution-spec invalid path=... run_id=...`(終了コード 6)にし、書き換えない"
+    target: "facade/src/repository/execution_spec_repo.sh:72"
+    category: error_handling
+    verified_category: input_validation
+    verdict: spec_absent
+    finding_id: F-011
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約は既存JSONの解析失敗と書込み失敗を区別するが、リンクの追跡可否と非通常ファイルの分類は指定しない。filesystem_adapter_read_textはリンク・非通常・不可読を拒否し、repositoryがinvalidへ写像する。確定名がディレクトリの場合の実体テストは通過。
+  - id: A-010
+    tier: tier-facade
+    assumption: "run ディレクトリ(facade/<run_id>/)が無いときは、保存の段が親ごと作ってから lock を取る(facade を介さずに runner を直接起動した場合)。作れなければ書き込みの失敗(終了コード 6)"
+    target: "facade/src/repository/execution_spec_repo.sh:99"
+    category: persistence
+    verified_category: persistence
+    verdict: spec_absent
+    finding_id: F-012
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#データモデル変更とdocs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layoutは保存場所を定めるが、直接起動でのディレクトリ作成責務は明示しない。save_slot_spec_onceがmkdir -pを実行し、standard_runner_spec.batsと追加normalケースで新規保存を確認した。
+  - id: A-011
+    tier: tier-facade
+    assumption: "既存の execution-spec.json は、トップレベルがオブジェクトの JSON 全体として字句と入れ子を検査し、トップレベルの slots がオブジェクトで 1 つだけあること、トップレベルの run_id が文字列で、--run-id を JSON エスケープした字面と一致することを確かめる。節の有無は slots の直下のキーの字面で判定する(\\u エスケープなどの別の書き方は同じキーとみなさない)"
+    target: "facade/src/domain/execution_spec.sh:257"
+    category: input_validation
+    verified_category: persistence
+    verdict: contradicts
+    finding_id: F-013
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順3・冪等性)はslots.<role>が既存なら何もしないと定める。全必須項目を持つ既存JSONのgreenキーだけをgr\\u0065enと表記した追加テストescaped_valid_slotでは、同じgreenキーを2個持つ文書へ書き換わり、通常のJSON読取りではhost-oldがhost-newへ変わった。run_idの先頭2を\\u0032と表記した同値のJSONもinvalidとして拒否された。コマンド差替えはなく、通常サイズの実ファイルと標準runnerで再現。再現用スクリプト: /tmp/relay-gate-verify-extra.lwXTeV/check.py。"
+  - id: A-012
+    tier: tier-facade
+    assumption: "節を足すときは、slots の閉じ括弧より前(既存の節と run 単位キー)と閉じ括弧から後ろのバイト列をそのまま残し、閉じ括弧の直前の空白(改行・字下げ)だけを外して、`,`(既存の節があるとき)と改行・4 字下げの新しい節・改行・2 字下げを挟む。書き戻すときは末尾の改行を 1 つにする"
+    target: "facade/src/domain/execution_spec.sh:292"
+    category: persistence
+    verified_category: data_format
+    verdict: spec_absent
+    finding_id: F-014
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#計算ルール一覧(節追加)は既存節とrun単位キーを文字列として保持すると定めるが、閉じ括弧前の空白除去と新しい字下げを定めない。execution_spec.batsの既存部分保持テストが通過した。"
+  - id: A-013
+    tier: tier-facade
+    assumption: "保存の段に成功した後(保存した・既にあった)、実装の実行の段(UC『実装スクリプトを実行して Runner Result を出力する』)がまだ無い間、標準の slot runner は role ディレクトリに成果物を書かず(exitcode.txt も無い)、仮の終了コード 6 で終える。run ディレクトリには execution-spec.json が残る"
+    target: "facade/src/presentation/standard_runner.sh:201"
+    category: error_handling
+    verified_category: error_handling
+    verdict: spec_absent
+    finding_id: F-015
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約は保存フェーズの0を次フェーズへの継続とし、未実装の次フェーズでの終わり方を定めない。利用者が本検証で既知の範囲と明示しているためblockerにしない。正常保存時のJSONと保存フェーズ単体の戻り値0はTDD/BDDで検証済み。
+  - id: A-014
+    tier: tier-facade
+    assumption: "残留 lock を強制取得したときの `WARN stale execution-spec lock reclaimed ...` は、保存の試みが終わった後に 1 回だけ実行ログへ出す(その後の保存が失敗しても出す)。rmdir の後の mkdir が他の runner に先を越されて失敗したときは、強制取得とせず通常の待ちに戻る"
+    target: "facade/src/usecase/runner_spec.sh:90"
+    category: error_handling
+    verified_category: error_handling
+    verdict: spec_absent
+    finding_id: F-016
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順1)はWARNの文言を明示するが出力する時点を指定しない。usecaseは保存成功・失敗の判定前に1回出す。120秒前lockの実体テストが通過し、追加の同時回収30試行でも両slotを保持した。"
+  - id: A-015
+    tier: tier-facade
+    assumption: "パーミッション 0640 は一時ファイルに chmod してから mv で公開する(確定名が 0640 でない状態を作らない)。chmod できないときは書き込みの失敗(終了コード 6)にする。lock ディレクトリと run ディレクトリの権限は runner のプロセスの umask に任せる"
+    target: "facade/src/gateway/filesystem_adapter.sh:103"
+    category: security
+    verified_category: security
+    verdict: spec_absent
+    finding_id: F-017
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約とdocs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.files(execution-spec.json)は確定ファイル0640だけを指定する。standard_runner_spec_lock.batsで確定ファイル0640を確認したが、親とlockディレクトリの権限は仕様にない。"
+  - id: A-016
+    tier: tier-facade
+    assumption: "tier BDD の Given『実行環境に SSH 秘密鍵 /home/batch/.ssh/id_green が存在する』は、テストから実在の /home に書けないため、Scenario の一時ディレクトリの下の home/batch/.ssh/id_green に鍵の形の内容(BEGIN 行を含む)を置いて読み替える。credential_ref の値は仕様の文字列 /home/batch/.ssh/id_green のままにし、鍵ファイルの各行と読み替えたパスが execution-spec.json に無いことを確かめる"
+    target: "facade/features/steps/persist-execution-spec.steps.js:359"
+    category: security
+    verified_category: input_validation
+    verdict: spec_absent
+    finding_id: F-018
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#ティア完了条件(BDD)は/home/batch/.ssh/id_greenの存在をGivenとするが、実体の配置を一時パスへ読み替える手順を定めない。stepは実ファイルを作り鍵の各行がJSONにないことを検査する。ただしcredential_refと実在ファイルのパスは異なる。利用者の一時ディレクトリ限定指示には適合する。"
+  - id: V-001
+    tier: tier-facade
+    assumption: execution-spec.json.tmpがシンボリックリンク・非通常ファイル・他ユーザー所有のファイルなら公開を拒否し、リンクはリンク先に触れず除去する。
+    target: "facade/src/gateway/filesystem_adapter.sh:97"
+    category: null
+    verified_category: security
+    verdict: unlisted
+    finding_id: F-019
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約・UC ロジックはtmp→mvと0640を定めるが、一時名のリンク・所有者の拒否規則は未定義。A-009は確定名の読取り、A-015はchmodとumaskの方針であり、一時名の所有者・リンクの扱いを含まない。追加テストtemporary_symlink_refusedでは一時名をOS一時ディレクトリ内のファイルへリンクし、標準runnerがwrite failed/6を返しリンク先keepを保持、リンクのみ削除した。証跡: /tmp/relay-gate-verify-link.tfDJiD。"
+assumption_verdicts_summary:
+  consistent: 2
+  spec_absent: 12
+  contradicts: 2
+  unlisted: 1
+findings:
+  - id: F-001
+    viewpoint: spec_conformance
+    severity: blocker
+    target: "facade/src/domain/execution_spec.sh:232"
+    claim: 既存JSONのrun_idが文字列でなく配列・オブジェクトでも、最後の子文字列が--run-idと一致すると受理し、slotを追記する。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(バリデーション)は既存run_idと--run-idの不一致をinvalid/6とする。追加テストarray_run_idとobject_run_idではrun_idをそれぞれ[期待run_id]と{value:期待run_id}にして標準runnerを起動したところ、green節を保存しinvalidのstderr.log/exitcode.txtを作らなかった。_execution_spec_value後に共有_TOKENへ残った子の文字列を親run_idの値として使うためである。再現用スクリプト: /tmp/relay-gate-verify-cases.S7u7bS/check.py。"
+    suggested_fix: run_id自身のJSON型がstringであることを、子要素のトークンと分離して検査する。不一致では確定JSONを変更せずinvalidとRunner Result 6を返す。
+  - id: F-002
+    viewpoint: fault_tolerance
+    severity: minor
+    target: "facade/src/gateway/filesystem_adapter.sh:188"
+    claim: 既存JSONの途中にNULがあると、その手前のJSONだけを読み、不正な後半を捨てて保存を続ける。通常のwriterが生成しない破損入力に限定した防御改善としてminorとする。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約は既存JSON解析失敗をinvalid/6とする。追加テストnul_tailで正常JSONにNULとbrokenを追加すると、read -d空文字がNULで停止し、runnerは元のファイルを正常JSONへ置換してgreen節を追加した。invalidのstderr.log/exitcode.txtはなかった。再現用スクリプト: /tmp/relay-gate-verify-cases.S7u7bS/check.py。OSコマンドの差替えは行っていない。"
+    suggested_fix: NULを含む既存文書を解析前に拒否し、確定ファイルの全バイトを検査対象にする。
+  - id: F-003
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-001
+    severity: minor
+    target: "facade/src/usecase/runner_spec.sh:61"
+    claim: 保存ライブラリの呼び方とBDDからの呼び出し方法は契約に未定義である。
+    evidence: "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands($BLUE_RUNNER / $GREEN_RUNNER).standard_runner.runner_resolve_library.out_of_scope は runner-spec.sh の呼び方をまだ定めていない。tier-facade.md は保存フェーズの0/2/6だけを定め、関数引数と結果変数は定めない。runner_spec_library.batsとtier BDDで実呼び出しを確認した。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-004
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-002
+    severity: minor
+    target: "facade/src/domain/execution_spec.sh:115"
+    claim: 新規JSONの字下げ・区切り・キー順を固定する判断は仕様の例示を超える整形方針である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#execution-spec.json スキーマ(canonical C1)は型と例示、tier-facade.md#出力契約はUTF-8・末尾改行・0640を定めるが空白やキー順の強制はない。domain/execution_spec.shの生成結果はスキーマに適合する。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-005
+    viewpoint: assumption_conformance
+    kind: restatement
+    assumption_id: A-003
+    severity: minor
+    target: "facade/src/usecase/runner_spec.sh:70"
+    claim: 通常起動で自slotの実装版が未設定・空なら2とする点は仕様の復唱である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#コマンド契約(環境変数)は通常起動で自slotの*_IMPLが未設定・空ならexitcode.txt=2と明示し、既存節の場合の例外を設けない。spec.md#処理フローもSlotSpec組立ての後にrepositoryで既存節を判定する。"
+  - id: F-006
+    viewpoint: assumption_conformance
+    kind: restatement
+    assumption_id: A-004
+    severity: minor
+    target: "facade/src/domain/execution_spec.sh:66"
+    claim: 非負整数をJSONの数値として保存し独自の桁数上限を設けないことは型契約の具体化である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#データモデル変更はhang_detect_limit_minutesをintegerとする。docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#config_files(<slot>-job-map.csv).columns.hang_detect_limit_minutes はinteger(>=0)で上限を持たない。execution_spec.batsの060→60と0→0が通過した。"
+  - id: F-007
+    viewpoint: assumption_conformance
+    kind: contradicts
+    assumption_id: A-005
+    severity: blocker
+    target: "facade/src/usecase/runner_spec.sh:84"
+    claim: RAPID_CROSSCHECK_MODEが未設定・空のときnullを保存し、必須enumの成果物契約を破る。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#execution-spec.json スキーマ(canonical C1)と_api-summary.yaml#schemas(ExecutionSpec.rapid_crosscheck_mode)はforeground/background/offだけを許す。標準runnerを有効なジョブマップ・GREEN_IMPL付きで直接起動し当該環境変数だけ省いた追加テストmissing_rapidでは、rapid_crosscheck_mode:nullのexecution-spec.jsonを保存し設定エラーのstderr.log/exitcode.txtを作らなかった。直接起動はCLI契約standard_runner.homeにも記載される。再現用スクリプト: /tmp/relay-gate-verify-cases.S7u7bS/check.py。暫定のプロセス終了コード6自体は指摘対象外。"
+    suggested_fix: 保存前に列挙値を確かめ、未設定・空・列挙外の場合の設定エラー方針を仕様と整合させる。nullや独自の既定値を確定成果物へ追加しない。
+  - id: F-008
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-006
+    severity: major
+    target: "facade/src/gateway/filesystem_adapter.sh:165"
+    claim: mtime取得のGNU/BSD切替と取得失敗時に再試行へ回す扱いは仕様に照合先がない。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順1)はmtimeが60秒より古い場合の回収を明示するが、statの選択とmtime取得失敗の分岐は定めない。60秒超という境界は明示済み。実体で120秒前のlock回収と通常の待機を検証した。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-009
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-007
+    severity: major
+    target: "facade/src/repository/execution_spec_repo.sh:17"
+    claim: 最大待機を時計ではなく試行回数で数える方式は仕様未定義の再試行方針である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順1)は0.5秒間隔・最大30秒を定めるが、RELAY_GATE_NOW注入時を含む上限の数え方は定めない。実体のlockを保持した追加テストheld_lock_timeoutでwrite failedとRunner Resultの6を確認した。性能の時間計測は行っていない。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-010
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-008
+    severity: minor
+    target: "facade/src/gateway/filesystem_adapter.sh:149"
+    claim: lock名が存在しない作成失敗を再試行対象から外す判断は仕様の未定義部分である。
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジックはmkdir失敗時の再試行を記載するが、権限等で作成不能な場合の即時打切りとの区別はない。出力契約の書込み失敗6は満たす。standard_runner_spec_lock.batsの読み取り専用runディレクトリの実体テストが通過した。
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-011
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-009
+    severity: minor
+    target: "facade/src/repository/execution_spec_repo.sh:72"
+    claim: 確定名のリンク・非通常ファイル・可読性を受理境界とし解析失敗へ分類する判断は仕様未定義である。
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約は既存JSONの解析失敗と書込み失敗を区別するが、リンクの追跡可否と非通常ファイルの分類は指定しない。filesystem_adapter_read_textはリンク・非通常・不可読を拒否し、repositoryがinvalidへ写像する。確定名がディレクトリの場合の実体テストは通過。
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-012
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-010
+    severity: major
+    target: "facade/src/repository/execution_spec_repo.sh:99"
+    claim: runner直接起動時にrunディレクトリを親ごと作成する永続化方針は仕様未定義である。
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#データモデル変更とdocs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layoutは保存場所を定めるが、直接起動でのディレクトリ作成責務は明示しない。save_slot_spec_onceがmkdir -pを実行し、standard_runner_spec.batsと追加normalケースで新規保存を確認した。
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-013
+    viewpoint: assumption_conformance
+    kind: contradicts
+    assumption_id: A-011
+    severity: blocker
+    target: "facade/src/domain/execution_spec.sh:257"
+    claim: JSONのキーとrun_idを字面で比較すると、同じ値の別表記を拒否し、既存slotを重複追加して一度きり保存を破る。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順3・冪等性)はslots.<role>が既存なら何もしないと定める。全必須項目を持つ既存JSONのgreenキーだけをgr\\u0065enと表記した追加テストescaped_valid_slotでは、同じgreenキーを2個持つ文書へ書き換わり、通常のJSON読取りではhost-oldがhost-newへ変わった。run_idの先頭2を\\u0032と表記した同値のJSONもinvalidとして拒否された。コマンド差替えはなく、通常サイズの実ファイルと標準runnerで再現。再現用スクリプト: /tmp/relay-gate-verify-extra.lwXTeV/check.py。"
+    suggested_fix: キーとrun_idはJSON文字列としてデコードして比較し、既存節のバイト列は保持する。エスケープ表記の既存slot・run_idの回帰テストを追加する。
+  - id: F-014
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-012
+    severity: major
+    target: "facade/src/domain/execution_spec.sh:292"
+    claim: 既存JSONへの挿入位置の空白と末尾改行の整形方法は仕様未定義である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#計算ルール一覧(節追加)は既存節とrun単位キーを文字列として保持すると定めるが、閉じ括弧前の空白除去と新しい字下げを定めない。execution_spec.batsの既存部分保持テストが通過した。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-015
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-013
+    severity: minor
+    target: "facade/src/presentation/standard_runner.sh:201"
+    claim: 後続の実装実行が未実装の間の暫定終了コード6は、仕様にはない段階実装上の取り扱いである。
+    evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約は保存フェーズの0を次フェーズへの継続とし、未実装の次フェーズでの終わり方を定めない。利用者が本検証で既知の範囲と明示しているためblockerにしない。正常保存時のJSONと保存フェーズ単体の戻り値0はTDD/BDDで検証済み。
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-016
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-014
+    severity: minor
+    target: "facade/src/usecase/runner_spec.sh:90"
+    claim: 残留lock回収のWARNを保存試行終了後に出すタイミングは仕様未定義である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#UC ロジック(手順1)はWARNの文言を明示するが出力する時点を指定しない。usecaseは保存成功・失敗の判定前に1回出す。120秒前lockの実体テストが通過し、追加の同時回収30試行でも両slotを保持した。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-017
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-015
+    severity: major
+    target: "facade/src/gateway/filesystem_adapter.sh:103"
+    claim: chmodを行う時点・その失敗時の扱いとrun/lockディレクトリをumaskへ任せる権限方針は仕様未定義である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約とdocs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#artifact_layout.files(execution-spec.json)は確定ファイル0640だけを指定する。standard_runner_spec_lock.batsで確定ファイル0640を確認したが、親とlockディレクトリの権限は仕様にない。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-018
+    viewpoint: assumption_conformance
+    kind: spec_absent
+    assumption_id: A-016
+    severity: major
+    target: "facade/features/steps/persist-execution-spec.steps.js:359"
+    claim: 鍵ファイルのGivenを一時ディレクトリ配下へ読み替えるテスト入力の対応方法は仕様未定義である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#ティア完了条件(BDD)は/home/batch/.ssh/id_greenの存在をGivenとするが、実体の配置を一時パスへ読み替える手順を定めない。stepは実ファイルを作り鍵の各行がJSONにないことを検査する。ただしcredential_refと実在ファイルのパスは異なる。利用者の一時ディレクトリ限定指示には適合する。"
+    suggested_fix: 前提をS9の判断対象として保持し、利用者の承認後に適切な仕様・契約へ反映する。
+  - id: F-019
+    viewpoint: assumption_conformance
+    kind: unlisted
+    assumption_id: V-001
+    severity: major
+    target: "facade/src/gateway/filesystem_adapter.sh:97"
+    claim: 一時成果物のリンクと所有者に関する安全方針が前提ファイルに記録されていない。実証済みの脆弱性ではなく、security前提の確認対象である。
+    evidence: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#出力契約・UC ロジックはtmp→mvと0640を定めるが、一時名のリンク・所有者の拒否規則は未定義。A-009は確定名の読取り、A-015はchmodとumaskの方針であり、一時名の所有者・リンクの扱いを含まない。追加テストtemporary_symlink_refusedでは一時名をOS一時ディレクトリ内のファイルへリンクし、標準runnerがwrite failed/6を返しリンク先keepを保持、リンクのみ削除した。証跡: /tmp/relay-gate-verify-link.tfDJiD。"
+    suggested_fix: 防御を維持したまま前提ファイルへ追記し、S9で取り扱いを確認する。
+  - id: F-020
+    viewpoint: assumption_conformance
+    kind: category_mismatch
+    assumption_id: A-001
+    severity: minor
+    target: "facade/src/usecase/runner_spec.sh:61"
+    claim: 前提分類の独立判定はdata_formatであり、記録のerror_handlingと異なる。
+    evidence: 主たる判断は保存関数の引数と結果変数によるインターフェース表現である。 分類差の可視化であり、元分類がsecurity/persistenceの場合のmajor判定を引き下げない。
+  - id: F-021
+    viewpoint: assumption_conformance
+    kind: category_mismatch
+    assumption_id: A-006
+    severity: minor
+    target: "facade/src/gateway/filesystem_adapter.sh:165"
+    claim: 前提分類の独立判定はerror_handlingであり、記録のpersistenceと異なる。
+    evidence: 未定義部分はmtime取得失敗時の扱いと代替呼び出しであり、失敗時の振る舞いとして分類する。 分類差の可視化であり、元分類がsecurity/persistenceの場合のmajor判定を引き下げない。
+  - id: F-022
+    viewpoint: assumption_conformance
+    kind: category_mismatch
+    assumption_id: A-007
+    severity: minor
+    target: "facade/src/repository/execution_spec_repo.sh:17"
+    claim: 前提分類の独立判定はerror_handlingであり、記録のpersistenceと異なる。
+    evidence: 未定義部分は再試行上限の数え方であり、再試行方針として分類する。 分類差の可視化であり、元分類がsecurity/persistenceの場合のmajor判定を引き下げない。
+  - id: F-023
+    viewpoint: assumption_conformance
+    kind: category_mismatch
+    assumption_id: A-009
+    severity: minor
+    target: "facade/src/repository/execution_spec_repo.sh:72"
+    claim: 前提分類の独立判定はinput_validationであり、記録のerror_handlingと異なる。
+    evidence: リンク・非通常ファイル・不可読を受理しない境界を定めているため入力検証として分類する。 分類差の可視化であり、元分類がsecurity/persistenceの場合のmajor判定を引き下げない。
+  - id: F-024
+    viewpoint: assumption_conformance
+    kind: category_mismatch
+    assumption_id: A-011
+    severity: minor
+    target: "facade/src/domain/execution_spec.sh:257"
+    claim: 前提分類の独立判定はpersistenceであり、記録のinput_validationと異なる。
+    evidence: JSONキーの同一視が一度きり保存の冪等キーと既存節保持を左右するため永続化の整合として分類する。 分類差の可視化であり、元分類がsecurity/persistenceの場合のmajor判定を引き下げない。
+  - id: F-025
+    viewpoint: assumption_conformance
+    kind: category_mismatch
+    assumption_id: A-012
+    severity: minor
+    target: "facade/src/domain/execution_spec.sh:292"
+    claim: 前提分類の独立判定はdata_formatであり、記録のpersistenceと異なる。
+    evidence: 未定義部分は挿入位置の空白・改行・字下げであり表現形式として分類する。 分類差の可視化であり、元分類がsecurity/persistenceの場合のmajor判定を引き下げない。
+  - id: F-026
+    viewpoint: assumption_conformance
+    kind: category_mismatch
+    assumption_id: A-016
+    severity: minor
+    target: "facade/features/steps/persist-execution-spec.steps.js:359"
+    claim: 前提分類の独立判定はinput_validationであり、記録のsecurityと異なる。
+    evidence: 変更対象はテストGivenの入力パスの読み替えであり、本体の認証・認可・秘密情報処理は変更しないため入力検証として分類する。 分類差の可視化であり、元分類がsecurity/persistenceの場合のmajor判定を引き下げない。
+summary:
+  blocker: 3
+  major: 7
+  minor: 16
+severity_note: major 7件は前提整合のsecurity/persistenceに対する確認対象。minorには復唱2件・分類差7件を含む。保存成功後の暫定終了コード6、時間計測、巨大入力、OSコマンド差替え由来のblockerはない。
+assumption_verdicts_sha256: "daa0dafd401216156fb4cc6c50dc4efcaa8514a88dbac93222f20f7ec2a9e86f"

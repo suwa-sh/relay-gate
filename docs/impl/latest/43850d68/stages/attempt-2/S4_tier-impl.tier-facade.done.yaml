@@ -1,0 +1,147 @@
+stage: S4
+tier: tier-facade
+attempt: 2
+uc_id: "43850d68"
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+rerun: true
+findings_provided: true
+findings_paths:
+  - "docs/impl/latest/43850d68/stages/attempt-1/S5_verify.tier-facade.findings.yaml"
+api_summary_check: "_api-summary.yaml に schema_version distillery.api-summary/v2 の記載は無く、_contract-slice.json も無い(契約 slice の hash 照合の対象外。attempt 1 と同じ)"
+ddd_guide: "impl-config.yaml の capabilities に has_ddd_plugin が無いため、docs/dev-rules/coding-rules.md の基準だけで実装した"
+findings_response:
+  - id: F-007
+    severity: blocker
+    action: fixed
+    note: "保存の段で RAPID_CROSSCHECK_MODE を検査する。未設定・空は `error: option required option=RAPID_CROSSCHECK_MODE`、列挙外は `error: invalid value env=RAPID_CROSSCHECK_MODE value=...` で、*_IMPL の欠落と同じ設定検証エラー(exitcode.txt=2・終了コード 2)。execution-spec.json は作らず、既存のファイルも変えない。null の転記は削除した。前提 A-005 を書き換え、文言 A-018・検査の順 A-019・tier BDD の環境 A-020 を追加した"
+    regression_tests:
+      - "facade/test/presentation/standard_runner_spec_guard.bats(未設定 / 空 / 列挙外 / 列挙外で既存ファイルのバイト列が不変 の 4 件)"
+      - "facade/test/domain/execution_spec.bats(is_rapid_crosscheck_mode の 1 件)"
+  - id: F-001
+    severity: blocker
+    action: fixed
+    note: "run_id の型を値の先頭の 1 文字で判定する(読み終えた後の子要素の字句を親の値として使わない)。配列・オブジェクト・数値の run_id は不一致として invalid / 6"
+    regression_tests:
+      - "facade/test/presentation/standard_runner_spec_guard.bats(配列 / オブジェクトの run_id。既存ファイルのバイト列が不変)"
+      - "facade/test/domain/execution_spec.bats(配列・入れ子の配列・オブジェクト・数値の 1 件)"
+  - id: F-013
+    severity: blocker
+    action: fixed
+    note: "デコードはしない。トップレベルのキー・slots の直下のキー・run_id の値のどれかにバックスラッシュを含む既存 JSON は解釈できない文書として invalid / 6(確定 JSON は変えない)。節の中の値やキーのエスケープは従来どおり受け付ける。前提 A-011 を書き換えた"
+    regression_tests:
+      - "facade/test/presentation/standard_runner_spec_guard.bats(gr\\u0065en のキー / \\u0032 で始まる run_id。既存ファイルのバイト列が不変)"
+      - "facade/test/domain/execution_spec.bats(slots のキーと run_id の拒否 3 例、トップレベルのキーの拒否 2 例、節の中のエスケープを受け付ける 1 件)"
+  - id: F-019
+    severity: major
+    action: recorded
+    note: "一時ファイルの名前のリンク・非通常ファイル・他の利用者のファイルを拒否する防御は維持し、前提 A-017(security)として記録した"
+  - id: "F-008 / F-009 / F-012 / F-014 / F-017 / F-018"
+    severity: major
+    action: kept_for_review
+    note: "仕様に無い前提の確認事項。実装は変えず、前提 A-006 / A-007 / A-010 / A-012 / A-015 / A-016 の記述を維持した(対象行だけ更新)。最終確認で利用者が判断する"
+  - id: F-002
+    severity: minor
+    action: not_changed
+    note: "既存 JSON の途中の NUL は runner が書く確定ファイル(一時ファイル → mv)には現れず、故障注入でだけ出る。dispatch の方針(実運用で起きない故障注入に過剰に対処しない)に従い変更しない"
+  - id: "F-003 / F-004 / F-010 / F-011 / F-015 / F-016"
+    severity: minor
+    action: kept_for_review
+    note: "仕様に無い前提の確認事項。前提の記述を維持した"
+  - id: "F-005 / F-006"
+    severity: minor
+    action: not_changed
+    note: "前提 A-003 / A-004 が仕様の復唱との指摘。id の安定のため残した"
+  - id: "F-020 / F-021 / F-022 / F-023 / F-024 / F-025 / F-026"
+    severity: minor
+    action: partially_adopted
+    note: "分類の違いの可視化。書き換えた A-011 は検証の判定に合わせて persistence にした。ほかは attempt 1 の分類のまま"
+implementation:
+  summary: "attempt 1 の保存の段に、RAPID_CROSSCHECK_MODE の列挙の検査(設定検証エラー 2)と、既存 JSON の run_id の型の判定・エスケープを含む slots のキーと run_id の拒否(invalid / 6)を足した"
+  management_db_touched: false
+code_changes:
+  added:
+    - path: facade/test/presentation/standard_runner_spec_guard.bats
+      change: "attempt 2 の回帰テスト 8 件(runner の実プロセス、実ファイル)"
+  modified:
+    - path: facade/src/domain/execution_spec.sh
+      change: "execution_spec_is_rapid_crosscheck_mode を追加。新しい文書の rapid_crosscheck_mode を null にしない。走査で run_id の型を値の先頭で判定し、トップレベルのキー・slots の直下のキー・run_id のエスケープを拒否する"
+    - path: facade/src/usecase/runner_spec.sh
+      change: "*_IMPL の検査の後に RAPID_CROSSCHECK_MODE の検査を追加した"
+    - path: facade/test/domain/execution_spec.bats
+      change: "domain の単体テスト 5 件を追加"
+    - path: facade/test/presentation/standard_runner_resolve.bats
+      change: "解決に成功して保存の段まで進む直接起動の 1 件に RAPID_CROSSCHECK_MODE=off を渡す(facade と同じ環境)"
+  feature_bodies_changed: false
+  contracts_changed: false
+  outside_write_set: []
+tdd_notes:
+  - "時間を確かめるテスト、MB 級の入力のテストは書いていない。OS コマンドの差し替えによる故障注入はしていない"
+  - "tier BDD の step(persist-execution-spec.steps.js)は attempt 1 から RAPID_CROSSCHECK_MODE=off を渡しており、変更は不要だった(前提 A-020)"
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_runs:
+  - gate: format
+    cwd: facade
+    command: "shfmt -d ."
+    exit_code: 0
+  - gate: lint
+    cwd: facade
+    command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+    exit_code: 0
+    extra: "変更した bats 3 ファイルも shellcheck -x -s bash -e SC1091 で確認し exit 0"
+  - gate: tdd
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 0
+    summary: "822 tests, 822 ok, 0 not ok(attempt 1 の 809 件 + 追加 13 件)"
+  - gate: bdd_tier
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 0
+    summary: "174 scenarios (174 passed), 1444 steps (1444 passed)"
+regression_runs:
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc"
+    exit_code: 1
+    summary: "109 scenarios (98 passed, 11 failed)。attempt 1 と同じ。10 件はこの機能の S2 の足場(S6 の担当)、1 件は既存の issue 20261126_093000 の resolve-execution-target-from-job-map.feature:54。新しい失敗は無い"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd"
+    exit_code: 1
+    summary: "209 scenarios (43 passed, 1 skipped, 162 undefined, 3 failed)。attempt 1 と同じ(failed の 3 件はこの機能の足場)"
+gate_run_notes:
+  - "macOS(Darwin 25.5.0、arm64)、root 以外の利用者で実行。4 ゲートとも最後のソース変更の後に実行した"
+  - "途中で bats と tier BDD を同時に走らせた回に、既存の validate_config.bats の INT シグナルのテスト 1 件が落ちた(負荷による揺れ。単独の再実行と、記録した bats の単独の全体実行では pass)。この機能の変更とは関係しない"
+cleanup_check: "実行後、facade/ に log・var が無いこと、TMPDIR に relay-gate-* が残っていないことを確認した"
+issues_added:
+  - path: docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md
+    summary: "facade を介さない runner の起動には RAPID_CROSSCHECK_MODE も要る。既存の issue 20261126_093000 の提案(GREEN_IMPL を渡す)だけでは S6 で次に RAPID_CROSSCHECK_MODE の欠落で終了コード 2 になるため、両方を渡す提案に補足した"
+    blocker: false
+assumptions:
+  path: "attempt-2/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 20
+  by_category:
+    input_validation: 4
+    data_format: 3
+    error_handling: 5
+    persistence: 5
+    performance: 0
+    security: 3
+  sha256: d544a22d45d077f823565e628b5f0268552fcd1a7c470c1f449cc803904db806
+  extraction:
+    candidate_count: 33
+    excluded_as_explicit: 13
+    recorded_count: 20
+  validator: "validateAssumptions.js record --attempt 2: ok true"
+  changes_from_attempt_1: "A-005 と A-011 を書き換え(A-011 は persistence へ)、A-017(一時ファイルの名前の安全方針。F-019)・A-018・A-019・A-020 を追加。A-002 / A-012 / A-014 は対象行を更新"
+  from_variable_prompt: "A-005 / A-011 / A-017 は dispatch のオーケストレータの修正方針(F-007 / F-001 / F-013 / F-019)に従った"
+review_refute_loop: not_run
+review_refute_loop_note: "外部レビューはこの S4 では実行していない。S5 の別モデル Verifier に委ねる"
+completed_at: "2026-11-26T09:47:00+09:00"
+completed_by: dist-impl-implement@0.15.0

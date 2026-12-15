@@ -2,8 +2,10 @@
 # presentation: 標準の slot runner(runners/standard-runner.sh)の本体(RunnerInvocation)。
 # 仕様: cli-command-contract.yaml commands「$BLUE_RUNNER / $GREEN_RUNNER」(runner IF version = 1 / --help / options / exit_codes / standard_runner)/
 #       UC「ジョブマップで JOB_ID から実行先を解決する」tier-facade.md「コマンド契約」「出力契約」
-# ここまでの範囲: --help の応答、runner IF の引数の検査、解決フェーズ(共通ライブラリ lib/runner-resolve.sh)。
-# execution-spec 保存・実装の実行・Runner Result 公開(成功時の exitcode.txt)・完了通知・復元起動(--execution-spec)は
+#       UC「execution-spec.json を確定保存する」tier-facade.md「コマンド契約」「UC ロジック」
+# ここまでの範囲: --help の応答、runner IF の引数の検査、解決フェーズ(共通ライブラリ lib/runner-resolve.sh)、
+# 保存フェーズ(共通ライブラリ lib/runner-spec.sh。解決の直後・実装の実行の前に execution-spec.json の自 slot の節を一度だけ保存する)。
+# 実装の実行・Runner Result 公開(成功時の exitcode.txt)・完了通知・復元起動(--execution-spec)は
 # 後続の UC が lib/runner-*.sh とあわせて実装する。
 # プロセスの stdout / stderr には何も出さない(--help を除く。Runner Result の不変条件 (3))。
 
@@ -12,7 +14,7 @@ STANDARD_RUNNER_NAME="standard-runner.sh"
 STANDARD_RUNNER_IF_VERSION=1
 # runner IF 引数不正(契約 exit_codes の 2)
 STANDARD_RUNNER_EXIT_INVALID_ARGUMENT=2
-# 解決フェーズの後に続く段(execution-spec 保存・実装の実行)がまだ無い間の終了コード。後続 UC が実装するまでの仮置き
+# 保存フェーズの後に続く段(実装の実行)がまだ無い間の終了コード。後続 UC が実装するまでの仮置き
 # (exitcode.txt は書かない。前提は AssumptionRecord に記録)
 STANDARD_RUNNER_EXIT_NOT_AVAILABLE=6
 # 配置ディレクトリ(契約 standard_runner.home: 起動されたパスの字面の runners/ の 1 つ上。入口がこのファイルを読んだパスから決める。
@@ -22,6 +24,8 @@ STANDARD_RUNNER_HOME="${BASH_SOURCE[0]%/src/presentation/*}"
 # 共通ライブラリは配置ディレクトリの lib/ から読む(契約 standard_runner.home)
 # shellcheck source=../../lib/runner-resolve.sh
 source "$STANDARD_RUNNER_HOME/lib/runner-resolve.sh"
+# shellcheck source=../../lib/runner-spec.sh
+source "$STANDARD_RUNNER_HOME/lib/runner-spec.sh"
 
 standard_runner_usage() {
   printf '%s\n' \
@@ -146,7 +150,8 @@ standard_runner_parse_arguments() {
   return 0
 }
 
-# 戻り値: 0(--help)/ 2(runner IF の引数の違反・解決の検証エラー)/ 6(実行エラー。解決に成功した後は仮置きの終了コード)/
+# 戻り値: 0(--help)/ 2(runner IF の引数の違反・解決の検証エラー・自 slot の *_IMPL が未設定・空・RAPID_CROSSCHECK_MODE が未設定・空・列挙外)/
+#         6(実行エラー。execution-spec.json の書き込み・解析の失敗を含む。保存に成功した後は仮置きの終了コード)/
 #         既存の exitcode.txt の値(同じ run_id / role の結果が公開済みの二重起動)/ 6(中止済みの slot での再起動。exitcode.txt は書かない)
 standard_runner_main() {
   local status=0
@@ -186,6 +191,12 @@ standard_runner_main() {
   if ! runner_resolve_guard_existing_result "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE"; then
     return "$RUNNER_RESOLVE_EXIT_CODE"
   fi
-  # 解決した ExecutionTarget と ARGUMENT_LIST を使う段(execution-spec 保存・実装の実行)は後続 UC
+  # 保存フェーズ: 解決した ExecutionTarget を execution-spec.json の slots.<role> に一度だけ保存する。
+  # 保存できなければ実装を実行せず RUNNER_SPEC_EXIT_CODE(2 / 6。Runner Result は揃え済み)で終える
+  if ! finalize_execution_spec "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE" \
+    "$STANDARD_RUNNER_MODE" ${STANDARD_RUNNER_PARAMS[@]+"${STANDARD_RUNNER_PARAMS[@]}"}; then
+    return "$RUNNER_SPEC_EXIT_CODE"
+  fi
+  # ARGUMENT_LIST で実装を実行する段は後続 UC
   return "$STANDARD_RUNNER_EXIT_NOT_AVAILABLE"
 }

@@ -691,3 +691,19 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 方針資料との照合: 3 件とも元の方針資料(しくみ・利用イメージ)に記載が無く、食い違いは無い
 - 実装との差分: feature flag の検証の「読めない」の判定と文言だけが変わる(spec-decision-043 の 7)。作業名と共通ライブラリの呼び方は、いまの実装の形を仕様にした
 - Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`
+
+## 差分更新履歴(event 20261215_131000_feedback_impl_feedback_43850d68)
+
+- trigger_event: `rdra:20261116_013000_feedback_standard_runner_job_map_location`, `arch:20261116_015000_feedback_standard_runner_job_map_location`(上流は今回どれも変わらない。spec だけの差分更新)
+- design_available: false(引数で指定)。UC ツリー(34 UC / 8 BUC / 6 業務)とティア構成は不変。RDRA の要素の追加なし(網羅率の分母・分子は変わらない)
+- 反映した決定(利用者決定 2026-12-15。2 件とも案 A。細部は推奨案で自律して確定):
+
+| 決定 | 仕様で決めたこと | 正本 | 判断記録 |
+|---|---|---|---|
+| 共通ライブラリ `lib/runner-spec.sh` の呼び方 | 保存の入口 `finalize_execution_spec` の名前・引数・呼ぶ前提・環境変数・結果の受け取り方(`RUNNER_SPEC_URI` / `RUNNER_SPEC_EXIT_CODE`)・読み込みの性質。後方互換を保つ対象 | CLI 契約 runner IF の `standard_runner.runner_spec_library`(新設) | spec-decision-044 |
+| `RAPID_CROSSCHECK_MODE` が届かない・範囲外 | 通常起動の保存の段で終了コード 2。`execution-spec.json` を書かない。文言 2 種、hint なし。順は `*_IMPL` → `RAPID_CROSSCHECK_MODE`、既存の読み込みより先 | UC「execution-spec.json を確定保存する」の tier-facade.md、CLI 契約の slot runner の exit_codes / environment | spec-decision-045 |
+
+- 影響した UC: execution-spec.json を確定保存する(spec / tier-facade / _api-summary)、ジョブマップで JOB_ID から実行先を解決する(tier-facade の「対象外」の記述)。横断: CLI 契約
+- 方針資料との照合: 2 件とも方針資料に記載が無く、食い違いは無い。欠落を off とみなさないことは「off は feature flag で選ぶ値」と合う
+- 実装との差分: 2 件とも、実装の説明欄の原文と変更要求に書かれた、いまの実装の形を仕様にした。ただし保存の段を実装の実行の段の検査(off 以外のときの `RAPID_CROSSCHECK_RUNNER` と rapid-crosscheck.env)より前に置く順は、説明欄の「解決の直後、実装の実行の前」に合わせて決めたもので、コードでは確かめていない
+- Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`

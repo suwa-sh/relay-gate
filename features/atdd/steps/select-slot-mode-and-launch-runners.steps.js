@@ -326,6 +326,12 @@ Then(literal('execution_spec_uri が facade/<run_id>/execution-spec.json を指�
 // uc-map では UC「execution-spec.json を確定保存する」(43850d68)の atdd_scenarios にも載っている。step はこの UC が定義する
 
 Given(literal('run を開始した'), function () {
+  // @atdd_SPEC-004-03-1(UC 43850d68)は保存の中身を見るため、persist-execution-spec.steps.js の Before が置いた
+  // 標準の slot runner での起動を使う。置かれていない Scenario(この SPEC-011-04-1)の起動は変えない
+  if (this.startRunOverride) {
+    this.startRunOverride();
+    return;
+  }
   defineFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background');
   h.runFacade(this, ['JOB001']);
   h.assertExit(this, 0);

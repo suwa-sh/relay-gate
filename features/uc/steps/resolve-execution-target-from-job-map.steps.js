@@ -126,6 +126,15 @@ function launchRunner(world, invocation, viaFacade) {
       [`${slot}_IMPL`]: IMPL_VERSIONS[invocation.role],
       [`${slot}_JOB_MAP_CSV`]: invocation.specMapPath ? world.sandbox(invocation.specMapPath) : defaultMap(world, invocation.role),
     });
+  } else {
+    // facade を介さない起動でも、通常起動は自 slot の実装版と RAPID_CROSSCHECK_MODE を受け取る(facade が常に渡す値と同じ形。
+    // 保存の段がこの 2 つを必須にした。ジョブマップの場所と置き場は渡さない。この Scenario の期待結果は変えない。
+    // 根拠: docs/impl/latest/43850d68/issues/20261126_093000_uc-bdd-direct-runner-without-impl.md、
+    //       docs/impl/latest/43850d68/issues/20261126_094000_direct-runner-needs-rapid-crosscheck-mode.md)
+    Object.assign(env, {
+      RAPID_CROSSCHECK_MODE: 'off',
+      [`${invocation.role.toUpperCase()}_IMPL`]: IMPL_VERSIONS[invocation.role],
+    });
   }
   const roleDir = path.join(artifactRoot, 'facade', invocation.runId, invocation.role);
   if (viaFacade) {

@@ -1,0 +1,66 @@
+stage: "S5"
+tier: "tier-facade"
+attempt: 4
+uc_id: "43850d68"
+manifest_sha256: "416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15"
+manifest_projection: "v2"
+result: "pass"
+open_blockers: 2
+open_majors: 8
+open_minors: 17
+findings_path: "docs/impl/latest/43850d68/stages/attempt-4/S5_verify.tier-facade.findings.yaml"
+gate_reexec:
+  format: "pass"
+  lint: "pass"
+  tdd: "pass"
+  bdd_tier: "pass"
+viewpoints_checked:
+  spec_conformance:
+    status: "done"
+    note: "runner IFの各入力・出力、runキー7項/slot項11項、4ビジネスルールを照合。tier BDD 11シナリオは仕様gherkinと逐語一致。API summaryは旧形式でslice要件非該当。management-dbの宣言scope6表はsource/生成物一致、本UCのDB操作は0。F-011/F-021に実装の反証を記録。CLIのためUI非該当。"
+  readability_maintainability:
+    status: "done"
+    note: "dev-rules3ファイルと層構造・日本語コメント・仕様語彙・テスト命名/AAAを確認。仕様にない判断は前提照合へ集約。"
+  security:
+    status: "done"
+    note: "credential_refの非加工転記、秘密内容の非読取り、引用/制御文字のJSON化、tmp/確定名のリンク防御を確認。権限・fixture方針の未規定事項はA-015/016/017。"
+  performance:
+    status: "done"
+    note: "NFR B.1.1.2/B.2.1.1と利用者方針に従い処理構造だけ確認。ジョブマップは行走査、保存では再読込しない。本UCはDBクエリ・N+1なし。性能時間計測・MB級入力・作為的巨大入力は実施していない。"
+  operability:
+    status: "done"
+    note: "INFO/WARN/ERROR、ローカルログ日時、UTC finalized_at、error診断、2/6のRunner Result、環境設定を確認。既知の保存成功後6はblocker対象外。"
+  fault_tolerance:
+    status: "done"
+    note: "同時保存、既存節/キー保持、読み取り専用、残留tmp/lock、復元スキップを検証。追加で実ロック操作の競合と不正JSONのNUL切詰めを再現しF-021/F-011へ集約。"
+  refactoring:
+    status: "done"
+    note: "presentation→usecase→domain/repository→gatewayと純粋JSON構築/保存I/O分離を確認。BDDの実プロセス/実ファイル利用を確認。既存テストでは二つの反例を検出できないため各blockerの修正方針に回帰テストを記載。"
+  assumption_conformance:
+    status: "done"
+    note: "観点1〜7と4ゲートの終了後に初めてid/assumption/targetのみを開いた。S4固定指示と仕様に照合して独立分類・verdictを確定後、実装者categoryを読んだ。reason/confidence/spec_refsは判定根拠に使用していない。21件をexactly-once照合、候補の未記載0、分類差6件。A-011はその後の追加実行と既存JSON解析失敗の仕様に基づいてcontradictsへ更新。"
+environment_failures: []
+environment_probes:
+  - check: "binaries"
+    result: "pass"
+    evidence: "shfmt/shellcheck/bats/node/initdb/pg_ctl/psql available on PATH; bash from PATH used."
+  - check: "tcp_loopback"
+    result: "pass"
+    evidence: "node net.Server listened on 127.0.0.1 ephemeral port and closed."
+  - check: "temporary_postgresql"
+    result: "pass"
+    evidence: "temp-postgres helper: initdb + pg_ctl on temporary Unix socket, contract DDL, SELECT 1 returned 1, stopped and removed."
+assumptions_sha256: "6bb347646b384af2c5ada4069f97d7d6a4621bb01d31a44b47697898e94aed34"
+assumption_verdicts_summary:
+  consistent: 1
+  spec_absent: 18
+  contradicts: 2
+  unlisted: 0
+summary:
+  blocker: 2
+  major: 8
+  minor: 17
+completed_at: "2026-11-26T02:01:52+00:00"
+completed_by: "dist-impl-verify@0.15.0"
+note: "result=passは検証手順の完了を表す。実装には未解消blocker2件があり、次stageへ進める判定ではない。"
+assumption_verdicts_sha256: "06e96f1047ba7f4d6bec21ca83296f72d73d808cbeb76c98a65cea02ce5d9c00"

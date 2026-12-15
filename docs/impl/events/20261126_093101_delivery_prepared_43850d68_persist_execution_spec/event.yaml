@@ -1,0 +1,17 @@
+event_id: 20261126_093101_delivery_prepared_43850d68_persist_execution_spec
+type: delivery_prepared
+uc_id: 43850d68
+stage: S9
+payload:
+  review_approved_event_id: 20261126_093100_review_approved_43850d68_final
+  pending_decision_count: 0
+  decisions_applied: true
+  post_decision_gates: pass
+  post_decision_review_aligned: true
+  base_branch: main
+  base_head: 3d845cbb81aeb489c76d61330da6a76b331276f1
+  feature_branch: feature/persist-execution-spec
+  note: no change after the review. the feature branch also carries the spec reflux
+    documents (docs/specs, docs/pipeline, docs/README.md), the bootstrap P2 input-hash
+    refresh, and the fix of scripts/ci/atdd-tag-expression.js, which the squash includes
+created_at: '2026-12-15T13:57:47+09:00'

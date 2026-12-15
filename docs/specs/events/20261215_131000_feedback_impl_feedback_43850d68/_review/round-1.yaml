@@ -1,0 +1,48 @@
+round: 1
+findings:
+  - id: R-1
+    viewpoint: 4
+    severity: major
+    target: "_cross-cutting/api/cli-command-contract.yaml"
+    claim: "保存の入口が読む環境変数に RELAY_GATE_NOW を含めたが、その値が形式不正のときの扱いが保存の段の検査の順と RUNNER_SPEC_EXIT_CODE の意味に入っておらず、結果が 1 つに決まらない"
+    evidence: "runner_spec_library.prerequisites は RELAY_GATE_NOW(設定時。finalized_at)を読むと定め、conventions.environment_variables の RELAY_GATE_NOW は『形式不正は終了コード 2(error: invalid value env=RELAY_GATE_NOW value=...)』とする。一方、functions.finalize_execution_spec.on_failure の 2 の条件は『自 slot の BLUE_IMPL / GREEN_IMPL が未設定・空、RAPID_CROSSCHECK_MODE が未設定・空・列挙外』だけで、slot runner の environment / exit_codes の code 2 / UC『execution-spec.json を確定保存する』tier-facade.md の環境変数の検査の表(順 1: *_IMPL、順 2: RAPID_CROSSCHECK_MODE)にも RELAY_GATE_NOW が無い。RELAY_GATE_NOW が不正なとき、(a) 保存の段の中で検査するか(解決の段や runner の入口で先に検査済みとみなすか)、(b) *_IMPL / RAPID_CROSSCHECK_MODE と両方不正のときどちらの 1 行を出すか、(c) lock を取って既存の execution-spec.json を読むより前か後か、(d) 自作の runner が呼んだときに RUNNER_SPEC_EXIT_CODE=2 を返すか、が仕様から決まらない。後方互換の対象にした約束の中にあるため、実装が独自に決めると約束の範囲が曖昧になる"
+    suggested_fix: "RELAY_GATE_NOW の形式不正を、保存の段で検査するのか(するなら検査の順の何番目で、既存の読み込みより先か)、runner の入口など保存の段より前で検査済みとして保存の段では扱わないのかを、tier-facade.md の検査の表と runner_spec_library の on_failure / prerequisites に 1 つに書く。保存の段で扱うなら RUNNER_SPEC_EXIT_CODE=2 の条件に加える"
+  - id: R-2
+    viewpoint: 4
+    severity: minor
+    target: "_cross-cutting/api/cli-command-contract.yaml"
+    claim: "保存の入口で Runner Result を『揃え済み』とする経路の境界(揃えるための書き込みが失敗したとき、解決の後に aborted.txt / exitcode.txt が現れたとき)の RUNNER_SPEC_EXIT_CODE が定まっていない"
+    evidence: "runner_resolve_library の runner_resolve_reject_invocation.returns は『Runner Result の書き込みに失敗したときは 6』『exitcode.txt が既にあるなら既存の値で書き換えない』『aborted.txt があるなら 6』を明記している。runner_spec_library の exit_code_variable / on_failure は『2 = 設定検証エラー』『どちらも Runner Result を揃え済み』とだけ書き、設定検証エラー(2)を報告する Runner Result の書き込み自体が失敗したときに 2 と 6 のどちらを返すか、二重起動の判定の後で中止(aborted.txt)が起きたときに exitcode.txt=2 を書くかが書かれていない"
+    suggested_fix: "runner_spec_library.on_failure に、Runner Result の書き込みに失敗したときの RUNNER_SPEC_EXIT_CODE(runner_resolve_library と同じく 6 か)と、既存の exitcode.txt / aborted.txt があるときに書き換えないかを、runner_resolve_library の該当の記述を参照する形で 1 行足す"
+  - id: R-3
+    viewpoint: 4
+    severity: minor
+    target: "_cross-cutting/api/cli-command-contract.yaml"
+    claim: "finalize_execution_spec の引数(role / mode / run_id / job_id)が不正・解決の入口に渡した値と食い違うときの結果と、成功・失敗のそれぞれで使わない側の結果変数(失敗時の RUNNER_SPEC_URI、成功時の RUNNER_SPEC_EXIT_CODE)の値が約束に無い"
+    evidence: "arguments は『role(blue|green)/ mode(foreground|background)』と値域だけを書き、範囲外の値や resolve_execution_target に渡した run_id / job_id / role と違う値を渡したときの戻り値・書き込みの有無が無い(runner IF の引数の検査は標準の slot runner の入口のもので、自作の runner が呼ぶ関数の約束には及ばない)。on_success / on_failure は使う側の変数だけを書く"
+    suggested_fix: "引数は呼ぶ側が runner IF の検査を済ませた値を渡す前提で、範囲外・食い違いの動作は約束しない、と明記する(あるいは検査して 2 を返すと決める)。使わない側の変数の値は約束しない(または空にする)と 1 文足す"
+  - id: R-4
+    viewpoint: 5
+    severity: minor
+    target: "実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md"
+    claim: "新しい設定検証エラー(終了コード 2)のときに実行ログへ何を残すかが書かれておらず、完了条件でも検証されない"
+    evidence: "UC ロジックのエラーハンドリングは書き込み失敗(6)についてだけ『usecase が 1 回だけ実行ログに ERROR を出す』とする。runner_spec_library.sourcing は『関数を呼んだときに書くのは execution-spec.json、Runner Result と実行ログだけ』とし、実行ログに書くことを前提にしているが、環境変数の検査で 2 にしたときの実行ログの行(レベルと本文)は tier-facade.md の検査の表・終了コード表のどちらにも無い。追加した 4 場面の Then も stderr.log と execution-spec.json だけを見ており、再起動の場面で『execution-spec slot already exists は出ない』以外のログの期待値が無い"
+    suggested_fix: "環境変数の検査で止めたときの実行ログの行(例: ERROR と stderr.log と同じ本文を 1 行)を tier-facade.md のエラーハンドリングに書き、追加した場面のいずれかの Then に実行ログの期待値を 1 つ足す"
+  - id: R-5
+    viewpoint: 5
+    severity: minor
+    target: "実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md"
+    claim: "『両方欠けると *_IMPL の行だけを出す』場面が、execution-spec.json を作らないこと・exitcode.txt=2 が揃うことを確かめていない"
+    evidence: "同じ決定の他の場面は『exitcode.txt は \"2\" の 1 行』『execution-spec.json は存在しない / 内容は変わらず』を Then に持つが、この場面の Then は終了コードと stderr.log の 1 行だけで、Given も facade/<run_id>/ の状態を書いていない"
+    suggested_fix: "Given に『facade/<run_id>/ が空』を足し、Then に『exitcode.txt は \"2\" の 1 行』『execution-spec.json は存在しない』を足す"
+resolved:
+  - id: R-1
+    resolution: "fixed: RELAY_GATE_NOW の形式の検査は保存の段に含めないと定めた(runner_spec_library.prerequisites と tier-facade.md の検査の表の注記)。保存の入口は形式が正しい値を前提とし、正しくない値での動作は約束しない。判断記録 044 の 9"
+  - id: R-2
+    resolution: "fixed: on_failure に、2 を報告する Runner Result の書き込み自体の失敗は 6(runner IF の exit_codes の 6)、二重起動の判定の後の競合での動作は約束しない、と足した"
+  - id: R-3
+    resolution: "fixed: prerequisites に、引数は解決の入口と同じ値を渡す前提で範囲外・食い違いの動作は約束しないと足した。on_failure に、使わない側の結果変数の値は約束しないと足した"
+  - id: R-4
+    resolution: "fixed: この検査で止めたときの実行ログの行は約束しない(結果の正本は stderr.log と exitcode.txt)と tier-facade.md に明記した。*_IMPL の欠落と同じ扱い。判断記録 045 の 8"
+  - id: R-5
+    resolution: "fixed: Given に run ディレクトリが空であることを、Then に exitcode.txt が 2 で execution-spec.json が無いことを足した"

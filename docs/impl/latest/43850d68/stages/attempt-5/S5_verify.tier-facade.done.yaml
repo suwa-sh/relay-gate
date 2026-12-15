@@ -1,0 +1,28 @@
+stage: S5
+lane: verify
+tier: tier-facade
+attempt: 5
+uc_id: 43850d68
+manifest_sha256: 0398cc769cfeb8f92009bdaf59fc5a483bff5ff7f81ba7b9eeaf6fa1f61e18a9
+manifest_projection: v2
+result: pass
+open_blockers: 0
+open_majors: 8
+open_minors: 10
+gate_reexec:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+assumptions_sha256: c8d882c9580b540f562b6c8ccb204cbd55191e109098d797233f3027e14a27c2
+assumption_verdicts_sha256: 44481236eeee8b67e076087febbed28e4967c1a0edf112d4426571323d678563
+assumption_verdicts_summary:
+  consistent: 0
+  spec_absent: 18
+  contradicts: 0
+  unlisted: 0
+environment_failures: []
+findings_path: docs/impl/latest/43850d68/stages/attempt-5/S5_verify.tier-facade.findings.yaml
+completed_at: '2026-12-15T03:46:04.617941+00:00'
+completed_by: dist-impl-verify@0.15.0
+note: major 8件は仕様に明示のない永続化・セキュリティ関連の前提確認記録。A-021の回収競合は利用者受け入れ済みの既知の制約。標準runnerの保存後の仮終了コード6は後続UCの担当として除外。追加の質問なし。
