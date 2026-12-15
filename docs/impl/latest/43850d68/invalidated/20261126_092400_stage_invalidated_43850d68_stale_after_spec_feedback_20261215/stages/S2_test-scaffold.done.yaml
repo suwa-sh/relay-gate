@@ -1,0 +1,176 @@
+stage: S2
+uc_id: 43850d68
+manifest_sha256: 376b19de8cb7bf3a076e8e1eae8fde369defb272e38b69ac7470ddcf82e68411
+manifest_projection: v2
+result: pass
+scaffold_mode: initial
+rerun: false
+branch_slug: persist-execution-spec
+tiers:
+  - tier-facade
+red_baseline: pass
+red_baseline_detail:
+  red_total: 29
+  by_stage:
+    - stage: atdd
+      total: 4
+      red: 3
+      already_green: 1
+    - stage: uc_bdd
+      total: 10
+      red: 10
+    - stage: tier_bdd
+      total: 11
+      red: 11
+    - stage: tdd
+      total: 5
+      red: 5
+  reason: "全段が未実装を理由に fail する。ATDD / UC BDD / tier BDD は、各 Scenario で最初に失敗する step がこの UC で新しく定義した skeleton で、'not implemented: <step 文言>' を投げる(再利用した既存の step は、その前で通っている)。単体テストは、標準の slot runner が解決に成功した後に仮の終了コード 6 を返し、execution-spec.json に自 slot の節を書かない状態を 'not implemented: <path> answers the placeholder exit code 6 without ...' として明示して fail する"
+  red_is_assertion_failure: true
+  undefined_steps: 0
+  ambiguous_steps: 0
+  parse_errors: 0
+  green_added_note: "ATDD の SPEC-011-04-1 は red の分母から外した。受け入れ基準は『成果物ディレクトリ名と管理 DB の parallel_run.run_id が同じ値』で execution-spec.json を求めず、3 step とも UC 09730858(slot 実行モードを選択して runner を起動する)が実装し、その S7 で合格済み。今回も実行して 1 scenario (1 passed) を確認した。step を赤くするために書き換えたり再定義したりせず、回帰の見張りとして残す"
+transcription_check:
+  method: "spec.md(2 ブロック)と tier-facade.md(1 ブロック)の gherkin をスクリプトで取り出して feature へ書き、# で始まる出典コメント行を除いた本文が仕様のブロックと完全一致することを同じスクリプトで確認した。UC の feature は先行機能と同じく正常系・異常系の 2 ブロックを空行 1 行でつないだ"
+  uc_feature_verbatim: true
+  tier_feature_verbatim: true
+step_reuse:
+  method: "cucumber の --dry-run(json 形式)で、新しい feature の各 step が既存の step 定義に一致するかを調べ、一致しない step だけを新しい step ファイルに skeleton として定義した。既存の step と同じ文言を再定義していない。既存の step ファイル・補助(facade-harness.js / temp-postgres.js)は変更していない"
+  reused:
+    tier_bdd:
+      - "正しいジョブマップがある(facade/features/steps/resolve-execution-target-from-job-map.steps.js)"
+    uc_bdd:
+      - "ジョブスケジューラが facade.sh JOB001 を実行する(features/uc/steps/select-slot-mode-and-launch-runners.steps.js)"
+    atdd:
+      - "run を開始した(features/atdd/steps/select-slot-mode-and-launch-runners.steps.js。SPEC-004-03-1 の Given)"
+      - "SPEC-011-04-1 の 3 step(同じファイル。UC 09730858 が実装済み)"
+  reuse_note: "World と Before / After は各ディレクトリの configure-feature-flags.steps.js のものを使う。新しい step ファイルには Before / After を置いていない"
+  directory_runs:
+    - "facade/features 全体(実行): 174 scenarios = 163 passed + 11 failed。failed は追加した 11 件だけ。undefined 0、ambiguous 0"
+    - "features/uc 全体(実行): 109 scenarios = 98 passed + 1 skipped + 10 failed。failed は追加した 10 件だけ。skipped の 1 件は既存の保留(select-slot-mode-and-launch-runners.feature:94)。undefined 0、ambiguous 0"
+    - "features/atdd 全体(dry-run): 209 scenarios、うち 162 は step 未実装の他 UC の ATDD(この UC の追加前は 165)。ambiguous 0"
+generated:
+  atdd:
+    features:
+      - features/atdd/SPEC-001-01.feature
+      - features/atdd/SPEC-004-03.feature
+      - features/atdd/SPEC-011-04.feature
+    feature_body_changed: false
+    feature_note: "3 ファイルとも bootstrap で生成済みで、一意タグも付いている。今回は読んだだけで、書き換えていない"
+    steps: features/atdd/steps/persist-execution-spec.steps.js
+    steps_defined: 8
+    steps_by_keyword:
+      given: 2
+      when: 3
+      then: 3
+    scenarios:
+      - SPEC-001-01-5
+      - SPEC-004-03-1
+      - SPEC-004-03-2
+      - SPEC-011-04-1
+  uc_bdd:
+    feature: features/uc/persist-execution-spec.feature
+    source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md#E2E完了条件(BDD)"
+    scenarios: 10
+    steps: features/uc/steps/persist-execution-spec.steps.js
+    steps_defined: 43
+    steps_by_keyword:
+      given: 14
+      when: 8
+      then: 21
+    cross_uc_scenarios: 3
+  tier_bdd:
+    - tier: tier-facade
+      feature: facade/features/persist-execution-spec.feature
+      source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md#ティア完了条件(BDD)"
+      scenarios: 11
+      steps: facade/features/steps/persist-execution-spec.steps.js
+      steps_defined: 36
+      steps_by_keyword:
+        given: 13
+        when: 8
+        then: 15
+      cross_uc_scenarios: 3
+      cross_uc_note: "成功時の runner の終了コード 0 を Then に含む 3 件。runner の終了コードは、実装の実行の段(5ebe8db7)ができるまで仮の 6"
+  tdd:
+    - tier: tier-facade
+      file: facade/test/presentation/standard_runner_spec.bats
+      tests: 5
+      red: 5
+      target: "標準の slot runner(facade/runners/standard-runner.sh)の保存フェーズを、入口から見える結果で判定する。(1) execution-spec.json が無いとき run 単位キー(schema_version / run_id / parent_run_id=null / job_id / params / rapid_crosscheck_mode)と slots.green(impl_version は GREEN_IMPL、finalized_at は UTC の Z 付き)で新規作成し、.tmp と .lock を残さず、プロセスの stdout / stderr に出さない (2) ローカル実行で任意列の無いジョブマップでは host / user / credential_ref / map_version が null (3) slots.blue だけがあるとき blue の節と run 単位キーを変えずに green の節を足す (4) slots.green が既にあるとき内容を変えず、実行ログに 'INFO execution-spec slot already exists run_id=... role=green' を行形式どおりに出す (5) GREEN_IMPL が未設定のとき exitcode.txt=2、stderr.log に 'error: option required option=GREEN_IMPL'、終了コード 2、slots.green を書かない。保存に成功する回の終了コードは判定しない(後続の段が無いため)。5 件とも RAPID_CROSSCHECK_MODE=off で管理 DB を使わない"
+scaffold_validation:
+  method: "単体テストが正しい実装で通ることを、リポジトリ外の scratchpad に置いた facade の複製と試作の保存フェーズ(lock、run 単位キーと節の組み立て、既存の節の判定、GREEN_IMPL の検査、一時ファイル → mv)で確認した。リポジトリの実装(facade/runners / facade/lib / facade/src)は変更していない"
+  results:
+    - "bats(追加 1 ファイル、試作あり): 5 tests, 5 ok"
+    - "bats(リポジトリ、保存フェーズなし): 5 tests, 5 not ok(not implemented)"
+  bdd_note: "BDD の 3 段は skeleton(全 step が not implemented)のため、正しい実装での確認は S4 / S6 / S7 で step を実装するときに行う"
+test_runs:
+  - stage: tier_bdd
+    tier: tier-facade
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features/persist-execution-spec.feature"
+    exit_code: 1
+    summary: "11 scenarios (11 failed), 84 steps (45 passed, 28 skipped, 11 failed)。passed の 45 は既存の hook と再利用した Given"
+    total: 11
+    red: 11
+    fail_reason: "11 件とも、この UC で定義した最初の step の 'not implemented'(10 件は Given、*_IMPL の 1 件は再利用した Given の後の When)"
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc/persist-execution-spec.feature"
+    exit_code: 1
+    summary: "10 scenarios (10 failed), 75 steps (30 passed, 35 skipped, 10 failed)。passed の 30 は既存の hook"
+    total: 10
+    red: 10
+    fail_reason: "10 件とも最初の Given の 'not implemented'"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd --tags \"@atdd_SPEC-001-01-5 or @atdd_SPEC-004-03-1 or @atdd_SPEC-004-03-2 or @atdd_SPEC-011-04-1\""
+    exit_code: 1
+    summary: "4 scenarios (1 passed, 3 failed), 24 steps (16 passed, 5 skipped, 3 failed)"
+    total: 4
+    red: 3
+    executed_matches_atdd_scenarios: true
+    fail_reason: "3 件は 'not implemented'(SPEC-001-01-5 と SPEC-004-03-2 は Given、SPEC-004-03-1 は再利用した Given の後の When)。passed の 1 件は SPEC-011-04-1(green_added_note)"
+  - stage: tdd
+    tier: tier-facade
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 1
+    summary: "783 tests, 778 ok, 5 not ok。落ちたのは追加した 5 件だけ"
+    total: 783
+    added: 5
+    red: 5
+    fail_reason: "未実装(標準の slot runner が解決後に仮の終了コード 6 を返し、execution-spec.json を書かない)"
+format_check:
+  tier: tier-facade
+  command: "shfmt -d ."
+  exit_code: 0
+lint:
+  tier: tier-facade
+  command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+  exit_code: 0
+  extra: "追加した bats も shellcheck -x -s bash で確認し exit 0(途中の '!' がテストを落とさない SC2314 を 'run !' に直した)"
+dom_snapshot_tests: not_applicable
+issues:
+  - path: docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md
+    kind: cross_uc_scenarios
+    summary: "UC BDD の 3 件(実装スクリプトの起動より前に保存 / 復元起動では保存しない / 書き込めないときは終了コード 6)は、Then の一部が実装の実行の段(5ebe8db7)や復元起動の機能の担当で、いまの仮の終了コード 6 のもとでは偶然成り立つ。tier BDD の 3 件は保存成功時の終了コード 0 を求めるが、runner の終了コードは 5ebe8db7 まで仮の 6。ATDD の SPEC-011-04-1 は既に green。鍵ファイルの Given(/home/batch/.ssh/id_green)の読み替え、前の機能から引き継ぐ 3 点(UC BDD の保留、解決フェーズの単体テストの注記、*_IMPL を渡さない既存テスト)も記録した"
+    blocker: false
+decisions_needed:
+  - id: how-to-observe-save-phase-exit-code
+    question: "tier BDD の『保存フェーズまで実行する』のうち、保存に成功したときの終了コード 0(3 件)を何で確かめるか"
+    recommended: "runner を 1 プロセスとして起動して成果物で判定し、終了コード 0 は共通ライブラリ lib/runner-spec.sh の保存の関数を source して呼んだ戻り値で確かめる。関数の名前と戻り値の受け取り方は実装者が決め、補った前提として S4 の記録に書く。あわせて S8 で、lib/runner-spec.sh の呼び方を契約に書く要望を出す(7c41c7cd の runner_resolve_library と同じ進め方)"
+    alternatives:
+      - "3 件の終了コード 0 だけを 5ebe8db7 ができるまで cucumber の pending にし、残りの Then は成果物で判定する"
+    detail: docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md
+observations:
+  - "単体テストは入口 facade/runners/standard-runner.sh から見える結果だけを判定し、lib/runner-spec.sh の関数の名前と分け方は固定していない(契約の standard_runner で out_of_scope のため)。層ごとの単体テストは S4 の TDD で足す"
+  - "JSON の整形(空白の入れ方)は仕様に無いため、単体テストはキーと値の対応を空白の有無によらない正規表現で確かめる。jq / python / node は使っていない"
+  - "単体テストは、runner を直接起動する前に role ディレクトリ(facade/<run_id>/<role>/)を用意する(7c41c7cd と同じ)"
+  - "既存の単体テストのうち自 slot の *_IMPL を渡さずに解決に成功する起動は、この UC の実装後に終了コード 2 になりうる。S4 で洗い出す(issue の 6)"
+  - "UC BDD の既存の保留 1 件(select-slot-mode-and-launch-runners.feature:94)は、この UC が execution-spec.json を保存すると外れる。S6 で通ることを確かめる(issue の 6)"
+  - "時間を確かめるテスト、MB 級の入力を作るテスト、作為的な巨大入力のテストは書いていない。残留 lock の mtime は sleep を使わず touch で作る前提(S4)"
+  - "bats と cucumber は 1 つずつ直列に実行した。tier BDD・UC BDD・ATDD・bats は macOS の手元で実行した"
+completed_at: '2026-11-26T08:34:00+09:00'
+completed_by: dist-impl-implement@0.15.0

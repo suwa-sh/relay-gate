@@ -1,0 +1,10 @@
+round: 2
+# round 1 の 5 件の解消確認:
+# - R-1: runner_spec_library.prerequisites と tier-facade.md の検査の表の注記、判断記録 044 の 9 で、RELAY_GATE_NOW の形式の検査を保存の段に含めないと 1 つに決まった(RELAY_GATE_NOW はテスト専用の時刻の注入)。解消
+# - R-2: on_failure に、2 を報告する Runner Result の書き込み自体の失敗は 6(runner IF exit_codes の 6 と一致)、二重起動の判定の後の競合は約束しない、とある。解消
+# - R-3: prerequisites に引数の前提と範囲外・食い違いの不約束、on_failure に使わない側の結果変数の不約束がある。解消
+# - R-4: tier-facade.md に、この検査で止めたときの実行ログの行は約束しない(正本は stderr.log と exitcode.txt)とあり、判断記録 045 の 8 と一致。解消
+# - R-5: 両方欠ける場面の Given に run ディレクトリが空、Then に exitcode.txt=2 と execution-spec.json 不在がある。解消
+# 修正で影響を受ける箇所(runner IF の exit_codes / environment、spec.md の概要・分岐条件、判断記録 044 / 045)に新たな不整合は見つからなかった
+findings: []
+resolved: []

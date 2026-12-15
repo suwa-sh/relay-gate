@@ -1,0 +1,112 @@
+stage: "S9"
+step: "review_generated"
+uc_id: "43850d68"
+manifest_sha256: "416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15"
+manifest_projection: v2
+result: pass
+tier_impl_attempt: 5
+review_round: 2
+review_round_note: "2 回目の確認(再生成)。1 回目の回答は review/review-notes.md。実装承認・前提の承認と却下(A-005 / A-018 / A-019 は spec_change)は回答済みとして再質問しない"
+review_html: "docs/impl/latest/43850d68/review/index.html"
+review_html_note: "gitignore 済みの補助資料(.gitignore の docs/impl/**/review/*.html)。HTML と画像の SHA は記録しない"
+feedback_request_count: 2
+open_blocker_count: 0
+decision_summary:
+  approval_questions: 1
+  selection_questions: 1
+  assumption_questions: 0
+  recommended_choices: 2
+  recommended_choices_note: "問い 1(公開の許可)の 1 + 問い 2(2 件目の仕様側の推奨案)の 1"
+  questions:
+    - label: "公開の許可"
+      question: "仕様への要望 2 件(CR-43850d68-001 / CR-43850d68-002)を、下書きの内容のまま公開してよいか"
+      choices: ["この内容で公開する", "直してから公開する(直す点を補足に書く)"]
+      recommended: "この内容で公開する"
+      on_other_choice: "下書きを直す(S8 refresh)。draft の bytes が変わるため、再度 S9 の確認を行う"
+      notes:
+        - "CR-43850d68-001 の仕様側の推奨(案 A)は 1 回目に回答済み。確認の扱いで、公開の許可の回答文に含めた"
+        - "要望を公開すると取り込み(PR)は仕様の反映後になる。1 回目に了承済み"
+    - label: "2 件目の推奨案"
+      question: "facade を介さず起動した runner で RAPID_CROSSCHECK_MODE が無い・範囲外のとき、仕様側にどの扱いを推奨するか(CR-43850d68-002)"
+      choices:
+        - "案 A: いまの実装どおり止める(終了コード 2・保存しない・hint なし)"
+        - "案 B: 止めて、範囲外なら hint の行を足す"
+        - "案 C: 未設定・空は off とみなして保存し、範囲外だけ止める"
+      recommended: "案 A"
+      on_other_choice: "B / C は draft の推奨を書き換える(S8 refresh)ため、再度 S9 の確認を行う。仕様の反映後に実装とテストも直す"
+  answered_in_round_1:
+    - "実装とテスト結果の承認"
+    - "回答必須の前提 7 件(A-001 / A-006 / A-010 / A-015 / A-016 / A-017 / A-021)を承認"
+    - "A-005 / A-018 / A-019 を spec_change で却下(CR-43850d68-002 の元)"
+    - "そのほかの前提 13 件を承認"
+    - "要望は 2 件出す。取り込みは仕様の反映後でよい"
+feedback_review_evidence:
+  feedback_id: "20261126_133210_impl_feedback_43850d68"
+  draft_sha256: "3e5728c48d494f6f51c75a2cb7a346fb16f854385f41ddb4ca6e0e13e23e6e2a"
+  request_count: 2
+  note: "draft.md の SHA を S9 で再計算し、S8 done(refresh)の draft_sha256 と一致することを確認した。HTML の付録 4 に 2 件の全文を掲載"
+implementation_review_evidence:
+  gate_result: "6/6 pass"
+  open_blocker_count: 0
+  open_major_count: 7
+  assumption_evidence_sha256: "4fd8227a527ad85456057f4ba4cc97efd74bc9cf8181e225d30babd8a37e9023"
+  note: "実装は 1 回目から変わっていない。4 field は前回の S9 done と同じ値。assumption_evidence_sha256 は validateAssumptions.js evidence tier-facade(attempt 5 の S5 done の assumptions_sha256 と assumption_verdicts_sha256)で再計算し、前回値と一致した"
+  open_major_note: "major 7 件(F-001 / F-006 / F-010 / F-015 / F-016 / F-017 / F-021)は、回答必須の前提 7 件の確認記録と同じもの。1 回目に 7 件とも承認済み"
+assumptions_shown:
+  count: 23
+  answer_required: 7
+  answer_required_status: "回答済み(承認)"
+  rejected_spec_change: 3
+  approved_other: 13
+  shown_as: "回答済みのまとめ表 + 折りたたみの 23 件一覧。前提の ID は付録 1 だけ"
+disclosed_limits:
+  - "回収用の印の同時回収の競合(三重の故障が重なったときだけ片方の節が失われうる)は既知の制約(1 回目に承認)"
+  - "標準の slot runner は保存に成功しても仮の終了コード 6 で終える(後続の機能の担当)"
+  - "機能全体のテストに保留 1 件(後続の機能待ち)"
+  - "検査は macOS だけで行い、Linux では未実行"
+  - "CI の受入シナリオ選択スクリプトの修正後に CI が実際に動いたかは未確認"
+validators:
+  - name: "human-html-review validate.py"
+    result: "VALID"
+    errors: 0
+    warnings: 0
+  - name: "dist-impl-review validateReviewHtml.js"
+    result: "pass"
+    exit_code: 0
+validator_notes:
+  - "記号の回答書式(機能=A / 相互運用=A / 監査=A / 公開=A / 要望2=A)は付録 2 の pre に置いた。本文の回答欄は冒頭にあり、選ぶと文章が組み上がる"
+  - "要望の管理 ID・前提の番号・指摘の番号・機能の ID・hash は本文に出さず、付録だけに置いた"
+  - "回答欄のスクリプトは human-html-review の base.html と同じもの(前回の資料から流用)。通信や外部読み込みは無い"
+  - "draft.md は html.escape して付録 4 の pre に埋めた(本文中の <script> などの文字列をエスケープ済み)"
+diagrams:
+  count: 6
+  types: ["flowchart", "flowchart", "flowchart", "architecture", "flowchart", "architecture"]
+  new_in_this_round: ["現在地(公開の確認)", "照合モードが無い・範囲外のときの扱いと案 A / B / C の分かれ目", "回答ごとの取り込みまでの道筋"]
+  reused: ["実装の構成", "保存の段の処理フロー", "データフロー"]
+  diagram_design: "~/.claude/skills/diagram-design の SKILL.md / style-guide.md / type-flowchart.md / type-architecture.md を読んで適用した。外部フォントは読み込んでいない(human-html-review の制約を優先)"
+visual_check:
+  method: "ローカルの Chrome を headless で起動して撮影した。390px は検査用の複製を幅 390px の枠に入れて測った(成果物の HTML には何も足していない)"
+  confirmed:
+    - "1440px の最初の画面に「いま何の話か」「ユーザーにお願いしたいこと」「答え方」が入る(暗い配色)"
+    - "新しい図 3 枚を画像で目視(斜め線・線の重なり・接続点の共有・箱の裏を通る線なし、ラベルと線の間隔あり)。2 件目の図と判断後の図が狭い列で切れていたため、広い列へ配置を直した"
+    - "初期状態の回答文が、推奨 2 つの data-reply を連結した文と一致する"
+    - "幅 390px でページ全体が横スクロールしない(scrollWidth = clientWidth = 390。表と図は個別の横スクロール)"
+  not_confirmed:
+    - "選択を変えたときの回答文の変化と、コピーボタンを押した結果(クリップボードの中身)は、今回は操作して確かめていない(スクリプトは前回確認したものと同一)"
+    - "明るい配色では見ていない"
+  showme_published: false
+  showme_note: "プレビューの提示はオーケストレータが行うため、公開していない"
+facts_verified_in_this_stage:
+  - "draft.md の sha256 が S8 done(refresh)の draft_sha256 と一致(3e5728c4...)"
+  - "validateAssumptions.js evidence の出力が前回の assumption_evidence_sha256 と一致"
+  - "draft.md の要求が 2 件(CR-43850d68-001 / CR-43850d68-002)で、2 件目に案 A / B / C があり推奨が案 A"
+facts_not_reverified:
+  - "テストの件数と結果、ゲートの結果は記録からの転記。S9 では流し直していない"
+  - "方針資料との照合は S8 の記録からの転記"
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  git_commands_executed: false
+  tests_run: false
+  write_set: ["docs/impl/latest/43850d68/review/index.html", "docs/impl/latest/43850d68/stages/S9_review_generated.done.yaml"]
+completed_at: "2026-12-15T12:10:00+09:00"
+completed_by: "dist-impl-review@0.15.0"

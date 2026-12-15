@@ -1,0 +1,108 @@
+stage: S4
+tier: tier-facade
+attempt: 5
+uc_id: "43850d68"
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+rerun: true
+findings_provided: true
+findings_paths:
+  - "docs/impl/latest/43850d68/stages/attempt-4/S5_verify.tier-facade.findings.yaml"
+api_summary_check: "_api-summary.yaml に schema_version distillery.api-summary/v2 の記載は無く、_contract-slice.json も無い(契約 slice の hash 照合の対象外。attempt 1〜4 と同じ)"
+ddd_guide: "impl-config.yaml の capabilities に has_ddd_plugin が無いため、docs/dev-rules/coding-rules.md の基準だけで実装した"
+findings_response:
+  - id: F-011
+    severity: blocker
+    action: fixed
+    note: "filesystem_adapter_read_text が、内容を読む前に NUL の有無を確かめるようにした。wc -c で数えたバイト数と、LC_ALL=C の tr -d で NUL を除いた後のバイト数が違えば 1 を返す(判定のコマンドが失敗したときも 1)。repository は 1 を既存 JSON の解析の失敗として扱うため、execution-spec invalid・終了コード 6 になり、確定 JSON は変わらず、Runner Result が出る。前提 A-011 に NUL の扱いを追記した"
+    regression_tests:
+      - "facade/test/gateway/filesystem_adapter_read_text.bats(NUL を含まないファイルは内容を載せる / NUL の後ろに続きがあるファイルは 1、の 2 件)"
+      - "facade/test/presentation/standard_runner_spec_guard.bats(blue の節だけの正しい JSON の後ろに NUL と broken-json-suffix を足し、green runner を実プロセスで起動すると、確定 JSON のバイト列が変わらず、終了コード 6・exitcode.txt=6・stderr.log に execution-spec invalid が出て、lock と一時ファイルが残らない 1 件)"
+    red_check: "NUL の判定を一時的に外すと、追加した 3 件のうち NUL を含むファイルの 2 件が fail することを確認してから戻した(NUL を含まないファイルの 1 件は元の実装でも pass する性質の試験)"
+  - id: F-021
+    severity: blocker
+    action: accepted_as_known_constraint
+    note: "利用者決定(2026-11-26)により修正しない。コードは変えていない。前提 A-021 に、三重の故障(回収のガードを持ったままの強制終了・古い lock の残り・blue / green の同時の片付け)が重なったときだけ片方の slot の節が失われうること、復旧はその slot の runner を同じ run_id で再実行することを追記した"
+  - id: "F-001 / F-006 / F-007 / F-010 / F-012 / F-015 / F-016 / F-017"
+    severity: major
+    action: kept_for_review
+    note: "仕様に無い前提の確認事項(最終確認で利用者が判断)。オーケストレータの修正方針に従い実装は変えていない"
+  - id: "F-022 / F-023 / F-024 / F-025 / F-026 / F-027"
+    severity: minor
+    action: fixed
+    note: "前提の分類を独立検証の判定に合わせた(A-001 persistence / A-007 error_handling / A-009 input_validation / A-011 input_validation / A-012 data_format / A-018 error_handling)。前提の記述は変えていない"
+  - id: "F-002 / F-003 / F-004 / F-005 / F-008 / F-009 / F-013 / F-014 / F-018 / F-019 / F-020"
+    severity: minor
+    action: not_changed
+    note: "前提の確認事項で、実行不具合ではない。前提の記述は attempt 4 のまま"
+implementation:
+  summary: "保存の段で既存の execution-spec.json を読むとき、NUL を 1 バイトでも含むファイルを解釈できない既存 JSON として扱い、invalid / 6 にするようにした"
+  management_db_touched: false
+code_changes:
+  added:
+    - path: facade/test/gateway/filesystem_adapter_read_text.bats
+      change: "単体テスト 2 件"
+  modified:
+    - path: facade/src/gateway/filesystem_adapter.sh
+      change: "filesystem_adapter_read_text に NUL の判定を追加し、戻り値の説明を更新した"
+    - path: facade/test/presentation/standard_runner_spec_guard.bats
+      change: "実プロセスのテスト 1 件を追加"
+  feature_bodies_changed: false
+  contracts_changed: false
+  outside_write_set: []
+tdd_notes:
+  - "時間を確かめるテスト、MB 級の入力のテストは書いていない。NUL を含むファイルは printf で数十バイトだけ作った"
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_runs:
+  - gate: format
+    cwd: facade
+    command: "shfmt -d ."
+    exit_code: 0
+  - gate: lint
+    cwd: facade
+    command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+    exit_code: 0
+    extra: "追加・変更した bats 2 ファイルも shellcheck -x -s bash -e SC1091 で確認し exit 0"
+  - gate: tdd
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 0
+    summary: "834 tests, 834 ok, 0 not ok(attempt 4 の 831 件 + 追加 3 件)"
+  - gate: bdd_tier
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 0
+    summary: "174 scenarios (174 passed), 1444 steps (1444 passed)"
+regression_runs: []
+regression_runs_note: "UC BDD / ATDD は S6 / S7 の担当のため、この attempt では再実行していない(tier の公開する振る舞いは、NUL を含む既存ファイルの扱いだけが変わった)"
+gate_run_notes:
+  - "macOS(Darwin 25.5.0、arm64)、root 以外の利用者で実行。4 ゲートとも最後のソース変更の後に、1 つずつ順に実行した"
+cleanup_check: "実行後、facade/ に log・var が無いこと、TMPDIR に relay-gate-* が残っていないことを確認した"
+issues_added: []
+assumptions:
+  path: "attempt-5/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 21
+  by_category:
+    input_validation: 6
+    data_format: 3
+    error_handling: 5
+    persistence: 4
+    performance: 0
+    security: 3
+  sha256: 116240641d7e82735d18ae9c5d48b995901f81a2aaaf8a01fa156aa2a1e72aae
+  extraction:
+    candidate_count: 34
+    excluded_as_explicit: 13
+    recorded_count: 21
+  validator: "validateAssumptions.js record --attempt 5: ok true"
+  changes_from_attempt_4: "attempt-4 の前提ファイルを土台に作り直した。A-011 に NUL の扱い(判定方法と invalid / 6)と F-011 の経緯を追記。A-021 に F-021 の利用者決定(2026-11-26。既知の制約として受け入れ、復旧はその slot の再実行)を追記。分類を A-001 / A-007 / A-009 / A-011 / A-012 / A-018 の 6 件で独立検証の判定に合わせた。件数と他の前提の記述・target は変えていない"
+  from_variable_prompt: "A-011 の追記と F-011 の修正方法、A-021 の追記は、dispatch のオーケストレータの修正方針(利用者決定 2026-11-26)に従った"
+review_refute_loop: not_run
+review_refute_loop_note: "外部レビューはこの S4 では実行していない。S5 の別モデル Verifier に委ねる"
+completed_at: "2026-11-26T13:00:02+09:00"
+completed_by: dist-impl-implement@0.15.0

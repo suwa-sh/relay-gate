@@ -1,0 +1,46 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-044"
+title: "共通ライブラリ lib/runner-spec.sh の保存の入口を、自作の runner へ約束する入口として仕様に書く"
+status: "approved"
+generated_at: "2026-12-15T13:10:00Z"
+context: |
+  - CLI 契約は、自作の runner が共通ライブラリ 4 ファイルを読み込んで使える、と定めていた。このうち lib/runner-resolve.sh だけは 2026-11-23 に呼び方を約束し(spec-decision-042)、lib/runner-spec.sh を含む残りの 3 ファイルは「まだ定めていない」としていた。
+  - UC「execution-spec.json を確定保存する」の仕様は、処理の担い手として finalize_execution_spec の名前を挙げるだけで、引数・結果の受け取り方・失敗の知らせ方を書いていなかった。
+  - 実装は保存の段を lib/runner-spec.sh に置き、標準の slot runner はこれを読み込んで使う。ティアの完了条件のテストは、実装者が決めた関数名と変数名に頼っていた。
+  - USDM REQ-004 と RDRA は共通ライブラリの提供を既に定めており、呼び方の詳細化は spec の責務。
+  - 元の方針資料は、execution-spec.json を run 開始時に一度だけ確定してリランの正本にすること、起動方式の違いを runner に閉じ込めることを書く。共通ライブラリの記載は無く、食い違いは無い。
+  - 利用者は 2026-12-15 に案 A(約束する入口として、いまの実装の呼び方を仕様に書く)を選び、細部は推奨案で自律して決めるよう指示した。
+decision: |
+  1. lib/runner-spec.sh を、自作の runner へ約束する入口とする。正本は CLI 契約 runner IF の standard_runner.runner_spec_library(新設。runner_resolve_library の隣)。
+     - custom_runner の記述から参照する。UC「execution-spec.json を確定保存する」の spec.md / tier-facade.md は参照と索引の表だけを持つ。
+  2. 約束する関数は保存の入口 finalize_execution_spec <script> <run_id> <job_id> <role> <mode> [PARAM...] の 1 つ。
+  3. 呼ぶ前提: 同じシェルで resolve_execution_target が 0 を返し、続けて runner_resolve_guard_existing_result が 0 を返した後に呼ぶ。関数は EXECUTION_TARGET_* を読む。通常起動だけで呼び、復元起動では呼ばない。
+  4. 読む環境変数: RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR、RAPID_CROSSCHECK_MODE、自 slot の BLUE_IMPL / GREEN_IMPL、RELAY_GATE_NOW(設定時。finalized_at に使う)。
+  5. 結果: 戻り値 0 は自 slot の節を保存した、または既にあった。保存先は RUNNER_SPEC_URI。戻り値 0 以外は保存していない。runner は実装を実行せず RUNNER_SPEC_EXIT_CODE(2 または 6)で終える。Runner Result は関数の中で揃え済み。
+  6. 読み込み: lib/runner-spec.sh を読み込むと、解決のライブラリが未読み込みなら一緒に読み込まれる。読み込み済みなら読み直さない(解決の結果を消さないため)。読み込む側の set / trap を変えず、プロセスの stdout / stderr に何も出さない。
+  7. 約束した呼び方は後方互換を保つ対象とした。変えるとき、外すときは仕様の変更が要る。約束に無い関数・変数(保存の段の内部の関数など)は内部のもの。
+  8. 保存の段の規則(lock、節の追加、run 単位キー、エラーの文言、検査の順)の正本は UC の仕様と runner IF のまま。新しく書いたのは呼び方だけ。
+  9. 細部で決めたこと(2026-12-15 の利用者の指示「枝葉は推奨案で自律」による):
+     - 戻り値の具体的な値は約束しない。runner は 0 か 0 以外かだけで分岐し、終える値は常に RUNNER_SPEC_EXIT_CODE から取る(実装の説明欄は戻り値の値を書いていないため)。
+     - 関数を呼んだ後の set / trap の状態と、呼ぶ側が set -u / set -e / pipefail を有効にしているときの動作は約束しない(runner_resolve_library と同じ扱い)。
+     - 6 の条件の「書き込みの失敗」には lock 取得のタイムアウトを含める(UC の終了コード表で同じ文言 execution-spec write failed にまとめているため)。
+     - RELAY_GATE_NOW の形式の検査は保存の段に含めない。保存の入口は形式が正しい値を前提とし、正しくない値での動作は約束しない(RELAY_GATE_NOW はテスト専用の時刻の注入で、形式の規則は conventions.environment_variables にある。実装の説明欄にも検査の記載が無い)。
+     - 引数は runner IF の検査を済ませ、解決の入口・二重起動の判定に渡したものと同じ値を渡す前提とし、範囲外・食い違う値での動作は約束しない。
+     - 2 を報告する Runner Result の書き込み自体に失敗したときは 6(runner IF の exit_codes の 6 に合わせた)。二重起動の判定の後に exitcode.txt / aborted.txt が現れた競合のときの動作と、使わない側の結果変数(成功時の RUNNER_SPEC_EXIT_CODE、失敗時の RUNNER_SPEC_URI)の値は約束しない。
+  10. runner_resolve_library の out_of_scope と、UC「ジョブマップで JOB_ID から実行先を解決する」の tier-facade.md の「残りの 3 ファイルは対象外」を、残りの 2 ファイル(runner-result.sh / runner-notify.sh)に改めた。spec-decision-042 の 9 は、この記録で置き換える。
+  11. UC「execution-spec.json を確定保存する」のティア完了条件に、自作の runner が解決・二重起動の判定の後に保存の入口を呼ぶ場面と、保存しなかったときに RUNNER_SPEC_EXIT_CODE を受け取る場面を足した(既存の場面の期待値は変えない)。
+consequences:
+  positive:
+    - "自作の runner が、ソースを読まずに標準の slot runner と同じ保存(lock・一時ファイル・一度きりの節の追加)を使える"
+    - "解決の段と保存の段が同じ扱いになる。実装とテストを変えない"
+    - "変えてよい範囲(約束の内と外)が決まる"
+  negative:
+    - "約束した呼び方は、後で変えにくくなる(変えるには仕様の変更が要る)"
+    - "結果を受け取る変数名がシェルの大域変数で、自作の runner の変数名と重ならないように使う必要がある"
+alternatives_considered:
+  - name: "約束しないと仕様に書く(保存の関数は内部のものとし、自作の runner が満たすのは runner IF と成果物だけとする)"
+    reason_rejected: "自作の runner が lock・一時ファイル・一度きりの節の追加を自分で作ることになる。関数を直接呼ぶテストの扱いも見直しになる。利用者決定(2026-12-15)は案 A"
+  - name: "戻り値の値(2 / 6)も RUNNER_SPEC_EXIT_CODE と同じ値として約束する"
+    reason_rejected: "実装の説明欄は戻り値を 0 と 0 以外でしか書いておらず、約束すると実装の自由度を根拠なく狭める。終える値は RUNNER_SPEC_EXIT_CODE だけから取れば足りる"

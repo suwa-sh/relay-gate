@@ -1,14 +1,14 @@
 version: "1.0"
-event_id: "20261123_201000_feedback_impl_feedback_7c41c7cd"
-created_at: "2026-11-23T20:10:00Z"
-source: "Spec 差分更新(design 無しモード。2026-11-23 の利用者決定 3 件の反映。3 件とも案 A)。(1) 入力の複製の作業名: テンプレート relay-gate-<プロセスの番号>-XXXXXX.part を mktemp に渡して作る。番号は BASHPID をコマンド置換の外で取る。.part を外した最終名へ rename し、最終名を先に確保しない定めと両立させた。1 つのプロセスが同時に持つ複製は 1 つまで。複製を作る実行時の読み手にも適用する。予測可能性の代償を判断記録に残した(CLI 契約 config_input_rules.snapshot.work_name。decisions/spec-decision-041)。(2) 共通ライブラリ lib/runner-resolve.sh の 5 関数(引数の違反の報告・解決の入口・補助 2 つ・二重起動の判定)を、自作の runner へ約束する入口として呼び方を定めた。後方互換を保つ対象(CLI 契約 runner IF の standard_runner.runner_resolve_library。spec-decision-042)。(3) あるが読めない・通常のファイルでないジョブマップは、feature flag の検証・ジョブマップの検証・slot runner のどれも error: config file is not readable path: <場所> で報告する。feature flag の検証では job map not found と同じ位置(blue → green)に出す(config_files.feature-flag.env.job_map_location.presence_report。spec-decision-043)。元の方針資料(しくみ・利用イメージ)には 3 件とも記載が無く、食い違いは無い。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。確認推奨項目 5 件への利用者の回答(2026-11-23): (a) シンボリックリンクのジョブマップはリンク先で判定し、表示は解決しない場所の文字列のまま(推奨のとおり。判断記録 043 の 3a)。(b) 関数を呼んだ後の set / trap と set -u / -e / pipefail の下の動作は約束しない(推奨のとおり)。(c) build_argument_list に JSON 配列として不正な文字列を渡したときは、戻り値 1 で ARGUMENT_LIST を空にすることを約束する(推奨と違う選択。runner_resolve_library の build_argument_list.on_failure。判断記録 042 の 11)。(d) RUNNER_RESOLVE_STATUS_NOT_RESOLVED は source すると値 1 で定義される変数で、名前と値を後方互換の対象にする(推奨のとおり)。(e) run_id か role が分からない引数の違反は、終了コード 2、成果物を書かず実行ログだけ(推奨のとおり)。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location"
+event_id: "20261215_131000_feedback_impl_feedback_43850d68"
+created_at: "2026-12-15T13:10:00Z"
+source: "Spec 差分更新(design 無しモード。2026-12-15 の利用者決定 2 件の反映。2 件とも案 A)。(1) 共通ライブラリ lib/runner-spec.sh の保存の入口 finalize_execution_spec <script> <run_id> <job_id> <role> <mode> [PARAM...] を、自作の runner へ約束する入口として呼び方を定めた。呼ぶ前提(同じシェルで resolve_execution_target と runner_resolve_guard_existing_result が 0 を返した後)、読む環境変数、結果の受け取り方(戻り値 0 と RUNNER_SPEC_URI / 0 以外と RUNNER_SPEC_EXIT_CODE(2 または 6))、読み込みの性質(解決のライブラリを未読み込みなら一緒に読み、読み込み済みなら読み直さない。set / trap を変えず何も出さない)。後方互換を保つ対象。残りの 2 ファイル(runner-result.sh / runner-notify.sh)は対象外のまま(CLI 契約 runner IF の standard_runner.runner_spec_library。decisions/spec-decision-044)。(2) facade を介さない通常起動で RAPID_CROSSCHECK_MODE が未設定・空・範囲外なら、保存の段で設定検証エラーとして止める。exitcode.txt=2、execution-spec.json を作らず既存のファイルも変えない。stderr.log は error: option required option=RAPID_CROSSCHECK_MODE / error: invalid value env=RAPID_CROSSCHECK_MODE value=<値>、hint の行なし。検査の順は自 slot の *_IMPL → RAPID_CROSSCHECK_MODE で、既存の execution-spec.json を読むより先(UC「execution-spec.json を確定保存する」の tier-facade.md、CLI 契約の slot runner の exit_codes と environment。spec-decision-045)。元の方針資料(しくみ・利用イメージ)との照合: 共通ライブラリと facade を介さない起動は方針資料に記載が無く、食い違いは無い。off は運用者が feature flag で選ぶ値で、欠落を off とみなさない (2) は方針と合う。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location"
 design_available: false
-previous_event_ref: "20261116_021000_feedback_standard_runner_job_map_location"
+previous_event_ref: "20261123_201000_feedback_impl_feedback_7c41c7cd"
 feedback_request:
-  feedback_request_id: "20261123_175902_impl_feedback_7c41c7cd"
-  input_sha256: "adf35e772216ab8f53bdf3cf2159615fd435155cd2a6c0a4b2ff848dfe1cf5db"
-  request_ids: ["CR-7c41c7cd-001","CR-7c41c7cd-002","CR-7c41c7cd-003"]
-  work_unit_ids: ["CR-7c41c7cd-001#1","CR-7c41c7cd-002#1","CR-7c41c7cd-003#1"]
+  feedback_request_id: "20261126_133210_impl_feedback_43850d68"
+  input_sha256: "3e5728c48d494f6f51c75a2cb7a346fb16f854385f41ddb4ca6e0e13e23e6e2a"
+  request_ids: ["CR-43850d68-001","CR-43850d68-002"]
+  work_unit_ids: ["CR-43850d68-001#1","CR-43850d68-002#1"]
 
 use_cases:
   - business: "クロスチェック業務"
@@ -1104,11 +1104,19 @@ stats:
   bucs: 8
 
 review:
-  method: "差分更新(2026-11-23 の利用者決定 3 件: 入力の複製の作業名、共通ライブラリ lib/runner-resolve.sh の呼び方、読めないジョブマップの報告の文言)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・契約の関係節・実装の説明欄の原文・確定済みの利用者決定を読み、規則の一意性・実装者が結果を 1 つに決められるか・既存の契約との整合・書き方の規約を照合した。修正はオーケストレータが行い、機械検証を再実行した"
+  method: "差分更新(2026-12-15 の利用者決定 2 件: 共通ライブラリ lib/runner-spec.sh の呼び方、facade を介さない起動で RAPID_CROSSCHECK_MODE が届かない・範囲外の場合)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・契約の関係節・実装の説明欄の原文・確定済みの利用者決定を読み、規則の一意性・実装者が結果を 1 つに決められるか・既存の契約との整合・書き方の規約を照合した。修正はオーケストレータが行い、機械検証を再実行した"
   rounds: 2
   converged: true
-  final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: major 3 / minor 4(すべて fixed)。round 2: round 1 の 7 件の解消を確認、新規 minor 1(fixed)。round 2 の minor の修正は機械検証で確かめた(round 3 の再レビューは行っていない)"
+  final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: major 1 / minor 4(すべて fixed)。round 2: round 1 の 5 件の解消を確認、新規 0 件"
   history:
+    - round: 1
+      event: "20261215_131000_feedback_impl_feedback_43850d68"
+      findings: "major 1 / minor 4(R-1〜R-5。すべて fixed)"
+      resolution: "_review/round-1.yaml の resolved"
+    - round: 2
+      event: "20261215_131000_feedback_impl_feedback_43850d68"
+      findings: "0 件"
+      resolution: "_review/round-2.yaml(blocker 0 / 未解決 major 0 で収束)"
     - round: 1
       event: "20261123_201000_feedback_impl_feedback_7c41c7cd"
       findings: "major 3 / minor 4(R-001〜R-007。すべて fixed)"

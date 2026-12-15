@@ -1,0 +1,29 @@
+stage: S5
+tier: tier-facade
+attempt: 1
+uc_id: 43850d68
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+open_blockers: 3
+findings_path: docs/impl/latest/43850d68/stages/attempt-1/S5_verify.tier-facade.findings.yaml
+gate_reexec:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+summary:
+  blocker: 3
+  major: 7
+  minor: 16
+assumptions_sha256: 3ca0c68584824e44a7edce4dd5febe2e926f3a9e6c8aad41caa230d414bd0706
+assumption_verdicts_summary:
+  consistent: 2
+  spec_absent: 12
+  contradicts: 2
+  unlisted: 1
+environment_failures: []
+completed_at: "2026-11-26T00:15:28+00:00"
+completed_by: dist-impl-verify@0.15.0
+note: 検証手順の実行完了をresult=passで記録する。実装の承認ではなくopen_blockers=3。全4ゲートはS4の機械結果と一致。gitコマンドは利用者指示で実行せず、cwd・.git実体・HEADから対象リポジトリとfeature/persist-execution-specを確認した。git status相当の差分確認は未実施。リポジトリ書込み先は指定のfindings/doneのみ。
+assumption_verdicts_sha256: "daa0dafd401216156fb4cc6c50dc4efcaa8514a88dbac93222f20f7ec2a9e86f"

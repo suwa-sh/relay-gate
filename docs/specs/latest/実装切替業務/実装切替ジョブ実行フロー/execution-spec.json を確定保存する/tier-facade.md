@@ -2,7 +2,20 @@
 
 ## 変更概要
 
-slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec の JSON 化と節追加)、repository(lock 付きの一度きり追加)、gateway(`mkdir` lock、一時ファイル → `mv`)を新規実装する。CLI の入口は runner IF(UC「ジョブマップで JOB_ID から実行先を解決する」)と共通で、本 UC は解決直後・実装実行前に呼ばれる内部フェーズ。execution-spec.json は **run 単位で 1 ファイル**、slot ごとの `slots.<role>` 節を各 runner が書く(canonical C1)。
+slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec の JSON 化と節追加)、repository(lock 付きの一度きり追加)、gateway(`mkdir` lock、一時ファイル → `mv`)を新規実装する。CLI の入口は runner IF(UC「ジョブマップで JOB_ID から実行先を解決する」)と共通で、本 UC は解決直後・実装実行前に呼ばれる内部フェーズ。execution-spec.json は **run 単位で 1 ファイル**、slot ごとの `slots.<role>` 節を各 runner が書く(canonical C1)。保存の段は relay-gate が提供する共通ライブラリ `lib/runner-spec.sh` に置き、標準の slot runner と自作の runner は同じ呼び方で使う(下記)。
+
+### 共通ライブラリ `lib/runner-spec.sh` の呼び方(自作の runner へ約束する入口)
+
+正本は CLI 契約 runner IF の `standard_runner.runner_spec_library`(後方互換を保つ対象。変えるときは仕様の変更が要る)。下表は読むための索引で、引数・戻り値の細部は契約の節だけに従う。
+
+| 関数 | 役割 | 結果の受け取り方 |
+|---|---|---|
+| `finalize_execution_spec <script> <run_id> <job_id> <role> <mode> [PARAM...]` | 保存の入口(本 UC のバリデーションと書き込み手順。通常起動だけで呼ぶ) | 戻り値 0 は保存した、または自 slot の節が既にあった。保存先は `RUNNER_SPEC_URI`。0 以外は保存していない。`RUNNER_SPEC_EXIT_CODE`(2 または 6)で終える。Runner Result は関数の中で揃え済み |
+
+- 呼ぶ前提: 同じシェルで `resolve_execution_target` と `runner_resolve_guard_existing_result`(`lib/runner-resolve.sh`。UC「ジョブマップで JOB_ID から実行先を解決する」)が戻り値 0 を返していること。関数は `EXECUTION_TARGET_*` を読む
+- 読む環境変数: `RELAY_GATE_CONFIG_DIR` / `RELAY_GATE_ARTIFACT_ROOT`(保存先の基準)/ `RELAY_GATE_LOG_DIR`、`RAPID_CROSSCHECK_MODE`、自 slot の `BLUE_IMPL` / `GREEN_IMPL`、`RELAY_GATE_NOW`(設定時。`finalized_at`)
+- `lib/runner-spec.sh` を `source` すると、解決のライブラリが未読み込みなら一緒に読み込まれ、読み込み済みなら読み直さない(解決の結果を消さない)。`source` した側の `set` のオプションと `trap` を変えず、プロセスの stdout / stderr には何も出さない
+- 保存の段の規則(lock・節の追加・エラーの文言・検査の順)の正本は本 UC と runner IF のまま。契約の節は呼び方だけを定める
 
 ## コマンド契約
 
@@ -23,7 +36,20 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
 | -- PARAM... | string[] | No | 0 個 | run 単位キー `params`(最初の runner が書く) |
 
 - **stdin**: なし
-- **環境変数**(facade.sh が feature-flag.env を読んで渡す。runner は feature-flag.env を読まない): `RAPID_CROSSCHECK_MODE`(run 単位キー `rapid_crosscheck_mode`。foreground / background / off)、`BLUE_IMPL`(role=blue の `slots.blue.impl_version`)/ `GREEN_IMPL`(role=green の `slots.green.impl_version`)。通常起動で自 slot の `*_IMPL` が未設定・空なら設定検証エラー(exitcode.txt=2、stderr.log `error: option required option=GREEN_IMPL`)。復元起動(`--execution-spec`)では渡されず、spec の値を使う
+- **環境変数**(facade.sh が feature-flag.env を読んで渡す。runner は feature-flag.env を読まない): `RAPID_CROSSCHECK_MODE`(run 単位キー `rapid_crosscheck_mode`。foreground / background / off)、`BLUE_IMPL`(role=blue の `slots.blue.impl_version`)/ `GREEN_IMPL`(role=green の `slots.green.impl_version`)。復元起動(`--execution-spec`)では `*_IMPL` は渡されず、spec の値を使う。通常起動での検査(facade.sh を介さずに runner を起動し、値が届かない・範囲外のときに当たる。facade.sh 経由では facade.sh が検査済みの値を必ず渡す):
+
+| 検査の順 | 環境変数 | 不正の条件 | stderr.log の 1 行 |
+|---|---|---|---|
+| 1 | 自 slot の `BLUE_IMPL` / `GREEN_IMPL` | 未設定・空 | `error: option required option=GREEN_IMPL`(role=blue なら `BLUE_IMPL`) |
+| 2 | `RAPID_CROSSCHECK_MODE` | 未設定・空 | `error: option required option=RAPID_CROSSCHECK_MODE` |
+| 2 | `RAPID_CROSSCHECK_MODE` | foreground / background / off 以外 | `error: invalid value env=RAPID_CROSSCHECK_MODE value=<値>`(値の制御文字は CLI 契約 `conventions.output_format.control_chars` の可視表記) |
+
+  - どれも設定検証エラー。Runner Result を揃えて exitcode.txt=2、runner は終了コード 2。`execution-spec.json` は作らず、既存のファイルも変えない(null や既定値で埋めて保存しない。値が無いことを off とみなさない)
+  - 最初に当たった 1 つだけを stderr.log に出す。hint の行は付けない(feature-flag.env の検査の `key=` と `hint: use foreground, background or off` は facade.sh / validate-config.sh のもの)
+  - 2 つの検査は、lock を取って既存の `execution-spec.json` を読むより先に行う。自 slot の節が既にあり exitcode.txt がまだ無い再起動でも、不正なら終了コード 2(exitcode.txt が既にある再起動は、二重起動の判定が既存の値で先に終える)
+  - 復元起動は保存しないため、この検査の対象外
+  - `RELAY_GATE_NOW`(設定時。`finalized_at`)の形式の検査はこの表に含めない(CLI 契約 `conventions.environment_variables` の規則。保存の段は形式が正しい値を前提とする)
+  - この検査で止めたときの実行ログの行は約束しない(結果の正本は stderr.log と exitcode.txt)
 
 ## 出力契約
 
@@ -35,7 +61,7 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
 | コード | 意味 | 条件 |
 |-------|------|------|
 | 0 | 保存完了 または 自 slot 節が既存(何もしない) または 復元起動でスキップ | 次フェーズへ |
-| 2 | 入力・設定検証エラー(復元起動) | `--execution-spec` のファイルなし / spec の run_id・job_id が引数と不一致 / 必須フィールド欠落(exitcode.txt=2。検証の正本は UC「実装スクリプトを実行して Runner Result を出力する」) |
+| 2 | 入力・設定検証エラー | 通常起動: 自 slot の `BLUE_IMPL` / `GREEN_IMPL` が未設定・空、`RAPID_CROSSCHECK_MODE` が未設定・空・列挙外(上記の環境変数の検査。exitcode.txt=2。`execution-spec.json` を書かない)。復元起動: `--execution-spec` のファイルなし / spec の run_id・job_id が引数と不一致 / 必須フィールド欠落(exitcode.txt=2。検証の正本は UC「実装スクリプトを実行して Runner Result を出力する」) |
 | 6 | 実行エラー | lock 取得のタイムアウト(30 秒。仮採用)・一時ファイル書き込み失敗・`mv` 失敗は stderr.log `error: execution-spec write failed run_id=... role=... path=...`、既存 JSON の解析失敗(`slots` なし・run_id 不一致を含む)は `error: execution-spec invalid path=... run_id=...`。いずれも Runner Result 3 ファイル(`exitcode.txt=6`)を可能な限り揃える |
 
 ## UC ロジック
@@ -46,7 +72,7 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
   3. `slots.<role>` が既にあれば何もしない(実行ログに `INFO execution-spec slot already exists`)。無ければ自 slot の節を追加する。他 slot の節と run 単位キーは変更しない
   4. `execution-spec.json.tmp` へ全体を書き、`mv` で `execution-spec.json` を置換する
   5. `rmdir execution-spec.lock` で解放する(手順 2〜4 が失敗しても必ず解放する)
-- **バリデーション**: ExecutionTarget が揃っていること(前フェーズで検証済み)。`credential_ref` / `map_version` は列が無い・空なら `null`。`host` / `user` はローカル実行なら `null`。自 slot の `BLUE_IMPL` / `GREEN_IMPL` が非空であること。復元起動(`--execution-spec`)の spec なし・run_id 不一致・欠落は 2(契約 runner IF exit_codes 2)。通常起動で既存 JSON が解析できない・`slots` を持たない・`run_id` が `--run-id` と一致しない場合は契約どおり 6(stderr.log は `error: execution-spec write failed ...` ではなく `error: execution-spec invalid path=... run_id=...`。上記の終了コード表と同じ)
+- **バリデーション**: ExecutionTarget が揃っていること(前フェーズで検証済み)。`credential_ref` / `map_version` は列が無い・空なら `null`。`host` / `user` はローカル実行なら `null`。通常起動では、書き込み手順 1 の前に、自 slot の `BLUE_IMPL` / `GREEN_IMPL` が非空であること → `RAPID_CROSSCHECK_MODE` が foreground / background / off のいずれかであること、の順に確かめ、最初に当たった 1 つで終了コード 2 にする(上記の環境変数の検査。保存の段は実装の実行の段の検査(off 以外のときの `RAPID_CROSSCHECK_RUNNER` と rapid-crosscheck.env)より前)。復元起動(`--execution-spec`)の spec なし・run_id 不一致・欠落は 2(契約 runner IF exit_codes 2)。通常起動で既存 JSON が解析できない・`slots` を持たない・`run_id` が `--run-id` と一致しない場合は契約どおり 6(stderr.log は `error: execution-spec write failed ...` ではなく `error: execution-spec invalid path=... run_id=...`。上記の終了コード表と同じ)
 - **確認プロンプト**: なし
 - **冪等性**: 同一 run・同一 role で何度起動しても節は増えない(内容比較なし)。blue / green が同時に保存しても lock により逐次化され、両節が揃う
 - **エラーハンドリング**: 書き込み失敗は usecase が 1 回だけ実行ログに ERROR を出し、gateway で Runner Result 3 ファイルを揃えて終了コード 6 で終了する。実装スクリプトは起動しない
@@ -57,7 +83,7 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
 
 ## 設定契約
 
-参照する設定は前 UC で解決済みの ExecutionTarget と環境変数 `RAPID_CROSSCHECK_MODE` / `BLUE_IMPL` / `GREEN_IMPL`(facade が feature-flag.env から渡す)のみ。設定ファイルを直接読まない。
+参照する設定は前 UC で解決済みの ExecutionTarget と環境変数 `RAPID_CROSSCHECK_MODE` / `BLUE_IMPL` / `GREEN_IMPL`(facade が feature-flag.env から渡す。値が届かない・範囲外のときはコマンド契約の環境変数の検査で終了コード 2)のみ。設定ファイルを直接読まない。
 
 ## データモデル変更
 
@@ -74,7 +100,7 @@ run 単位キー:
 | parent_run_id | string / null | リラン元。facade 起動では null(rerun がコピー時に書き換える) | 最初の runner | 追加 |
 | job_id | string | JOB_ID | 最初の runner | 追加 |
 | params | string[] | PARAM...(順序保持) | 最初の runner | 追加 |
-| rapid_crosscheck_mode | string | foreground / background / off | 最初の runner | 追加 |
+| rapid_crosscheck_mode | string | foreground / background / off(環境変数 `RAPID_CROSSCHECK_MODE`。値が無い・範囲外なら保存しない) | 最初の runner | 追加 |
 | slots | object | role → SlotSpec。mode=off の slot は節を持たない | 各 runner | 追加 |
 
 `slots.<role>`(SlotSpec):
@@ -102,6 +128,8 @@ run 単位キー:
 
 ## ティア完了条件(BDD)
 
+特に断りの無い場面は、facade.sh 経由の起動と同じく、環境変数 `RAPID_CROSSCHECK_MODE` と自 slot の `BLUE_IMPL` / `GREEN_IMPL` に正しい値が渡されている前提とする。
+
 ```gherkin
 Feature: execution-spec.json を確定保存する - facade / slot runner ティア
 
@@ -115,7 +143,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
 
   Scenario: save_slot_spec_once はローカル実行と任意列なしを null で保存する
     Given RELAY_GATE_CONFIG_DIR/blue-job-map.csv のヘッダーが "job_id,work_dir,script,fixed_params,hang_detect_limit_minutes" で JOB001 の行がある
-    When `<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role blue --mode foreground` を環境変数 BLUE_IMPL=blue-2.9.1 で保存フェーズまで実行する
+    When `<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role blue --mode foreground` を環境変数 RAPID_CROSSCHECK_MODE=off BLUE_IMPL=blue-2.9.1 で保存フェーズまで実行する
     Then slots.blue.host / user / credential_ref / map_version は JSON の null であり、slots.blue.impl_version は "blue-2.9.1" である
 
   Scenario: 保存フェーズは自 slot の *_IMPL が無ければ exitcode.txt=2 で終了する
@@ -166,4 +194,49 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     Given facade/<run_id>/ が読み取り専用である
     When 保存フェーズを実行する
     Then 終了コード 6 で終了し、実行ログに "ERROR execution-spec write failed" が出る
+
+  Scenario Outline: 保存フェーズは RAPID_CROSSCHECK_MODE が届かないとき exitcode.txt=2 で終了し execution-spec.json を作らない
+    Given RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB001-3f9a1c2e/ が空で、正しいジョブマップがある
+    When `<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background` を GREEN_IMPL=green-1.4.0 と RAPID_CROSSCHECK_MODE <状態> で保存フェーズまで実行する(facade.sh を介さない起動)
+    Then 終了コード 2 で終了し、green/ に stdout.log / stderr.log / exitcode.txt が揃い、exitcode.txt は "2" の 1 行である
+    And stderr.log は "error: option required option=RAPID_CROSSCHECK_MODE" の 1 行で、"hint:" で始まる行は無い
+    And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json は存在しない
+
+    Examples:
+      | 状態 |
+      | 未設定 |
+      | 空文字 |
+
+  Scenario: 保存フェーズは RAPID_CROSSCHECK_MODE が範囲外なら exitcode.txt=2 で終了し既存のファイルを変えない
+    Given execution-spec.json に slots.blue だけがある(rapid_crosscheck_mode=background)
+    When green runner の保存フェーズを GREEN_IMPL=green-1.4.0 RAPID_CROSSCHECK_MODE=maybe で実行する(facade.sh を介さない起動)
+    Then 終了コード 2 で終了し、exitcode.txt は "2" の 1 行である
+    And stderr.log は "error: invalid value env=RAPID_CROSSCHECK_MODE value=maybe" の 1 行で、"hint:" で始まる行は無い
+    And execution-spec.json の内容は変わらず、slots.green は無い
+
+  Scenario: 保存フェーズは自 slot の *_IMPL と RAPID_CROSSCHECK_MODE が両方欠けると *_IMPL の行だけを出す
+    Given RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB001-3f9a1c2e/ が空で、正しいジョブマップがある
+    When green runner の保存フェーズを GREEN_IMPL と RAPID_CROSSCHECK_MODE の両方が未設定で実行する
+    Then 終了コード 2 で終了し、stderr.log は "error: option required option=GREEN_IMPL" の 1 行で、"RAPID_CROSSCHECK_MODE" を含む行は無い
+    And exitcode.txt は "2" の 1 行で、facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json は存在しない
+
+  Scenario: 保存フェーズは自 slot の節が既にある再起動でも RAPID_CROSSCHECK_MODE が範囲外なら終了コード 2 で終了する
+    Given execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt はまだ無い
+    When 同じ run_id で green runner の保存フェーズを GREEN_IMPL=green-1.4.0 RAPID_CROSSCHECK_MODE=maybe で実行する
+    Then 終了コード 2 で終了し、stderr.log は "error: invalid value env=RAPID_CROSSCHECK_MODE value=maybe" の 1 行である
+    And execution-spec.json の内容は変わらず、実行ログに "execution-spec slot already exists" は出ない
+
+  Scenario: 自作の runner は解決と二重起動の判定の後に保存の入口を呼んで保存先を受け取る
+    Given RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR と RAPID_CROSSCHECK_MODE=off GREEN_IMPL=green-1.4.0 を設定し、RELAY_GATE_CONFIG_DIR/green-job-map.csv に JOB001 の行(hang_detect_limit_minutes=60)がある
+    And 自作の runner が EXIT の trap を設定してから lib/runner-resolve.sh を source し、`resolve_execution_target my-runner.sh 20260830T113000-JOB001-3f9a1c2e JOB001 green 20260830` と `runner_resolve_guard_existing_result 20260830T113000-JOB001-3f9a1c2e green` が戻り値 0 を返した
+    When 続けて lib/runner-spec.sh を source し、`finalize_execution_spec my-runner.sh 20260830T113000-JOB001-3f9a1c2e JOB001 green background 20260830` を呼ぶ
+    Then 戻り値は 0 で、RUNNER_SPEC_URI は <RELAY_GATE_ARTIFACT_ROOT>/facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json である
+    And そのファイルの slots.green.mode は "background"、slots.green.hang_detect_limit_minutes は 60、params は ["20260830"] である(source しても EXECUTION_TARGET_* は消えていない)
+    And source の前後で set のオプションと EXIT の trap は変わらず、source と関数の呼び出しでプロセスの stdout と stderr には何も出ていない
+
+  Scenario: 保存の入口は保存しなかったとき RUNNER_SPEC_EXIT_CODE で終える値を知らせる
+    Given 自作の runner が解決の入口と二重起動の判定を戻り値 0 で終え、GREEN_IMPL が未設定である
+    When `finalize_execution_spec my-runner.sh 20260830T113000-JOB001-3f9a1c2e JOB001 green background` を呼ぶ
+    Then 戻り値は 0 以外で、RUNNER_SPEC_EXIT_CODE は 2 である
+    And green/exitcode.txt は "2" の 1 行で(関数が Runner Result を揃え済み)、execution-spec.json は存在しない
 ```

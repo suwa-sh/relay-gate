@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261123_201000_feedback_impl_feedback_7c41c7cd`(design 無しモード。UI 画面なし。2026-11-23: 入力の複製の作業名をプロセスの番号を含むテンプレートで作る形に定め、共通ライブラリ `lib/runner-resolve.sh` の 5 関数を自作の runner へ約束する入口として呼び方を定め、あるが読めないジョブマップの報告を全コマンド共通の `config file is not readable` にそろえた)。UC 34 件 / BUC 8 件。
+> 最新イベント: `20261215_131000_feedback_impl_feedback_43850d68`(design 無しモード。UI 画面なし。2026-12-15: 共通ライブラリ `lib/runner-spec.sh` の保存の入口 `finalize_execution_spec` を自作の runner へ約束する入口として呼び方を定め、facade を介さない起動で `RAPID_CROSSCHECK_MODE` が届かない・範囲外なら保存の段で終了コード 2 として止める扱いを定めた)。UC 34 件 / BUC 8 件。
 
 ## UC 仕様
 
@@ -29,10 +29,10 @@
 | 実行監視業務 | background 実行監視フロー | [ハング検知ジョブの異常終了を確認する](実行監視業務/background 実行監視フロー/ハング検知ジョブの異常終了を確認する/spec.md) | 0 | 無 | 20261104_092000_feedback_external_review_fixes |
 | 実行監視業務 | background 実行監視フロー | [ハング疑い・実行エラー・比較異常を通知する](実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md) | 0 | 無 | 20261105_092000_feedback_external_review_round2 |
 | 実行監視業務 | background 実行監視フロー | [監視記録を保存する](実行監視業務/background 実行監視フロー/監視記録を保存する/spec.md) | 0 | 無 | 20261104_092000_feedback_external_review_fixes |
-| 実装切替業務 | 実装切替ジョブ実行フロー | [execution-spec.json を確定保存する](実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md) | 0 | 無 | 20261010_204000_feedback_impl_feedback_dcd8234d |
+| 実装切替業務 | 実装切替ジョブ実行フロー | [execution-spec.json を確定保存する](実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md) | 0 | 無 | 20261215_131000_feedback_impl_feedback_43850d68 |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [foreground slot の結果をジョブスケジューラへ中継する](実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md) | 0 | 無 | 20261101_125000_feedback_mail_removal_housekeeping |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [slot 実行モードを選択して runner を起動する](実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md) | 0 | 無 | 20261116_021000_feedback_standard_runner_job_map_location |
-| 実装切替業務 | 実装切替ジョブ実行フロー | [ジョブマップで JOB_ID から実行先を解決する](実装切替業務/実装切替ジョブ実行フロー/ジョブマップで JOB_ID から実行先を解決する/spec.md) | 0 | 無 | 20261123_201000_feedback_impl_feedback_7c41c7cd |
+| 実装切替業務 | 実装切替ジョブ実行フロー | [ジョブマップで JOB_ID から実行先を解決する](実装切替業務/実装切替ジョブ実行フロー/ジョブマップで JOB_ID から実行先を解決する/spec.md) | 0 | 無 | 20261215_131000_feedback_impl_feedback_43850d68 |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [実装スクリプトを実行して Runner Result を出力する](実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md) | 0 | 有 | 20261116_021000_feedback_standard_runner_job_map_location |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [業務ジョブの実行結果を確認する](実装切替業務/実装切替ジョブ実行フロー/業務ジョブの実行結果を確認する/spec.md) | 0 | 無 | 20261101_125000_feedback_mail_removal_housekeeping |
 | 適用構成業務 | 適用構成定義フロー | [feature flag を設定する](適用構成業務/適用構成定義フロー/feature flag を設定する/spec.md) | 0 | 無 | 20261123_201000_feedback_impl_feedback_7c41c7cd |

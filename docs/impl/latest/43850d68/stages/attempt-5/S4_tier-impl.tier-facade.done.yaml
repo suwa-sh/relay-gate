@@ -1,0 +1,26 @@
+stage: "S4"
+tier: "tier-facade"
+attempt: 5
+uc_id: "43850d68"
+manifest_sha256: "0398cc769cfeb8f92009bdaf59fc5a483bff5ff7f81ba7b9eeaf6fa1f61e18a9"
+manifest_projection: v2
+result: pass
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_details:
+  format: {command: "shfmt -d .", exit_code: 0}
+  lint: {command: "find src test -name '*.sh' -exec shellcheck -x {} +", exit_code: 0}
+  tdd: {command: "bats -r test", exit_code: 0, tests: 842, passed: 842}
+  bdd_tier: {command: "npx cucumber-js --config ../cucumber.cjs features", exit_code: 0, scenarios: 181, passed: 181, steps: 1505}
+rerun_context: "Rerun in the same attempt 5 after the spec reflux of 2026-12-15 (runner_spec_library contract and RAPID_CROSSCHECK_MODE check for runners started without facade.sh). Implementation behavior unchanged; 7 skeleton BDD steps implemented, comments aligned to the contract, 2 bats tests added for exit code 6."
+assumptions:
+  path: "attempt-5/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 18
+  by_category: {input_validation: 3, data_format: 3, error_handling: 4, persistence: 5, performance: 0, security: 3}
+  sha256: "c8d882c9580b540f562b6c8ccb204cbd55191e109098d797233f3027e14a27c2"
+  extraction: {candidate_count: 36, excluded_as_explicit: 18, recorded_count: 18}
+completed_at: "2026-12-15T03:38:13Z"
+completed_by: "dist-impl-implement@0.15.0"

@@ -1,0 +1,102 @@
+stage: S4
+tier: tier-facade
+attempt: 4
+uc_id: "43850d68"
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+rerun: true
+findings_provided: true
+findings_paths:
+  - "docs/impl/latest/43850d68/stages/attempt-3/S5_verify.tier-facade.findings.yaml"
+api_summary_check: "_api-summary.yaml に schema_version distillery.api-summary/v2 の記載は無く、_contract-slice.json も無い(契約 slice の hash 照合の対象外。attempt 1〜3 と同じ)"
+ddd_guide: "impl-config.yaml の capabilities に has_ddd_plugin が無いため、docs/dev-rules/coding-rules.md の基準だけで実装した"
+findings_response:
+  - id: F-021
+    severity: blocker
+    action: fixed
+    note: "回収のガード(execution-spec.lock.reclaim)にも lock と同じ古さ判定を入れた。ガードを取れなかったとき、ガードの mtime が 60 秒より古ければ rmdir してガードの取得を 1 回だけやり直し、取れなければ通常の再試行へ戻る(ガードのためのガードは作らない)。片付けて取り直したときは実行ログに 'WARN stale execution-spec lock reclaim guard removed run_id=<run_id> age_seconds=<n>' を lock の回収の WARN より先に 1 回出す。attempt 3 の回収の直列化(ガードを持った状態で lock がまだ古いかを確かめ直す)は維持した。前提 A-021 を書き直し、A-006 / A-014 を追従させた"
+    regression_tests:
+      - "facade/test/repository/execution_spec_repo_reclaim.bats(90 秒前のガードと 120 秒前の lock から回収して取得し、ガードが残らない / 30 秒前のガードは消さず回収しない、の 2 件)"
+      - "facade/test/presentation/standard_runner_spec_lock.bats(変更していない標準 runner を実プロセスで起動し、落ちた runner のガードと古い lock が残った状態から保存に成功し、2 つの WARN が出て、lock もガードも残らない 1 件)"
+    red_check: "ガードの古さ判定を一時的に外すと、追加した 3 件のうち回収を期待する 2 件が fail することを確認してから戻した(30 秒前のガードを消さない 1 件は元の実装でも pass する性質の試験)"
+  - id: "F-006 / F-007 / F-010 / F-012 / F-015 / F-016 / F-017"
+    severity: major
+    action: kept_for_review
+    note: "仕様に無い前提の確認事項(最終確認で利用者が判断)。オーケストレータの修正方針に従い実装は変えていない"
+  - id: "F-001 / F-002 / F-003 / F-004 / F-005 / F-008 / F-009 / F-011 / F-013 / F-014 / F-018 / F-019 / F-020 / F-022 / F-023 / F-024 / F-025 / F-026 / F-027 / F-028"
+    severity: minor
+    action: not_changed
+    note: "前提の確認事項・分類の違いの可視化で、実行不具合ではない。前提の記述と分類は attempt 3 のまま(A-006 / A-014 / A-021 の F-021 対応の書き換えと、行番号の移動による target の更新だけ)"
+implementation:
+  summary: "保存の段の残留 lock の回収で、落ちた runner が残した回収のガードを 60 秒の古さ判定で片付けて 1 回だけ取り直すようにし、片付けたときの WARN を実行ログに出すようにした"
+  management_db_touched: false
+code_changes:
+  added: []
+  modified:
+    - path: facade/src/repository/execution_spec_repo.sh
+      change: "execution_spec_repo_acquire_guard を追加し、execution_spec_repo_reclaim のガード取得をそれ経由にした。結果のグローバル EXECUTION_SPEC_REPO_GUARD_RECLAIMED_AGE を追加し、execution_spec_repo_lock の開始時に空にする"
+    - path: facade/src/usecase/runner_spec.sh
+      change: "EXECUTION_SPEC_REPO_GUARD_RECLAIMED_AGE があれば、保存の試みの後に lock の回収の WARN より先にガードの片付けの WARN を出す"
+    - path: facade/test/repository/execution_spec_repo_reclaim.bats
+      change: "単体テスト 2 件を追加"
+    - path: facade/test/presentation/standard_runner_spec_lock.bats
+      change: "実プロセスのテスト 1 件を追加"
+  feature_bodies_changed: false
+  contracts_changed: false
+  outside_write_set: []
+tdd_notes:
+  - "時間を確かめるテスト、MB 級の入力のテストは書いていない。古いガード・lock は RELAY_GATE_NOW の固定と touch -t の mtime で作り、プロセスの停止による順序制御・OS コマンドの差し替えによる故障注入はしていない"
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_runs:
+  - gate: format
+    cwd: facade
+    command: "shfmt -d ."
+    exit_code: 0
+  - gate: lint
+    cwd: facade
+    command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+    exit_code: 0
+    extra: "変更した bats 2 ファイルも shellcheck -x -s bash -e SC1091 で確認し exit 0"
+  - gate: tdd
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 0
+    summary: "831 tests, 831 ok, 0 not ok(attempt 3 の 828 件 + 追加 3 件)"
+  - gate: bdd_tier
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 0
+    summary: "174 scenarios (174 passed), 1444 steps (1444 passed)"
+regression_runs: []
+regression_runs_note: "UC BDD / ATDD は S6 / S7 の担当のため、この attempt では再実行していない(tier の公開する振る舞いは保存の段の内部の回収経路だけが変わった)"
+gate_run_notes:
+  - "macOS(Darwin 25.5.0、arm64)、root 以外の利用者で実行。4 ゲートとも最後のソース変更の後に、1 つずつ順に実行した"
+cleanup_check: "実行後、facade/ に log・var が無いこと、TMPDIR に relay-gate-* が残っていないことを確認した"
+issues_added: []
+assumptions:
+  path: "attempt-4/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 21
+  by_category:
+    input_validation: 4
+    data_format: 3
+    error_handling: 5
+    persistence: 6
+    performance: 0
+    security: 3
+  sha256: 6bb347646b384af2c5ada4069f97d7d6a4621bb01d31a44b47697898e94aed34
+  extraction:
+    candidate_count: 34
+    excluded_as_explicit: 13
+    recorded_count: 21
+  validator: "validateAssumptions.js record --attempt 4: ok true"
+  changes_from_attempt_3: "A-021 をガードの古さ判定方式に書き直し(ガードの片付けの WARN の文言、落ちた直後の再起動は 60 秒後の再実行で回復すること、残る理論上の競合 = ガードの片付けどうしの競合には三重の故障が要ることを記録)。A-006 にガードも同じ古さ規則であること、A-014 に 2 つの WARN の順序を追記。A-009 / A-010 / A-014 は行番号の移動に合わせて target を更新"
+  from_variable_prompt: "A-021 / A-006 / A-014 の書き換えは dispatch のオーケストレータの修正方針(F-021。利用者決定 2026-11-26)に従った"
+review_refute_loop: not_run
+review_refute_loop_note: "外部レビューはこの S4 では実行していない。S5 の別モデル Verifier に委ねる"
+completed_at: "2026-11-26T10:49:19+09:00"
+completed_by: dist-impl-implement@0.15.0

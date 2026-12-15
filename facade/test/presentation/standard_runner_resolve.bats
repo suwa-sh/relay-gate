@@ -132,19 +132,21 @@ require_resolve_phase() {
 
 # ---- S4(tier 実装)で足したテスト ----
 
-@test "標準のslot runner_解決に成功した場合_後続の段が無い間は成果物を書かず仮の終了コード6であること" {
-	# Arrange(execution-spec の保存と実装の実行は後続の機能の担当。それまでの終わり方は実装で決めた前提)
+@test "標準のslot runner_解決と保存に成功した場合_後続の段が無い間はroleディレクトリに成果物を書かず仮の終了コード6であること" {
+	# Arrange(実装の実行は後続の機能の担当。それまでの終わり方は実装で決めた前提)
 	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_9" "$ROW_JOB001_9"
 	local role_dir="$ARTIFACT_ROOT/facade/$RUN_ID_JOB001/green"
 
 	# Act
 	run_green_runner unset "$RUN_ID_JOB001" --job-id JOB001 --role green --mode background
 
-	# Assert(解決フェーズは副作用を持たない。ファイル書き込みは失敗時のみ)
+	# Assert(解決の段は成功したときファイルを書かない。保存の段が run ディレクトリの execution-spec.json に自 slot の節を書く
+	# (UC「execution-spec.json を確定保存する」)。Runner Result(role ディレクトリ)は失敗時のみ)
 	[ "$status" -eq 6 ]
 	[ -z "$output" ]
 	[ -z "$stderr" ]
 	[ -z "$(ls -A "$role_dir")" ]
+	[ -f "$ARTIFACT_ROOT/facade/$RUN_ID_JOB001/execution-spec.json" ]
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "0" ]
 }
 
@@ -165,7 +167,8 @@ require_resolve_phase() {
 @test "標準のslot runner_blueのジョブマップの行のhostとuserが両方空の場合_実行ログのhostが-であること" {
 	# Arrange
 	write_job_map "$CONFIG_DIR/blue-job-map.csv" "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes" "JOB001,,,/var/app/work,/opt/app/bin/job001.sh,[],0"
-	local -a env_args=(PATH="$PATH" RELAY_GATE_CONFIG_DIR="$CONFIG_DIR" RELAY_GATE_ARTIFACT_ROOT="$ARTIFACT_ROOT" RELAY_GATE_LOG_DIR="$LOG_DIR")
+	# 通常起動は facade と同じく RAPID_CROSSCHECK_MODE と自 slot の BLUE_IMPL を受け取る(UC「execution-spec.json を確定保存する」。無ければ保存の段で終了コード 2)
+	local -a env_args=(PATH="$PATH" RELAY_GATE_CONFIG_DIR="$CONFIG_DIR" RELAY_GATE_ARTIFACT_ROOT="$ARTIFACT_ROOT" RELAY_GATE_LOG_DIR="$LOG_DIR" RAPID_CROSSCHECK_MODE=off BLUE_IMPL=v1)
 
 	# Act
 	run --separate-stderr env -i "${env_args[@]}" "$RUNNER" --run-id "$RUN_ID_JOB001" --job-id JOB001 --role blue --mode foreground
@@ -225,7 +228,7 @@ require_resolve_phase() {
 	[ -z "$stderr" ]
 	grep -qE " WARN credential_ref looks like a secret or path line=2 job_id=JOB001\$" "$RUNNER_LOG"
 	grep -qE " INFO job map resolved job_id=JOB001 " "$RUNNER_LOG"
-	! grep -q 'green.pem' "$RUNNER_LOG"
+	run ! grep -q 'green.pem' "$RUNNER_LOG"
 }
 
 # ---- 独立検証の指摘を受けて足したテスト(attempt 3。契約 runner IF の exit_codes 6 / idempotency の中止済み slot) ----

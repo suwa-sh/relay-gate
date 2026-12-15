@@ -1,0 +1,24 @@
+event_id: 20261126_092501_s3_contracts_completed_43850d68
+type: stage_completed
+uc_id: 43850d68
+stage: S3
+payload:
+  result: pass
+  manifest_sha256: 0398cc769cfeb8f92009bdaf59fc5a483bff5ff7f81ba7b9eeaf6fa1f61e18a9
+  manifest_projection: v2
+  done:
+    stage: S3
+    uc_id: 43850d68
+    manifest_sha256: 0398cc769cfeb8f92009bdaf59fc5a483bff5ff7f81ba7b9eeaf6fa1f61e18a9
+    manifest_projection: v2
+    result: pass
+    contracts_verified:
+    - id: management-db
+      type: rdb-schema
+      lock_fresh: true
+      input_sha256: bbe77902949f155ada1a352661e41cc16409fa58b4076cde648cb028b5de11ac
+      uc_scope_check: pass
+      note: '_model-summary.yaml has tables: [] (this UC writes execution-spec.json only; run_id equality with parallel_runs.run_id is a value relation, not a table access)'
+    completed_at: '2026-12-15T12:28:53+09:00'
+    completed_by: dist-impl-run@0.15.0
+created_at: '2026-12-15T12:28:53+09:00'

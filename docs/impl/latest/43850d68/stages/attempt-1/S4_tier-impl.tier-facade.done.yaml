@@ -1,0 +1,119 @@
+stage: S4
+tier: tier-facade
+attempt: 1
+uc_id: "43850d68"
+manifest_sha256: 416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15
+manifest_projection: v2
+result: pass
+rerun: false
+findings_provided: false
+api_summary_check: "_api-summary.yaml に schema_version distillery.api-summary/v2 の記載は無く、_contract-slice.json も無い(契約 slice の hash 照合の対象外。前の機能と同じ)"
+ddd_guide: "impl-config.yaml の capabilities に has_ddd_plugin が無いため、docs/dev-rules/coding-rules.md の基準だけで実装した"
+s2_handoff:
+  decision: "S2 の issue(20261126_083000_cross-uc-scenarios.md)の 5 は案 A(オーケストレータ判断)。tier BDD の成功時の終了コード 0 は、lib/runner-spec.sh の finalize_execution_spec を source して呼んだ戻り値で確かめた(前提 A-001)"
+  existing_tests_fixed: "自 slot の *_IMPL を渡さずに解決に成功していた既存の単体テストは 1 件(standard_runner_resolve.bats の host と user が両方空の blue の行)で、BLUE_IMPL を渡す形に直した。同じファイルの『解決に成功した場合 … 成果物を書かず仮の終了コード 6』は、名前と注記(解決フェーズは副作用を持たない)を保存の段の追加に合わせて直し、execution-spec.json ができることも確かめるようにした"
+  uc_bdd_hold: "features/uc/select-slot-mode-and-launch-runners.feature:94 の保留は、execution-spec.json が保存されるようになって外れ、通った(UC BDD 全体の実行で確認。S6 の確認対象)"
+implementation:
+  summary: "標準の slot runner に保存の段を入れた。解決と二重起動の判定の後、自 slot の *_IMPL を検査し(無ければ終了コード 2)、facade/<run_id>/execution-spec.lock を mkdir で取り(0.5 秒ごとに最大 60 回。mtime が 60 秒より古い lock は rmdir → mkdir で強制取得して WARN)、execution-spec.json を読み(無ければ run 単位キーと空の slots から始める)、自 slot の節が無いときだけ slots の末尾へ足して、0640 の一時ファイル → mv で置き換え、lock を解放する。既にあれば何もせず INFO を出す。書き込みの失敗・既存 JSON の解析の失敗は、実行ログに ERROR を 1 回出し、Runner Result を揃えて終了コード 6。保存に成功した後は、実装の実行の段が無い間の仮の終了コード 6(前提 A-013)。JSON の組み立てと読み取りは jq を使わず bash で行う"
+  restore_launch: "--execution-spec 付きの起動は、前の機能のまま保存の段に入らない(ジョブマップを読まず、何も書かずに仮の終了コード 6)"
+  management_db_touched: false
+code_changes:
+  added:
+    - path: facade/src/domain/execution_spec.sh
+      change: "ExecutionSpec / SlotSpec の JSON 化(文字列のエスケープ、null、配列、数値)、新しい文書の組み立て、既存の文書の検査(run_id・slots の範囲と直下のキー)、slots の末尾への節の追加"
+    - path: facade/src/repository/execution_spec_repo.sh
+      change: "save_slot_spec_once(lock の取得と残留の強制取得、読み込み、節の有無の判定、一時ファイル → mv、lock の解放)"
+    - path: facade/test/domain/execution_spec.bats
+      change: "domain の単体テスト 8 件"
+    - path: facade/test/presentation/standard_runner_spec_lock.bats
+      change: "runner の実プロセスで、同時保存・残留 lock・有効な lock の待ち・読み取り専用・不正な JSON・run_id の不一致・slots なし・一時ファイルと確定名のディレクトリ・前回の一時ファイル・0640 と末尾改行・配列の要素と順序を確かめる 12 件"
+    - path: facade/test/usecase/runner_spec_library.bats
+      change: "finalize_execution_spec の戻り値と RUNNER_SPEC_EXIT_CODE / RUNNER_SPEC_URI、source したときの性質の 6 件"
+  modified:
+    - path: facade/src/usecase/runner_spec.sh
+      change: "共通ライブラリ lib/runner-spec.sh の本体として finalize_execution_spec を実装した(これまでは配置だけ)"
+    - path: facade/src/gateway/filesystem_adapter.sh
+      change: "パーミッションを付けて公開する filesystem_adapter_publish_file_with_mode(既存の filesystem_adapter_publish_file はこれに委ねる。移す前と移した後の確認は既存のまま)、lock の取得と解放、mtime の読み取り、通常のファイルの読み取りを追加"
+    - path: facade/src/presentation/standard_runner.sh
+      change: "lib/runner-spec.sh を読み、二重起動の判定の後に finalize_execution_spec を呼ぶ。冒頭の範囲の注記と仮の終了コードの注記を直した"
+    - path: facade/features/steps/persist-execution-spec.steps.js
+      change: "S2 の skeleton(36 step)を実装した"
+    - path: facade/test/presentation/standard_runner_resolve.bats
+      change: "BLUE_IMPL を渡さない起動 1 件を直し、解決に成功した場合のテストの名前と注記を直した。同じファイルの SC2314(途中の ! がテストを落とさない)を run ! に直した"
+  feature_bodies_changed: false
+  contracts_changed: false
+  outside_write_set: []
+mv_checks: "一時ファイル → 確定名の移動は既存の filesystem_adapter_publish_file の確認(移す前に一時ファイルと確定名が『何も無い』か『リンクでない通常のファイル』、移した後に確定名がリンクでない自分の持つ通常のファイル)をそのまま通る。一時ファイルの名前にディレクトリがある場合と確定名にディレクトリがある場合を単体テストで確かめた"
+tdd_notes:
+  - "S2 の red の 5 件を外側の目標に、domain → repository → usecase → presentation の順で実装した。domain の走査は最初の試しで深さの数え方を誤り(トップレベルを深さ 0 で読んでいた)、手元の確認で直してから単体テストを足した"
+  - "時間を確かめるテスト、MB 級の入力・作為的な入力のテストは書いていない。残留 lock は RELAY_GATE_NOW で現在時刻を固定し、touch / utimes で mtime を 120 秒前にして作った(sleep しない)。有効な lock の待ちの確認だけは、別のプロセスが 1 秒後に解放する形にした(待った時間は判定していない)"
+  - "OS コマンドの差し替えによる故障注入はしていない"
+  - "既存の文書に多バイトの UTF-8(日本語の work_dir・PARAM)がある場合も、走査と節の追加はバイト位置で揃い、2 節目を足した結果が JSON として読めることを手元で確かめた"
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_runs:
+  - gate: format
+    cwd: facade
+    command: "shfmt -d ."
+    exit_code: 0
+  - gate: lint
+    cwd: facade
+    command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+    exit_code: 0
+    extra: "追加・変更した bats と lib/runner-spec.sh・runners/standard-runner.sh・src/presentation/standard_runner.sh も shellcheck -x -s bash -e SC1091 で確認し exit 0"
+  - gate: tdd
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 0
+    summary: "809 tests, 809 ok, 0 not ok(S2 の 783 件 + 追加 26 件)"
+  - gate: bdd_tier
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 0
+    summary: "174 scenarios (174 passed), 1444 steps (1444 passed)。この機能の feature は 11 scenarios (11 passed)"
+regression_runs:
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc"
+    exit_code: 1
+    summary: "109 scenarios (98 passed, 11 failed)。failed のうち 10 件はこの機能の S2 の足場(未実装。S6 の担当)。残りの 1 件は前の機能の features/uc/resolve-execution-target-from-job-map.feature:54 で、step が facade を介さない起動に GREEN_IMPL を渡していないため、保存の段で終了コード 2 になる(issues に記録。step 定義は書き込み範囲の外)"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd"
+    exit_code: 1
+    summary: "209 scenarios (43 passed, 1 skipped, 162 undefined, 3 failed)。failed の 3 件はこの機能の足場(SPEC-001-01-5 / SPEC-004-03-1 / SPEC-004-03-2、未実装。S7 の担当)。SPEC-011-04-1 は passed のまま。前の機能の ATDD に新しい失敗は無い"
+gate_run_notes:
+  - "macOS(Darwin 25.5.0、arm64)。root 以外の利用者(uid 503)で実行した。4 ゲートとも最後のソース変更の後に実行した結果"
+  - "features/uc/ と features/atdd/ は実行しただけで、変更していない"
+linux_runs:
+  executed: false
+  limitation: "この実行環境では Linux で実行していない。mtime の読み取りは GNU の stat -c %Y を先に試し、BSD の stat -f %m へ戻る(前提 A-006)。macOS では後者の経路だけを通した"
+cleanup_check: "実行後、facade/ に log・var が無いこと、TMPDIR に relay-gate-* が残っていないことを確認した"
+issues_added:
+  - path: docs/impl/latest/43850d68/issues/20261126_093000_uc-bdd-direct-runner-without-impl.md
+    summary: "前の機能の UC BDD の step が、facade を介さない runner の起動に GREEN_IMPL を渡していないため、保存の段で終了コード 2 になり失敗する。S6 で step に GREEN_IMPL を渡す形へ直す提案"
+    blocker: false
+assumptions:
+  path: "attempt-1/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 16
+  by_category:
+    input_validation: 2
+    data_format: 3
+    error_handling: 5
+    persistence: 4
+    performance: 0
+    security: 2
+  sha256: 3ca0c68584824e44a7edce4dd5febe2e926f3a9e6c8aad41caa230d414bd0706
+  extraction:
+    candidate_count: 29
+    excluded_as_explicit: 13
+    recorded_count: 16
+  validator: "validateAssumptions.js record: ok true"
+  from_variable_prompt: "A-001(保存の入口の名前と呼び方、tier BDD の終了コード 0 の確かめ方)は dispatch の指示(S2 の issue の案 A の採用)に従った。A-013 の仮の終了コードは、前の機能の前提を保存の段の後ろへ移したもの"
+review_refute_loop: not_run
+review_refute_loop_note: "外部レビュー(review-refute-loop)はこの S4 では実行していない。S5 の別モデル Verifier に委ねる"
+completed_at: "2026-11-26T09:40:00+09:00"
+completed_by: dist-impl-implement@0.15.0

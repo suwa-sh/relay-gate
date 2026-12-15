@@ -1,0 +1,54 @@
+stage: "S5"
+tier: "tier-facade"
+attempt: 2
+uc_id: "43850d68"
+manifest_sha256: "416ae30b66a9a57a1239b6fe243306a5204754ab3080131caaf7989d896dde15"
+manifest_projection: v2
+result: fail
+open_blockers: 1
+gate_reexec:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+summary:
+  blocker: 1
+  major: 8
+  minor: 21
+viewpoints_checked:
+  spec_conformance:
+    status: done
+    note: "runner IF/環境/7 runキー/12 SlotSpecキー/4業務ルールを突合。tier BDD11シナリオのgherkinは原文と完全一致。旧形式API summaryでありv2 contract-slice照合は非該当。model summaryのtablesは空、本UCはDB更新なし。management-dbの対象6表は生成物とsource一致。DELの生成/読戻し不一致をminorで記録。"
+  readability_maintainability:
+    status: done
+    note: "domain/usecase/repository/gateway分割、仕様用語、日本語コメント、Bats命名/AAAを確認。format/lint通過。"
+  security:
+    status: done
+    note: "credential_refは値を加工せず転記し秘密鍵の内容を読み込まない。process stdout/stderrの抑止、0640、リンク拒否、表示用エスケープを確認。権限・リンクの未定義判断は観点8へ。"
+  performance:
+    status: done
+    note: "NFRと利用者方針に従い不要な処理のみ読解。保存はrun単位1ファイル・最大2 slotで、DBのN+1なし。時間計測・MB級入力・作為的巨大入力は実施せず指摘もしていない。"
+  operability:
+    status: done
+    note: "ERROR/INFO/WARNとinvalid/write failedの区別、UTC成果物日時/ローカルログ、環境変数による配置を確認。保存後の暫定6は後続UC未実装の既知範囲として除外。"
+  fault_tolerance:
+    status: done
+    note: "readonly・不正JSON・run_id型/不一致・slots欠落・残存tmp・既存節不変・同時保存・残留lock回収を検証。残留lock回収の競合による他slot消失をF-001に記録。"
+  refactoring:
+    status: done
+    note: "集約はrun単位、slotの追加とJSON生成・I/Oが分離され、共通の失敗出力を再利用。BDDの実行経路とTDDの実体呼出しを追跡し、空step/skipなしを確認。"
+  assumption_conformance:
+    status: done
+    note: "観点1〜7と4ゲート完了後に前提を開いた。先に独立候補5件を記録し、id/assumption/targetのみで仮判定と独立分類を固定、その後reason/confidence/spec_refsを読んだ。S4固定指示も照合。A-011は今回の利用者の入力境界の補足仕様を優先してconsistent/minorと最終判定。全20 A-idへexactly-one、未記録候補0。分類差8件。"
+assumptions_sha256: d544a22d45d077f823565e628b5f0268552fcd1a7c470c1f449cc803904db806
+assumption_verdicts_sha256: d837f5b922abdeae8c793df05197dde4821d3e340ad2b4288420ca869b0b5b7a
+assumption_verdicts_summary:
+  consistent: 3
+  spec_absent: 17
+  contradicts: 0
+  unlisted: 0
+findings: "S5_verify.tier-facade.findings.yaml"
+environment_failures: []
+completed_at: "2026-11-26T00:58:05Z"
+completed_by: "dist-impl-verify@0.15.0"
+note: "8観点を完了。4ゲートはpass。残留lock回収の競合で他slot節が失われるためopen_blockers=1、result=fail。major8件はすべて未定義前提の分類規則による確認事項。A-011は利用者の補足仕様によるfail-closed受容を優先しconsistent/minor。実装コードと仕様の修正、gitコマンドは実施していない。"
