@@ -1,0 +1,22 @@
+event_id: 20261216_032000_s4_tier_impl_completed_5ebe8db7_tier_facade_a1_rerun
+type: stage_completed
+uc_id: 5ebe8db7
+stage: S4
+tier: tier-facade
+attempt: 1
+payload:
+  result: pass
+  mode: stale_rerun_same_attempt
+  manifest_sha256: 2d6d3e4a8a86015d7c006071e8ca50fd2ab3d2a289aa5ab41012bfc28259f5a9
+  manifest_projection: v2
+  gates:
+    format: pass
+    lint: pass
+    tdd: pass
+    bdd_tier: pass
+  assumptions:
+    count: 27
+    sha256: 92fc9c3f1fc8582b4d9d0b38dca8710eaa88a92540434c0cfb105d1e44adec40
+  done: docs/impl/latest/5ebe8db7/stages/attempt-1/S4_tier-impl.tier-facade.done.yaml
+  note: 'facade/src unchanged. steps moved to the reworded Given lines; 1 bats added (restart with the same run_id uses the target resolved from the current job map). bats 914 ok, tier scenarios 197 ok. formatter barrier: shfmt -d clean, no write'
+created_at: '2026-12-16T03:20:00+09:00'

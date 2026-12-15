@@ -1,0 +1,54 @@
+schema_version: '1.0'
+uc_id: 5ebe8db7
+business: 実装切替業務
+buc: 実装切替ジョブ実行フロー
+uc: 実装スクリプトを実行して Runner Result を出力する
+state: completed
+current_attempt: 1
+resolved_models:
+  implementer: claude-fable-5-2
+  verifier: gpt-6-astra
+git_delivery:
+  required: true
+  uc_english_name: Execute implementation and publish runner result
+  branch_slug: execute-implementation-and-publish-runner-result
+  base_branch: main
+  base_head: 037770f4c1705532785cff4c9fa6387d4d322def
+  feature_branch: feature/execute-implementation-and-publish-runner-result
+  remote: origin
+stages:
+  S1_uc_init:
+    status: done
+  S2_test_scaffold:
+    status: done
+    red_baseline: pass
+  S3_contracts:
+    status: done
+  S4_tier_impl:
+    tier-facade:
+      status: done
+      attempt: 1
+      gates:
+        format: pass
+        lint: pass
+        tdd: pass
+        bdd_tier: pass
+  S5_verify:
+    tier-facade:
+      status: done
+      attempt: 1
+      open_blockers: 0
+      open_majors: 9
+  S6_uc_bdd:
+    status: done
+  S7_atdd:
+    status: done
+  S8_feedback:
+    status: done
+    requests: 0
+    blockers: 0
+  S9_review:
+    status: approved
+    review_round: 2
+    review_approved_event_id: 20261216_051000_review_approved_5ebe8db7_final
+updated_at: '2026-12-16T05:10:01+09:00'

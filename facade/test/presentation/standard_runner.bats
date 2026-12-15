@@ -3,7 +3,7 @@
 # 配置ディレクトリ(RELAY_GATE_HOME)は tier dir(facade/)。契約 standard_runner.home: runners/ の 1 つ上。
 # この UC の範囲は入口(--help で runner-if-version=1)と 4 ファイルの配置まで。
 # UC 7c41c7cd(ジョブマップで JOB_ID から実行先を解決する)で、runner IF の引数の違反の報告(実行ログと Runner Result)を足した。
-# 解決フェーズそのものは standard_runner_resolve.bats、実行・結果の出力・通知の中身は後続の機能の担当で、ここでは判定しない。
+# 解決フェーズそのものは standard_runner_resolve.bats、実行と結果の出力は standard_runner_exec.bats の担当で、ここでは判定しない。
 # 時間を確かめるテストは書かない。リポジトリの中にファイルを書かない(書くのは BATS_TEST_TMPDIR だけ)。
 # 標準の slot runner は、置き場を環境変数で受け取らないと配置ディレクトリ(facade/)の config / var / log を使うため、
 # --help 以外の起動には一時ディレクトリの置き場を環境変数で渡す(teardown でリポジトリに書いていないことも確かめる)。
@@ -11,6 +11,9 @@
 bats_require_minimum_version 1.5.0
 
 setup() {
+	# 仕様の例示のホスト名へ実際に接続しない(PATH の先頭に ssh のスタブを置く)
+	load runner_stubs
+	install_ssh_stub
 	HOME_DIR="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 	RUNNER="$HOME_DIR/runners/standard-runner.sh"
 	LIB_DIR="$HOME_DIR/lib"
@@ -116,7 +119,7 @@ teardown() {
 
 @test "standard-runner_sh_値を取るオプションに空の値を渡した場合_何も出力せず終了コード2であること" {
 	# Arrange(契約 exit_codes の 2: 引数不足 / spec なし。値を取る 5 オプションのそれぞれに空文字の引数を 1 つ渡す。
-	# ほかの引数は正しい。空の値の --execution-spec は「spec なし」で 2 であり、仮置きの 6 にしない)
+	# ほかの引数は正しい。空の値の --execution-spec は「spec なし」で 2)
 	local work="$BATS_TEST_TMPDIR/work"
 	mkdir -p "$work"
 	local option
@@ -252,19 +255,22 @@ teardown() {
 	[ "$(cat "$RELAY_GATE_ARTIFACT_ROOT/facade/r1/green/exitcode.txt")" = "2" ]
 }
 
-@test "standard-runner_sh_--execution-specを付けた正しい引数の場合_ジョブマップを読まず何も書かずに仮の終了コードであること" {
-	# Arrange(復元起動は後続の機能の担当。ジョブマップを置いても読まない)
+@test "standard-runner_sh_--execution-specのファイルが無い場合_ジョブマップを読まずexecution-spec not foundを書いて終了コード2であること" {
+	# Arrange(復元起動はジョブマップを読まない。ジョブマップを置いても実行ログに解決の行は出ない)
 	printf '%s\n' "job_id,work_dir,script,fixed_params,hang_detect_limit_minutes" "JOB001,/w,/s.sh,[],0" >"$RELAY_GATE_CONFIG_DIR/green-job-map.csv"
+	local role_dir="$RELAY_GATE_ARTIFACT_ROOT/facade/r1/green"
 
 	# Act
 	run --separate-stderr "$RUNNER" --run-id r1 --job-id JOB001 --role green --mode background --execution-spec "$BATS_TEST_TMPDIR/spec.json"
 
-	# Assert
-	[ "$status" -eq 6 ]
+	# Assert(契約 exit_codes の 2: spec なし)
+	[ "$status" -eq 2 ]
 	[ -z "$output" ]
 	[ -z "$stderr" ]
-	[ ! -e "$RUNNER_LOG" ]
-	[ ! -e "$RELAY_GATE_ARTIFACT_ROOT" ]
+	[ "$(cat "$role_dir/exitcode.txt")" = "2" ]
+	[ "$(cat "$role_dir/stderr.log")" = "error: execution-spec not found path=$BATS_TEST_TMPDIR/spec.json role=green" ]
+	run ! grep -qF "job map" "$RUNNER_LOG"
+	[ ! -e "$BATS_TEST_TMPDIR/spec.json" ]
 }
 
 @test "standard-runner_sh_置き場を環境変数で受け取らない場合_配置ディレクトリのconfigとvarとlogを既定にすること" {

@@ -15,6 +15,9 @@ HEADER_9="job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minute
 ROW_JOB001_9="JOB001,host-green-01,batch,/var/app/work,/opt/app/bin/job001.sh,[],60,ssh-key-green,map-v3"
 
 setup() {
+	# 仕様の例示のホスト名へ実際に接続しない(PATH の先頭に ssh のスタブを置く)
+	load runner_stubs
+	install_ssh_stub
 	HOME_DIR="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 	RUNNER="$HOME_DIR/runners/standard-runner.sh"
 	CONFIG_DIR="$BATS_TEST_TMPDIR/config"
@@ -52,7 +55,7 @@ run_green_runner() {
 	run --separate-stderr env -i "${env_args[@]}" "$RUNNER" --run-id "$run_id" "$@"
 }
 
-# 解決フェーズがまだ無い標準の slot runner は、正しい引数に仮の終了コード 6 を返して何も書かない。その状態を「未実装」として明示する
+# 解決フェーズが無かった頃の標準の slot runner は、正しい引数に終了コード 6 を返して何も書かなかった。その状態を「未実装」として明示する
 require_resolve_phase() {
 	local role_dir="$1"
 	if [ "$status" -eq 6 ] && [ ! -e "$role_dir/exitcode.txt" ] && [ ! -e "$RUNNER_LOG" ]; then
@@ -119,7 +122,7 @@ require_resolve_phase() {
 	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_9" "$ROW_JOB001_9"
 	local role_dir="$ARTIFACT_ROOT/facade/$RUN_ID_JOB001/green"
 
-	# Act(解決の後の段(execution-spec の保存・実装の実行)は後続の機能の担当。ここでは終了コードを判定しない)
+	# Act(解決の後の段(execution-spec の保存・実装の実行)は別のテストファイルの担当。ここでは終了コードを判定しない)
 	run_green_runner unset "$RUN_ID_JOB001" --job-id JOB001 --role green --mode background -- 20260830
 
 	# Assert(実行ログの行形式: {script} {run_id} {ローカル日時} {LEVEL} {message})
@@ -132,20 +135,22 @@ require_resolve_phase() {
 
 # ---- S4(tier 実装)で足したテスト ----
 
-@test "標準のslot runner_解決と保存に成功した場合_後続の段が無い間はroleディレクトリに成果物を書かず仮の終了コード6であること" {
-	# Arrange(実装の実行は後続の機能の担当。それまでの終わり方は実装で決めた前提)
+@test "標準のslot runner_解決と保存に成功した場合_実装を実行してroleディレクトリに成果物を揃え実装の終了コードで終わること" {
+	# Arrange(ジョブマップの行は SSH 実行。PATH の先頭の ssh のスタブが受けて終了コード 0 で終わる)
 	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_9" "$ROW_JOB001_9"
 	local role_dir="$ARTIFACT_ROOT/facade/$RUN_ID_JOB001/green"
 
 	# Act
 	run_green_runner unset "$RUN_ID_JOB001" --job-id JOB001 --role green --mode background
 
-	# Assert(解決の段は成功したときファイルを書かない。保存の段が run ディレクトリの execution-spec.json に自 slot の節を書く
-	# (UC「execution-spec.json を確定保存する」)。Runner Result(role ディレクトリ)は失敗時のみ)
-	[ "$status" -eq 6 ]
+	# Assert(保存の段が run ディレクトリの execution-spec.json に自 slot の節を書き(UC「execution-spec.json を確定保存する」)、
+	# 実行の段が Runner Result を揃える(UC「実装スクリプトを実行して Runner Result を出力する」))
+	[ "$status" -eq 0 ]
 	[ -z "$output" ]
 	[ -z "$stderr" ]
-	[ -z "$(ls -A "$role_dir")" ]
+	[ "$(cat "$role_dir/exitcode.txt")" = "0" ]
+	[ -f "$role_dir/started-at.txt" ] && [ -f "$role_dir/stdout.log" ] && [ -f "$role_dir/stderr.log" ]
+	[ "$(grep -c '^call$' "$RUNNER_STUB_SSH_RECORD")" = "1" ]
 	[ -f "$ARTIFACT_ROOT/facade/$RUN_ID_JOB001/execution-spec.json" ]
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "0" ]
 }
@@ -166,7 +171,12 @@ require_resolve_phase() {
 
 @test "標準のslot runner_blueのジョブマップの行のhostとuserが両方空の場合_実行ログのhostが-であること" {
 	# Arrange
-	write_job_map "$CONFIG_DIR/blue-job-map.csv" "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes" "JOB001,,,/var/app/work,/opt/app/bin/job001.sh,[],0"
+	# (ローカル実行になるため、作業ディレクトリと実装スクリプトは一時ディレクトリに実体を置く)
+	local work="$BATS_TEST_TMPDIR/work" impl="$BATS_TEST_TMPDIR/job001.sh"
+	mkdir -p "$work"
+	printf '%s\n' '#!/usr/bin/env bash' 'exit 0' >"$impl"
+	chmod +x "$impl"
+	write_job_map "$CONFIG_DIR/blue-job-map.csv" "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes" "JOB001,,,$work,$impl,[],0"
 	# 通常起動は facade と同じく RAPID_CROSSCHECK_MODE と自 slot の BLUE_IMPL を受け取る(UC「execution-spec.json を確定保存する」。無ければ保存の段で終了コード 2)
 	local -a env_args=(PATH="$PATH" RELAY_GATE_CONFIG_DIR="$CONFIG_DIR" RELAY_GATE_ARTIFACT_ROOT="$ARTIFACT_ROOT" RELAY_GATE_LOG_DIR="$LOG_DIR" RAPID_CROSSCHECK_MODE=off BLUE_IMPL=v1)
 
@@ -174,7 +184,7 @@ require_resolve_phase() {
 	run --separate-stderr env -i "${env_args[@]}" "$RUNNER" --run-id "$RUN_ID_JOB001" --job-id JOB001 --role blue --mode foreground
 
 	# Assert
-	[ "$status" -eq 6 ]
+	[ "$status" -eq 0 ]
 	grep -qE " INFO job map resolved job_id=JOB001 slot=blue host=- map_version=-\$" "$RUNNER_LOG"
 }
 

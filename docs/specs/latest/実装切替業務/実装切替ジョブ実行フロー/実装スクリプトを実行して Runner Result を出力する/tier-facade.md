@@ -50,7 +50,7 @@ slot runner の実行フェーズ: usecase(SSH またはローカル実行 → 3
 
 - **バリデーション**: 復元起動時は `slots.<role>` の必須フィールド(mode / host / user / script / work_dir / fixed_params。host / user はキーが存在し値は null 可。片方だけ null は不正)と run 単位の `params` を検証し、欠落は exitcode.txt=2 と stderr.log `error: execution-spec invalid path=... role=green missing=host` で終了。復元起動で `--` 以降に PARAM が 1 つでもあれば exitcode.txt=2 と stderr.log `error: params are not allowed with --execution-spec run_id=... role=...` で終了する(実装は起動しない)。RAPID_CROSSCHECK_MODE が off 以外のとき環境変数 `RAPID_CROSSCHECK_RUNNER` が未設定・実行不可なら実装を起動せず exitcode.txt=2 と stderr.log `error: option required option=RAPID_CROSSCHECK_RUNNER` / `error: file not executable key=RAPID_CROSSCHECK_RUNNER path=...` で終了する(契約 runner IF exit_codes 2)
 - **確認プロンプト**: なし
-- **冪等性**: 同じ run_id / role の成果物が既に確定(exitcode.txt あり)していれば実装を再実行せず、実行ログに WARN を出して既存の exitcode.txt の値で終了する(二重起動の防止。仮採用)。exitcode.txt が無く aborted.txt がある(中止済み)場合も実装を再実行せず、実行ログに `WARN slot already aborted run_id=... role=...` を出して終了コード 6(リランは background-rerun.sh で新 run_id にて行う)。started-at.txt だけがある(実行中または前回クラッシュ)場合、通常起動では上書きして再実行する(仮採用: 同一 run_id の再起動は運用上想定しないため保守的に再実行)。`--execution-spec` 指定の復元起動では二重起動とみなし exitcode.txt=2 と stderr.log `error: restored run already started run_id=... role=...` で終了する(契約 runner IF の idempotency / exit_codes 2)
+- **冪等性**: 同じ run_id / role の成果物が既に確定(exitcode.txt あり)していれば実装を再実行せず、実行ログに WARN を出して既存の exitcode.txt の値で終了する(二重起動の防止。仮採用)。exitcode.txt が無く aborted.txt がある(中止済み)場合も実装を再実行せず、実行ログに `WARN slot already aborted run_id=... role=...` を出して終了コード 6(リランは background-rerun.sh で新 run_id にて行う)。started-at.txt だけがある(実行中または前回クラッシュ)場合、通常起動では上書きして再実行する(仮採用: 同一 run_id の再起動は運用上想定しないため保守的に再実行)。このとき実装はそのときのジョブマップから解決した実行先で動き、保存済みの execution-spec.json の自 slot の節は使わない(CLI 契約 runner IF の idempotency)。`--execution-spec` 指定の復元起動では二重起動とみなし exitcode.txt=2 と stderr.log `error: restored run already started run_id=... role=...` で終了する(契約 runner IF の idempotency / exit_codes 2)
 - **エラーハンドリング**:
   - SSH 接続失敗(6)/ 実装の非 0: FAILED。3 ファイルを揃え、終了コードをそのまま返す
   - 3 ファイルの書き込み失敗: 実行ログに ERROR、終了コード 6。exitcode.txt が無い状態は hang-detector が上限超過でハング疑いとして拾う
@@ -111,13 +111,15 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
 
   Scenario: runner は SSH 経由で実装を実行し 3 ファイルを exitcode.txt を最後に公開する
     Given ローカルの sshd(または ssh をスタブする PATH)で host=localhost user=<現在ユーザー> script=<stdout に "done" を出し終了コード 0 のスクリプト> が実行できる
+    And 環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している
     When `<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background` を実行する
     Then 終了コード 0 で終了し、green/ に started-at.txt stdout.log stderr.log exitcode.txt が揃う
     And stdout.log は "done"、exitcode.txt は "0" の 1 行、.tmp ファイルは残っていない
     And 実行ログの "ssh exec finished run_id=20260830T113000-JOB001-3f9a1c2e role=green exit_code=0" は "runner result published" より前に出る
 
   Scenario: runner は SSH 接続失敗で exitcode.txt=6 と原因入り stderr.log を出す
-    Given host=127.0.0.1 port=9(接続拒否)を解決するジョブマップがある
+    Given host=127.0.0.1 user=<user> を解決するジョブマップがあり、その接続先への SSH 接続は失敗する(ssh が 255 で終わる)
+    And 環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している
     When `<runner> ... --role green --mode background` を実行する
     Then 終了コード 6 で終了し、exitcode.txt は "6"、stderr.log は "error: ssh failed host=127.0.0.1 user=<user> exit_code=6" を含む
 
@@ -141,20 +143,20 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
 
   Scenario: runner は RAPID_CROSSCHECK_MODE=background で slot_executions を RUNNING から SUCCEEDED に更新する
     Given 管理 DB の slot_executions に run_id slot=green status=RUNNING の行がある
-    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を起動する
+    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)
     When 実装が終了コード 0 で終了する
     Then slot_executions の該当行は status=SUCCEEDED exit_code=0 で completed_at が設定されている
 
   Scenario: runner は slot_executions の更新件数が 0 でも exitcode.txt の値で終了する
     Given 管理 DB の slot_executions に run_id slot=green の行が無い
-    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を起動する
+    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)
     When 実装が終了コード 0 で終了する
     Then 終了コード 0 で終了し、実行ログに "WARN management db not updated run_id=<run_id> role=green" が出る
     And slot_executions に行は作成されない
 
   Scenario: runner は RAPID_CROSSCHECK_MODE=background で rapid-crosscheck.env が無ければ exitcode.txt=2 で終了する
     Given RELAY_GATE_CONFIG_DIR/rapid-crosscheck.env が存在しない
-    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を起動する
+    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)
     When `<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background` を実行する
     Then 終了コード 2 で終了し、exitcode.txt は "2"、stderr.log に "error: config file not found path: <RELAY_GATE_CONFIG_DIR>/rapid-crosscheck.env" が出る
     And SSH コマンドは実行されない
@@ -180,14 +182,14 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
   Scenario: runner はリラン由来 run の background slot 終端で parallel_runs を COMPLETED にする
     Given 管理 DB の parallel_runs に run_id=20260830T150000-JOB001-9b8c7d6e parent_run_id=20260830T113000-JOB001-3f9a1c2e status=RUNNING の行と slot_executions の slot=green status=RUNNING の行がある
     And facade/20260830T150000-JOB001-9b8c7d6e/execution-spec.json の parent_run_id が非 null で slots.green.mode が background である
-    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を --execution-spec 付きで起動する
+    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を --execution-spec 付きで起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)
     When 実装が終了コード 0 で終了する
     Then slot_executions の該当行は status=SUCCEEDED、parallel_runs の該当行は status=COMPLETED で completed_at が設定されている
     And 実行ログに "parallel_run status changed from=RUNNING to=COMPLETED run_id=20260830T150000-JOB001-9b8c7d6e" が出る
 
   Scenario: runner は通常起動(parent_run_id=null)では parallel_runs を更新しない
     Given 管理 DB の parallel_runs に run_id parent_run_id=NULL status=RUNNING の行がある
-    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を --mode background で起動する
+    And 環境変数 RAPID_CROSSCHECK_MODE=background で runner を --mode background で起動する(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)
     When 実装が終了コード 0 で終了する
     Then parallel_runs の該当行は status=RUNNING のままである(COMPLETED は facade の中継 UC が行う)
 

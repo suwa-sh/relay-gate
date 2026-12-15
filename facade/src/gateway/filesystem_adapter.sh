@@ -115,6 +115,53 @@ filesystem_adapter_publish_file_with_mode() {
   fi
 }
 
+# 実装の出力を受ける一時ファイル(<name>.tmp)を空で用意する(実装の実行の前。書き込むのは起動した実装)。
+# 一時ファイルの名前と確定名が公開に使える名前であることを、実装を起動する前に確かめる(filesystem_adapter_publish_file と同じ条件)
+# 引数: file(確定名)
+# 戻り値: 0 … 用意した / 1 … 名前を使えない・作れない
+filesystem_adapter_prepare_tmp() {
+  local file="$1" tmp="$1$FILESYSTEM_ADAPTER_TMP_SUFFIX"
+  if ! filesystem_adapter_name_is_publishable "$tmp" || ! filesystem_adapter_name_is_publishable "$file" \
+    || { [ -e "$tmp" ] && [ ! -O "$tmp" ]; }; then
+    return 1
+  fi
+  { : >"$tmp"; } 2>/dev/null || return 1
+}
+
+# 用意した一時ファイル(<name>.tmp。実装の出力が入っている)を確定名へ mv で公開する。
+# mv の前に「一時ファイルがリンクでない自分の持つ通常のファイル」「確定名が公開に使える名前」を、mv の後に「確定名がリンクでない
+# 自分の持つ通常のファイル」を確かめる(mv は先がディレクトリだとその中へ移して成功を返す)。
+# 公開できなかったとき、一時ファイルは消さない(実装の出力を失わない)。確認の後に置かれたディレクトリの中へ移ったときは元の名前へ戻す
+# 引数: file(確定名)
+# 戻り値: 0 … 公開した / 1 … 公開できない
+filesystem_adapter_publish_tmp() {
+  local file="$1" tmp="$1$FILESYSTEM_ADAPTER_TMP_SUFFIX"
+  if [ -L "$tmp" ] || [ ! -f "$tmp" ] || [ ! -O "$tmp" ] || ! filesystem_adapter_name_is_publishable "$file"; then
+    return 1
+  fi
+  mv -f -- "$tmp" "$file" 2>/dev/null || return 1
+  if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -O "$file" ]; then
+    mv -f -- "$file/${tmp##*/}" "$tmp" 2>/dev/null
+    return 1
+  fi
+}
+
+# 一時ファイル(<name>.tmp)の末尾へ行を足す(公開の前。relay-gate 自身の error 行を実装の stderr の後ろへ足す)
+# 引数: file(確定名) line...
+# 戻り値: 0 … 足した / 1 … 一時ファイルが無い・書けない
+filesystem_adapter_append_tmp() {
+  local tmp="$1$FILESYSTEM_ADAPTER_TMP_SUFFIX"
+  shift
+  if [ -L "$tmp" ] || [ ! -f "$tmp" ] || [ ! -O "$tmp" ]; then
+    return 1
+  fi
+  # 実装の出力が改行で終わっていなければ、改行を 1 つ入れてから足す(足す行を 1 行として読めるようにする)
+  if [ -s "$tmp" ] && [ -n "$(tail -c 1 <"$tmp" 2>/dev/null)" ]; then
+    { printf '\n' >>"$tmp"; } 2>/dev/null || return 1
+  fi
+  { printf '%s\n' "$@" >>"$tmp"; } 2>/dev/null || return 1
+}
+
 # 実装を実行せずに終える runner の Runner Result を揃える: started-at.txt(起動時刻)、stdout.log(空)、
 # stderr.log(error 行。hint 行が続くことがある)、exitcode.txt の順に公開する。role ディレクトリが無ければ作る
 # 引数: role_dir started_at(UTC ISO 8601 秒精度 Z 付き) exit_code stderr_line...

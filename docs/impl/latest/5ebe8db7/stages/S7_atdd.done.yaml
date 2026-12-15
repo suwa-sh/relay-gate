@@ -1,0 +1,69 @@
+stage: S7
+uc_id: 5ebe8db7
+manifest_sha256: 2d6d3e4a8a86015d7c006071e8ca50fd2ab3d2a289aa5ab41012bfc28259f5a9
+manifest_projection: v2
+result: pass
+rerun: true
+rerun_reason: '2026-12-16 の仕様反映の後、同一 attempt 内でやり直した。受入基準の出典は変わっていないため、features/atdd/ は変えずに選択実行だけ行った'
+branch_slug: execute-implementation-and-publish-runner-result
+tiers:
+- tier-facade
+tier_impl_attempt: 1
+atdd_confirmed: true
+feature_changed: false
+steps_changed: false
+steps_changed_note: 'features/atdd/ とその steps/ は 1 ファイルも変えていない'
+tier_impl_changed: false
+atdd_scenarios:
+- SPEC-003-01-1
+- SPEC-003-01-2
+- SPEC-003-01-3
+- SPEC-003-02-1
+- SPEC-003-03-1
+- SPEC-003-04-1
+- SPEC-004-02-1
+- SPEC-004-04-3
+- SPEC-005-02-9
+- SPEC-005-04-1
+- SPEC-005-06-4
+- SPEC-011-06-3
+selection:
+  method: '一意タグ @atdd_{SPEC-ID}-{連番} の完全一致(cucumber tag expression の or 結合)。名前の部分一致フィルタは使わず、feature 全体も回していない'
+  tag_expression: '@atdd_SPEC-003-01-1 or @atdd_SPEC-003-01-2 or @atdd_SPEC-003-01-3 or @atdd_SPEC-003-02-1 or @atdd_SPEC-003-03-1 or @atdd_SPEC-003-04-1 or @atdd_SPEC-004-02-1 or @atdd_SPEC-004-04-3 or @atdd_SPEC-005-02-9 or @atdd_SPEC-005-04-1 or @atdd_SPEC-005-06-4 or @atdd_SPEC-011-06-3'
+  executed_tags_verified_by: 'cucumber JSON レポートから実行 Scenario の @atdd_ タグを抽出し、atdd_scenarios の 12 件と 1 対 1 で一致することと、Scenario ごとの step の状態を確かめた'
+run:
+  cwd: .
+  command: "npx cucumber-js --config cucumber.cjs features/atdd --tags '<selection.tag_expression>'"
+  exit_code: 0
+  summary: '12 scenarios (11 passed, 1 skipped), 72 steps (71 passed, 1 skipped)'
+  scenarios_expected: 12
+  scenarios_executed: 12
+  scenarios_passed: 11
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  selected_count_matches_atdd_scenarios: true
+  runs: 1
+skipped_scenarios:
+- scenario: SPEC-005-02-9
+  location: features/atdd/SPEC-005-02.feature:56
+  skipped_step: '新しい run_id で速報比較依頼が作成される'
+  reason: '依頼の作成は、依頼作成の機能 fe00211d の担当で、この機能では作らない(確定済みの判断)。それより前の step はすべて合格している'
+  unskip_condition: 'fe00211d が依頼の作成を作ると、同じ step が新しい run_id の依頼だけがあることを判定する'
+  refs:
+  - 'docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 4 の表'
+ci_union_regression:
+  scope: 'CI の選択(scripts/ci/atdd-tag-expression.js が出す、完了済みの機能の受入シナリオ)と、この機能の 12 件の和集合'
+  exit_code: 0
+  summary: '55 scenarios (54 passed, 1 skipped), 331 steps (330 passed, 1 skipped)'
+injections_note: '注入は前回の done のまま(docs/impl/latest/5ebe8db7/invalidated/20261216_024000_stage_invalidated_5ebe8db7_stale_after_spec_feedback_20261216/stages/S7_atdd.done.yaml の injections)。追加・変更なし。前提の新規抽出なし'
+spec_mismatch:
+  tier_impl_vs_spec: none
+not_verified:
+- 'Linux での実行(実行したのは macOS だけ)'
+- 'features/atdd 全体の実行(未着手の機能の step が未定義のため対象外)'
+issues: []
+issues_note: '新規起票なし'
+completed_at: '2026-12-16T03:08:07+09:00'
+completed_by: dist-impl-implement@0.15.0

@@ -1,14 +1,14 @@
 version: "1.0"
-event_id: "20261215_131000_feedback_impl_feedback_43850d68"
-created_at: "2026-12-15T13:10:00Z"
-source: "Spec 差分更新(design 無しモード。2026-12-15 の利用者決定 2 件の反映。2 件とも案 A)。(1) 共通ライブラリ lib/runner-spec.sh の保存の入口 finalize_execution_spec <script> <run_id> <job_id> <role> <mode> [PARAM...] を、自作の runner へ約束する入口として呼び方を定めた。呼ぶ前提(同じシェルで resolve_execution_target と runner_resolve_guard_existing_result が 0 を返した後)、読む環境変数、結果の受け取り方(戻り値 0 と RUNNER_SPEC_URI / 0 以外と RUNNER_SPEC_EXIT_CODE(2 または 6))、読み込みの性質(解決のライブラリを未読み込みなら一緒に読み、読み込み済みなら読み直さない。set / trap を変えず何も出さない)。後方互換を保つ対象。残りの 2 ファイル(runner-result.sh / runner-notify.sh)は対象外のまま(CLI 契約 runner IF の standard_runner.runner_spec_library。decisions/spec-decision-044)。(2) facade を介さない通常起動で RAPID_CROSSCHECK_MODE が未設定・空・範囲外なら、保存の段で設定検証エラーとして止める。exitcode.txt=2、execution-spec.json を作らず既存のファイルも変えない。stderr.log は error: option required option=RAPID_CROSSCHECK_MODE / error: invalid value env=RAPID_CROSSCHECK_MODE value=<値>、hint の行なし。検査の順は自 slot の *_IMPL → RAPID_CROSSCHECK_MODE で、既存の execution-spec.json を読むより先(UC「execution-spec.json を確定保存する」の tier-facade.md、CLI 契約の slot runner の exit_codes と environment。spec-decision-045)。元の方針資料(しくみ・利用イメージ)との照合: 共通ライブラリと facade を介さない起動は方針資料に記載が無く、食い違いは無い。off は運用者が feature flag で選ぶ値で、欠落を off とみなさない (2) は方針と合う。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location"
+event_id: "20261216_032000_feedback_restart_same_run_execution_target"
+created_at: "2026-12-16T03:20:00Z"
+source: "Spec 差分更新(design 無しモード。2026-12-16 の利用者決定(案 A)の反映。動き・操作・結果・受入基準は変えず、文章で明記するだけ)。同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で動き、保存済みの execution-spec.json の自 slot の節は使わず変えもしないこと、再起動の前にジョブマップを変更していると保存済みの節と実際に動かした実行先が食い違いうることを、CLI 契約 runner IF の idempotency と UC「execution-spec.json を確定保存する」の spec.md(概要・分岐条件「実行設定の確定条件」)/ tier-facade.md(クラッシュ耐性・ビジネスルール)に書いた。反証レビューの指摘で、実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget を使う(保存済みの節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足した(spec-decision-048)。既存のシナリオの When / Then、シナリオ名、受入基準(USDM)、RDRA は変えない。元の方針資料(しくみ)との照合: 方針の「リラン時の正本」は background-rerun.sh が新しい run_id で execution-spec.json から復元起動する経路を指し、同じ run_id の通常起動の再起動はリランに当たらない。保存済みの節を上書きしないので「job map を変更しても実行済み・リラン対象の設定を上書きしない」と食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: specs:20261216_015000_feedback_impl_feedback_5ebe8db7"
 design_available: false
-previous_event_ref: "20261123_201000_feedback_impl_feedback_7c41c7cd"
+previous_event_ref: "20261216_015000_feedback_impl_feedback_5ebe8db7"
 feedback_request:
-  feedback_request_id: "20261126_133210_impl_feedback_43850d68"
-  input_sha256: "3e5728c48d494f6f51c75a2cb7a346fb16f854385f41ddb4ca6e0e13e23e6e2a"
-  request_ids: ["CR-43850d68-001","CR-43850d68-002"]
-  work_unit_ids: ["CR-43850d68-001#1","CR-43850d68-002#1"]
+  feedback_request_id: "20261216_restart_same_run_execution_target"
+  input_sha256: "901e3d465e13a422e674a70576adcc20eef79dc765b6e733ab081587b93967a4"
+  request_ids: ["CR-5ebe8db7-003"]
+  work_unit_ids: ["CR-5ebe8db7-003#1"]
 
 use_cases:
   - business: "クロスチェック業務"
@@ -1104,11 +1104,27 @@ stats:
   bucs: 8
 
 review:
-  method: "差分更新(2026-12-15 の利用者決定 2 件: 共通ライブラリ lib/runner-spec.sh の呼び方、facade を介さない起動で RAPID_CROSSCHECK_MODE が届かない・範囲外の場合)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・契約の関係節・実装の説明欄の原文・確定済みの利用者決定を読み、規則の一意性・実装者が結果を 1 つに決められるか・既存の契約との整合・書き方の規約を照合した。修正はオーケストレータが行い、機械検証を再実行した"
+  method: "差分更新(2026-12-16 の利用者決定(案 A): 同じ run_id の通常起動の再起動で実装を動かす実行先を、いまの動きのまま明記する)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・CLI 契約 runner IF の idempotency と保存の入口の example・実装を起動する UC の記述・元の方針資料・確定済みの利用者決定を読み、追加した文言が 1 つの意味に読めるか・他の箇所に保存済みの節を使うと読める記述が残っていないか・既存の規則と食い違わないか・操作と結果が変わっていないかを照合した。修正はオーケストレータが行い、機械検証を再実行した"
   rounds: 2
   converged: true
-  final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: major 1 / minor 4(すべて fixed)。round 2: round 1 の 5 件の解消を確認、新規 0 件"
+  final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: major 1 / minor 2(すべて fixed。実装を起動する UC の図の文言、同 tier の冪等性の参照、再起動の条件を started-at.txt の有無によらない形に)。round 2: round 1 の 3 件の解消を確認、新規 minor 1(変更内容の説明の条件の書き方。fixed)"
   history:
+    - round: 1
+      event: "20261216_032000_feedback_restart_same_run_execution_target"
+      findings: "major 1 / minor 2(R-1〜R-3。すべて fixed)"
+      resolution: "_review/round-1.yaml の resolved"
+    - round: 2
+      event: "20261216_032000_feedback_restart_same_run_execution_target"
+      findings: "minor 1(R-4。fixed)"
+      resolution: "_review/round-2.yaml(blocker 0 / 未解決 major 0 で収束)"
+    - round: 1
+      event: "20261216_015000_feedback_impl_feedback_5ebe8db7"
+      findings: "major 1 / minor 3(R-1 deferred、R-2〜R-4 fixed)"
+      resolution: "_review/round-1.yaml の resolved"
+    - round: 2
+      event: "20261216_015000_feedback_impl_feedback_5ebe8db7"
+      findings: "0 件"
+      resolution: "_review/round-2.yaml(blocker 0 / 未解決 major 0 で収束)"
     - round: 1
       event: "20261215_131000_feedback_impl_feedback_43850d68"
       findings: "major 1 / minor 4(R-1〜R-5。すべて fixed)"

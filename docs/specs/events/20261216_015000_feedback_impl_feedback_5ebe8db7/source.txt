@@ -1,0 +1,24 @@
+Spec 差分更新(design 無しモード): 2026-12-16 の利用者決定 2 件を仕様へ反映した(dist-pipeline feedback mode。spec 単独)。シナリオの前提の文言だけを直し、操作と結果は変えない。上流(usdm / rdra / nfr / arch / infra)は今回どれも変わらない。
+
+feedback_request_id: 20261215_162640_impl_feedback_5ebe8db7
+input_sha256: 0aaea4e52d188c74ed5842f58b8635d8dd0b2ae13a7744415dca1e0db93fc68a
+request_ids: CR-5ebe8db7-001, CR-5ebe8db7-002
+direct_work_unit_ids: CR-5ebe8db7-001#1, CR-5ebe8db7-002#1
+causal_work_unit_ids: CR-5ebe8db7-001#1, CR-5ebe8db7-002#1
+packet: docs/pipeline/feedback-runs/20261215_162640_impl_feedback_5ebe8db7/stage-packets/spec.md
+trigger_event: specs:20261215_131000_feedback_impl_feedback_43850d68
+previous_event_ref: 20261215_131000_feedback_impl_feedback_43850d68
+
+CR-5ebe8db7-001#1(spec 直接所有): シナリオ「既存の節は上書きしない」の前提(案 A)。
+- UC「execution-spec.json を確定保存する」の spec.md のシナリオに前提「Runner Result はまだ公開されていない(前回の runner が保存の後・公開の前に停止した。green/ に exitcode.txt も aborted.txt もまだ無い)」を足した。操作と結果は変えない(aborted.txt も無いと書くのは、中止済み slot の再起動は二重起動の判定で 6 となり保存の段に届かないため。反証レビューの指摘)。
+- 同じ規則を確かめる tier-facade.md の場面「save_slot_spec_once は同 run 同 role で再起動しても節を増やさない」の前提に「green/ に exitcode.txt も aborted.txt もまだ無い」を足し、同じ tier の RAPID_CROSSCHECK_MODE が範囲外の再起動の場面の前提も同じ書き方にそろえた。
+- 受入基準 2 件目の文言は変えない(USDM / RDRA は不変)。シナリオ名も不変。判断記録: decisions/spec-decision-046。
+
+CR-5ebe8db7-002#1(spec 直接所有): 3 か所のシナリオの前提をジョブマップの列と起動の約束で表せる形に直した。
+- tier-facade「runner は SSH 接続失敗で exitcode.txt=6 と原因入り stderr.log を出す」: 旧「host=127.0.0.1 port=9(接続拒否)を解決するジョブマップがある」→ 新「host=127.0.0.1 user=<user> を解決するジョブマップがあり、その接続先への SSH 接続は失敗する(ssh が 255 で終わる)」。
+- spec.md「SSH 失敗でも 3 ファイルを揃える」: 旧「green のジョブマップが host=host-unreachable を解決する」→ 新「green のジョブマップが host=host-unreachable user=batch を解決する」。
+- tier-facade の RAPID_CROSSCHECK_MODE=background で起動する 5 場面: 起動の行に「(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)」を足した(off の場面の「(RAPID_CROSSCHECK_RUNNER は未設定)」とそろえた)。
+- 反証レビューの指摘で、tier-facade の SSH 接続失敗の場面と SSH 実行の成功の場面の前提に「環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している」を足した(通常起動の保存の段が必須とする値。同じ tier の ssh スタブの場面と同じ書き方)。
+- ジョブマップに port の列は足さない。CLI 契約(cli-command-contract.yaml)はシナリオの記述を含まないため変えない。判断記録: decisions/spec-decision-047。
+
+元の方針資料(tmp/RelayGateのしくみ.md / tmp/RelayGateの利用イメージ.md)との照合: 実行先(ホスト・実行ユーザー・スクリプトパス)はジョブマップで解決し、ポートの指定は方針に無い。execution-spec.json は run 開始時に一度だけ確定し、ジョブマップを変更しても上書きしないという記述とも食い違わない。

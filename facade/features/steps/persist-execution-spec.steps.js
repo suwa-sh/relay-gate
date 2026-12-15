@@ -6,8 +6,9 @@
 // World と Before / After は configure-feature-flags.steps.js のものを使う(ここには置かない)。
 // I/O 境界は実体で検証する(一時ディレクトリ・実ファイル・実プロセス):
 //   - バッククォートで runner IF の引数を書いた When: 標準の slot runner(facade/runners/standard-runner.sh)を、facade が渡すのと
-//     同じ環境変数と runner IF の引数で実プロセスとして起動する。保存の段の後の段(実装の実行)がまだ無いため、runner は保存に成功しても
-//     仮の終了コード 6 で終わる。成果物(execution-spec.json・lock・一時ファイル)・stderr.log・実行ログ・失敗時の終了コードで判定する
+//     同じ環境変数と runner IF の引数で実プロセスとして起動する。runner は保存に成功すると続けて実装を実行する
+//     (UC「実装スクリプトを実行して Runner Result を出力する」)ため、PATH の先頭に ssh のスタブを置き(support/runner-stubs.js)、
+//     仕様の例示のホスト名へ実際に接続しない。成果物(execution-spec.json・lock・一時ファイル)・stderr.log・実行ログ・失敗時の終了コードで判定する
 //   - 「… runner の保存フェーズを実行する」「保存フェーズを実行する」「… 同時に起動する」: 自作の runner と同じく、別の bash プロセスで
 //     共通ライブラリ lib/runner-resolve.sh と lib/runner-spec.sh を source し、標準の slot runner と同じ順(resolve_execution_target →
 //     runner_resolve_guard_existing_result → finalize_execution_spec)で関数を呼ぶ。保存の段の終了コードは finalize_execution_spec の
@@ -24,6 +25,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const stubs = require('./support/runner-stubs');
 
 const FACADE_HOME = path.resolve(__dirname, '../..');
 const STANDARD_RUNNER = path.join(FACADE_HOME, 'runners', 'standard-runner.sh');
@@ -131,10 +133,11 @@ function writeSpec(world, roles) {
   world.initialSpec = document;
 }
 
-// facade が runner へ渡すのと同じ環境変数(テストのプロセスの環境は引き継がない)。impl: 自 slot の *_IMPL(null は渡さない)
+// facade が runner へ渡すのと同じ環境変数(テストのプロセスの環境は引き継がない)。impl: 自 slot の *_IMPL(null は渡さない)。
+// PATH の先頭は ssh のスタブ(保存の後の実行の段が、仕様の例示のホスト名へ実際に接続しないようにする)
 function slotEnv(world, role, impl) {
   const env = {
-    PATH: process.env.PATH,
+    PATH: stubs.runnerPath(world),
     RELAY_GATE_CONFIG_DIR: world.configDir,
     RELAY_GATE_ARTIFACT_ROOT: artifactRoot(world),
     RELAY_GATE_LOG_DIR: logDir(world),
@@ -332,10 +335,6 @@ Given(
 
 Given(literal('execution-spec.json に slots.blue(host=host-blue-01)だけがある'), function () {
   writeSpec(this, ['blue']);
-});
-
-Given(literal('execution-spec.json に slots.green(host=host-green-01)がある'), function () {
-  writeSpec(this, ['green']);
 });
 
 Given(literal('ジョブマップの host を host-green-02 に変更した'), function () {
@@ -575,7 +574,7 @@ Then(literal('終了コード 6 で終了し、実行ログに "ERROR execution-
 // 追加分: 保存前の環境変数の検査(RAPID_CROSSCHECK_MODE の未設定・空・範囲外、*_IMPL との検査の順、自 slot の節がある再起動)4 件と、
 // 共通ライブラリ lib/runner-spec.sh の呼び方(CLI 契約 runner IF の standard_runner.runner_spec_library)2 件。
 //   - 環境変数の検査の 4 件: 「facade.sh を介さない起動」の終了コードを見るため、どれも標準の slot runner を実プロセスとして起動する
-//     (「… runner の保存フェーズを … で実行する」も同じ。保存の段で止まるので、後続の段の仮の終了コード 6 には届かない)
+//     (「… runner の保存フェーズを … で実行する」も同じ。保存の段で止まるので、後続の実行の段には届かない)
 //   - 呼び方の 2 件: 自作の runner と同じく、別の bash プロセスで共通ライブラリを source して契約の呼び方で関数を呼ぶ。
 //     Given は呼び出しの並びを控えるだけで、When が 1 つの bash プロセスで解決 → 二重起動の判定 → 保存の入口を続けて呼ぶ
 //     (関数の結果はシェルの変数なので、同じシェルで呼ぶ必要がある)。結果はプロセスの stdout ではなく結果ファイルへ書く
@@ -722,10 +721,11 @@ Given(literal('execution-spec.json に slots.blue だけがある(rapid_crossche
   rememberSpecText(this);
 });
 
-Given(literal('execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt はまだ無い'), function () {
+Given(literal('execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt も aborted.txt もまだ無い'), function () {
   writeSpec(this, ['green']);
   fs.mkdirSync(path.join(runDir(this), 'green'), { recursive: true });
   assert.equal(fs.existsSync(greenFile(this, 'exitcode.txt')), false);
+  assert.equal(fs.existsSync(greenFile(this, 'aborted.txt')), false);
   rememberSpecText(this);
 });
 

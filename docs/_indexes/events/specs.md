@@ -34,3 +34,5 @@
 | 2026-11-16 02:10:00 | [20261116_021000_feedback_standard_runner_job_map_location](../../specs/events/20261116_021000_feedback_standard_runner_job_map_location) |
 | 2026-11-23 20:10:00 | [20261123_201000_feedback_impl_feedback_7c41c7cd](../../specs/events/20261123_201000_feedback_impl_feedback_7c41c7cd) |
 | 2026-12-15 13:10:00 | [20261215_131000_feedback_impl_feedback_43850d68](../../specs/events/20261215_131000_feedback_impl_feedback_43850d68) |
+| 2026-12-16 01:50:00 | [20261216_015000_feedback_impl_feedback_5ebe8db7](../../specs/events/20261216_015000_feedback_impl_feedback_5ebe8db7) |
+| 2026-12-16 03:20:00 | [20261216_032000_feedback_restart_same_run_execution_target](../../specs/events/20261216_032000_feedback_restart_same_run_execution_target) |

@@ -1,0 +1,27 @@
+event_id: 20261216_040000_s5_verify_completed_5ebe8db7_tier_facade_a1_rerun
+type: stage_completed
+uc_id: 5ebe8db7
+stage: S5
+tier: tier-facade
+attempt: 1
+payload:
+  result: pass
+  manifest_sha256: 2d6d3e4a8a86015d7c006071e8ca50fd2ab3d2a289aa5ab41012bfc28259f5a9
+  manifest_projection: v2
+  open_blockers: 0
+  summary:
+    blocker: 0
+    major: 9
+    minor: 24
+  assumptions_sha256: 92fc9c3f1fc8582b4d9d0b38dca8710eaa88a92540434c0cfb105d1e44adec40
+  assumption_verdicts_sha256: 75ef70165e4b6dc6f52be4278ebc1f0757afaafaee357962fc95cb02935d50d6
+  assumption_verdicts_summary:
+    consistent: 3
+    spec_absent: 24
+    contradicts: 0
+    unlisted: 0
+  requires_answer: 9
+  done: docs/impl/latest/5ebe8db7/stages/attempt-1/S5_verify.tier-facade.done.yaml
+  findings: docs/impl/latest/5ebe8db7/stages/attempt-1/S5_verify.tier-facade.findings.yaml
+  note: 'verifier gpt-6-astra via codex exec (sandbox off for the temp PostgreSQL tests; write-set checked with git status: done / findings only). 1 format-only fix round: A-008 assumption rewritten as a plain scalar so that the bundled parser reads it verbatim; verdicts and severities unchanged'
+created_at: '2026-12-16T04:00:00+09:00'

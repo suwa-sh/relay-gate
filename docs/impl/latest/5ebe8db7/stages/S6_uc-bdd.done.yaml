@@ -1,0 +1,77 @@
+stage: S6
+uc_id: 5ebe8db7
+manifest_sha256: 2d6d3e4a8a86015d7c006071e8ca50fd2ab3d2a289aa5ab41012bfc28259f5a9
+manifest_projection: v2
+result: pass
+rerun: true
+rerun_reason: '2026-12-16 の仕様反映でシナリオの Given の文面が変わったため、同一 attempt 内でやり直した'
+branch_slug: execute-implementation-and-publish-runner-result
+tiers:
+- tier-facade
+tier_impl_attempt: 1
+source: 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#E2E完了条件(BDD)'
+feature: features/uc/execute-implementation-and-publish-runner-result.feature
+feature_changed: false
+feature_changed_note: 'S2 の再実行で差し替え済みの feature 本文は変えていない'
+steps:
+- features/uc/steps/execute-implementation-and-publish-runner-result.steps.js
+- features/uc/steps/persist-execution-spec.steps.js
+steps_changed: true
+steps_changed_note: '新しい文面の Given 2 件へ中身を移し、使われなくなった古い文面の定義 1 件と not implemented の仮定義 2 件を消した。SSH 失敗の Given は user=batch を文面から受ける形にした。公開済み 3 ファイルの削除は、保存済みの Given から「Runner Result はまだ公開されていない」の Given へ移し、exitcode.txt と aborted.txt が無いこと・保存済みの節が変わっていないことの確認を足した。判定(Then)は変えていない'
+tier_impl_changed: false
+target_feature_run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc/execute-implementation-and-publish-runner-result.feature
+  exit_code: 0
+  summary: '15 scenarios (14 passed, 1 skipped), 114 steps (113 passed, 1 skipped)'
+  scenarios_total: 15
+  scenarios_passed: 14
+  scenarios_skipped: 1
+  scenarios_failed: 0
+run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc
+  exit_code: 0
+  summary: '124 scenarios (123 passed, 1 skipped), 943 steps (942 passed, 1 skipped)'
+  scenarios_total: 124
+  scenarios_passed: 123
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  runs: 1
+  steps_note: '前回より step が 1 件多いのは、仕様反映で「既存の節は上書きしない」に Given が 1 行足されたため'
+previous_run_summary: '124 scenarios (123 passed, 1 skipped), 942 steps (941 passed, 1 skipped)'
+fixed_scenarios:
+- scenario: 'SSH 失敗でも 3 ファイルを揃える(SPEC-003-02)'
+  location: features/uc/execute-implementation-and-publish-runner-result.feature:77
+- scenario: '既存の節は上書きしない(SPEC-004-03)'
+  location: features/uc/persist-execution-spec.feature:34
+skipped_scenarios:
+- scenario: 'RAPID_CROSSCHECK_MODE=foreground でも background と同じく slot_executions を更新し完了通知を送る(SPEC-005-04)'
+  location: features/uc/execute-implementation-and-publish-runner-result.feature:65
+  reason: 'Then の前半(slot_executions の該当行が SUCCEEDED)はこの機能の担当で、判定して合格している。後半の完了通知の送信は、完了通知の機能 71e88789 の担当で、この機能では作らない(確定済みの判断)。送信先に通知が届いていない間だけ skipped を返す'
+  unskip_condition: '71e88789 が送信を作ると、同じ step が送信先に green-completed が届いていることを判定する'
+  refs:
+  - 'docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 2 の #10'
+injections_changed:
+  removed:
+  - what: '「既存の節は上書きしない」で、公開済み 3 ファイルを step が黙って消す読み替え'
+    note: '仕様の Given に書かれたので、ハーネス注入ではなく Given の実装になった(起票していた docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md の提案が仕様に入った)'
+  - what: 'SSH 失敗の Given に無かった user を batch で補う読み替え'
+    note: '仕様の Given に user=batch が書かれた'
+  unchanged_note: 'ほかの注入(復元起動・リラン由来の run・中止・完了通知の送信先のスタブ)は前回の done のまま。根拠のコメントも変えていない。前提の新規抽出なし'
+previous_done: docs/impl/latest/5ebe8db7/invalidated/20261216_024000_stage_invalidated_5ebe8db7_stale_after_spec_feedback_20261216/stages/S6_uc-bdd.done.yaml
+spec_mismatch:
+  tier_impl_vs_spec: none
+  note: 'tier-facade の実装と、この機能の仕様の食い違いは見つかっていない'
+handover_to_atdd:
+- 'features/atdd/ は変えていない。この段では受入テストを流していない'
+not_added: '時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない'
+not_verified:
+- 'Linux での実行(実行したのは macOS だけ)'
+- 'テストのプロセスの PATH に見張りの ssh を置く漏れ確認は、今回は流し直していない(runner の起動経路は変えていない)'
+issues: []
+issues_note: '新規起票なし'
+completed_at: '2026-12-16T03:06:42+09:00'
+completed_by: dist-impl-implement@0.15.0

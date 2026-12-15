@@ -350,8 +350,9 @@ When(
     assertExit(this, 0);
     assertStdoutIncludes(this, `green_runner: ${SPEC_GREEN_NEXT_RUNNER}`);
     // 配置した relay-gate の facade.sh(一時ディレクトリの /opt/relay-gate/bin/facade.sh)を、ジョブ定義どおり facade.sh JOB001 で起動する。
-    // blue は標準の slot runner のまま(今できるのはジョブマップの解決まで。実装の実行は後続 UC で、解決に成功した後は仮の終了コードで
-    // 終わるため facade の終了コードが 0 にならない。終了コードは判定しない)
+    // blue は標準の slot runner のまま(解決・保存の後に実装を実行する)。ジョブマップは仕様の例示のローカル実行の行で、例示の
+    // 作業ディレクトリ(/var/app/work)は実在しないため実装の起動に失敗し、blue の終了コードは 0 にならない。この Scenario が見るのは
+    // 差し替えた green の側なので、facade の終了コードは判定しない
     runFacadeWithEnv(this, ['JOB001'], path.join(home, 'bin', 'facade.sh'));
   },
 );

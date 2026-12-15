@@ -79,7 +79,7 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
 - **クラッシュ耐性**:
   - lock 取得後・`mv` 前に落ちた場合: `.tmp` と `lock` が残る。確定名は変更されていない(前の内容のまま、または未作成)。次の runner が lock の mtime(60 秒超)で残留を検出して強制取得し、`.tmp` は上書きする
   - `mv` 後・`rmdir` 前に落ちた場合: 確定名は正しい。lock 残留は同様に回収される
-  - 同一 run_id での再起動: 自 slot 節があれば何もしないため安全
+  - 同一 run_id での再起動: 自 slot 節があれば何もしないため安全。保存の後・公開の前に停止した runner(`exitcode.txt` も `aborted.txt` も無い。`started-at.txt` があるかどうかによらない)を同じ run_id / role で通常起動すると、保存の段は保存済みの節を読み戻さず `EXECUTION_TARGET_*` を書き換えないので、実装は解決の段がそのときのジョブマップから解決した実行先で動く。再起動の前にジョブマップを変更していると、保存済みの節と実際に動かした実行先が食い違いうる(CLI 契約 runner IF の idempotency)
 
 ## 設定契約
 
@@ -122,6 +122,7 @@ run 単位キー:
 ## ビジネスルール
 
 - run 開始時に自 slot の節を一度だけ保存し、以後ジョブマップを変更しても上書きしない(条件: 実行設定の確定条件)
+- 同じ run_id / role の通常起動の再起動では、保存済みの節は実装の起動に使わず変えもしない。実装はそのときのジョブマップから解決した実行先で動くため、再起動の前にジョブマップを変更していると保存済みの節と食い違いうる(条件: 実行設定の確定条件)
 - 認証情報は参照名だけを保存する。credential_ref 列の値は加工せずに転記し、鍵ファイルの中身などを relay-gate が読んで書くことはない(条件: 認証情報の非保存)
 - lock で排他し、一時ファイルへ書いてから確定名へリネームする(条件: 成果物公開判定)
 - `--execution-spec` 指定の復元起動では保存しない(条件: リランの実行設定復元)
@@ -158,7 +159,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     And run_id / job_id / params は変わっていない
 
   Scenario: save_slot_spec_once は同 run 同 role で再起動しても節を増やさない
-    Given execution-spec.json に slots.green(host=host-green-01)がある
+    Given execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt も aborted.txt もまだ無い
     And ジョブマップの host を host-green-02 に変更した
     When 同じ run_id で green runner の保存フェーズを実行する
     Then 終了コード 0 で、slots.green.host は host-green-01 のままで slots.green は 1 つだけである
@@ -221,7 +222,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     And exitcode.txt は "2" の 1 行で、facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json は存在しない
 
   Scenario: 保存フェーズは自 slot の節が既にある再起動でも RAPID_CROSSCHECK_MODE が範囲外なら終了コード 2 で終了する
-    Given execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt はまだ無い
+    Given execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt も aborted.txt もまだ無い
     When 同じ run_id で green runner の保存フェーズを GREEN_IMPL=green-1.4.0 RAPID_CROSSCHECK_MODE=maybe で実行する
     Then 終了コード 2 で終了し、stderr.log は "error: invalid value env=RAPID_CROSSCHECK_MODE value=maybe" の 1 行である
     And execution-spec.json の内容は変わらず、実行ログに "execution-spec slot already exists" は出ない

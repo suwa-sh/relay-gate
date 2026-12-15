@@ -1,0 +1,37 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-048"
+title: "同じ run_id の通常起動の再起動では、実装をそのときのジョブマップの解決結果で動かし、保存済みの節は使わず変えないことを明記する"
+status: "approved"
+generated_at: "2026-12-16T03:20:00Z"
+context: |
+  - slot runner は 1 回の起動で「実行先の解決 → execution-spec.json の保存 → 実装の実行 → Runner Result の公開」まで進む。
+  - 保存の後・公開の前に停止した runner(started-at.txt だけがあり、exitcode.txt も aborted.txt も無い)を同じ run_id / role で通常起動すると、解決の段がそのときのジョブマップから実行先(EXECUTION_TARGET_*)を解決し、保存の段は自 slot の節が既にあるので何もしない(execution-spec slot already exists を出す)。実装は CLI 契約の保存の入口(finalize_execution_spec)の example のとおり EXECUTION_TARGET_* で起動する。
+  - この動きは 2026-12-16 午前の変更より前から仕様にある(started-at.txt だけがある場合の通常起動の上書き再実行)。ただし、実装を動かす実行先が保存済みの節ではなく、そのときのジョブマップの解決結果であることは、文章で書かれていなかった。再起動の前にジョブマップを変更していると、実際に動かした実行先と保存済みの節が食い違う。
+  - 2026-12-16 午前の差分更新の反証レビューでこの不足が指摘され、利用者は 2026-12-16 に、A: いまの動きのまま明記する / B: 保存済みの節で再実行する / C: 設定エラーにする、を比べたうえで A を選んだ。
+  - 元の方針資料(しくみ)は「execution-spec.json は run 開始時に一度だけ確定し、リラン時の正本として使用する」「job map を変更しても、実行済みまたはリラン対象の設定を上書きしない」と書く。
+decision: |
+  1. CLI 契約 runner IF の idempotency に、次を書き足す。動き・操作・結果は変えない。
+     - 同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。保存の後に止まり started-at.txt だけがある場合も、started-at.txt を書く前に止まった場合も同じ。Step6.5 反証レビューの指摘で条件を広げて書いた)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で起動する。
+     - 保存済みの自 slot の節は実装の起動に使わず、変えもしない(finalize_execution_spec は節が既にあっても EXECUTION_TARGET_* を書き換えない)。
+     - そのため、再起動の前にジョブマップを変更していると、保存済みの節と実際に動かした実行先が食い違いうる。
+     - この再起動は、新しい run_id で execution-spec.json から復元して起動するリラン(background-rerun.sh)には当たらない。
+  2. UC「execution-spec.json を確定保存する」の spec.md の概要と分岐条件「実行設定の確定条件」、tier-facade.md のクラッシュ耐性(同一 run_id での再起動)とビジネスルールに、同じ内容を書く。
+     - 実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」でも同じ意味に読めるよう、spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget(EXECUTION_TARGET_*)を使う(保存済みの execution-spec.json の節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足す(Step6.5 反証レビューの指摘。旧い図の「保存済み spec を使う」は再起動で保存済みの節を使うと読めたため)。動きは変えない。
+  3. シナリオ「既存の節は上書きしない」と tier の再起動の場面の操作(When)と結果(Then)、受入基準(USDM)の文言、RDRA は変えない。シナリオ名も変えない。
+  4. 保存済みの節で再実行したいときの手段の案内は書かない。復元起動は完了済み・中止済みの background slot だけを対象にしており、保存の後・公開の前に止まった slot(RUNNING と導出される)には使えないため、案内すると事実と合わない場面がある。
+  5. 元の方針資料との照合:
+     - 方針資料の「リラン」は、background-rerun.sh が新しい run_id を発行し、元の execution-spec.json から復元して起動する経路を指す。同じ run_id の通常起動の再起動はリランに当たらず、「リラン時の正本」の記述の対象外である。
+     - 案 A は保存済みの節を上書きしないため、「job map を変更しても、実行済みまたはリラン対象の設定を上書きしない」と食い違わない。再起動の後にこの run をリランすれば、復元起動は保存済みの節(最初に確定した設定)を正本として使う。
+consequences:
+  positive:
+    - "同じ run_id の再起動で実装を動かす実行先が、CLI 契約と UC の仕様から 1 つに読み取れる。方針資料の「リラン時の正本」から保存済みの節で再実行すると読み違えることを防ぐ"
+    - "動き・操作・結果が変わらないため、実装とテストの変更が要らない"
+  negative:
+    - "再起動の前にジョブマップを変更すると、execution-spec.json の自 slot の節と実際に動かした実行先が食い違う。この食い違いは仕様として受け入れ、検出や警告はしない"
+alternatives_considered:
+  - name: "B: 再起動では保存済みの節の値で実装を起動し直す"
+    reason_rejected: "動きと結果が変わり、実装とテストの変更が要る。利用者決定(2026-12-16)は案 A"
+  - name: "C: 再起動でジョブマップの解決結果が保存済みの節と食い違えば設定エラーにする"
+    reason_rejected: "新しいエラーの場面と終了コードの扱いが増え、動きが変わる。利用者決定(2026-12-16)は案 A"

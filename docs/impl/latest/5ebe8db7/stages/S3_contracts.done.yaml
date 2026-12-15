@@ -1,0 +1,15 @@
+stage: S3
+uc_id: 5ebe8db7
+manifest_sha256: 2d6d3e4a8a86015d7c006071e8ca50fd2ab3d2a289aa5ab41012bfc28259f5a9
+manifest_projection: v2
+result: pass
+contracts_verified:
+- id: management-db
+  type: rdb-schema
+  result: pass
+  lock_fresh: true
+  input_sha256: bbe77902949f155ada1a352661e41cc16409fa58b4076cde648cb028b5de11ac
+  uc_scope_check: pass
+  detail: '_model-summary.yaml tables: slot_executions UPDATE (status, exit_code, completed_at; where run_id, slot, status) and parallel_runs UPDATE (status, completed_at; where run_id, status). all columns exist in the source and both tables are in the contract scope. re-verified on 2026-12-16: rdb-schema.yaml, contracts.lock.yaml and _model-summary.yaml are byte-identical to the previous check'
+completed_at: '2026-12-16T03:01:00+09:00'
+completed_by: dist-impl-run@0.15.0

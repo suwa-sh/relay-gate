@@ -20,6 +20,9 @@ HEADER_LOCAL_5="job_id,work_dir,script,fixed_params,hang_detect_limit_minutes"
 ROW_BLUE_LOCAL_5="JOB001,/var/legacy/work,/opt/legacy/bin/job001.sh,[],0"
 
 setup() {
+	# 仕様の例示のホスト名へ実際に接続しない(PATH の先頭に ssh のスタブを置く)
+	load runner_stubs
+	install_ssh_stub
 	HOME_DIR="$(cd "$BATS_TEST_DIRNAME/../.." && pwd)"
 	RUNNER="$HOME_DIR/runners/standard-runner.sh"
 	CONFIG_DIR="$BATS_TEST_TMPDIR/config"
@@ -63,7 +66,7 @@ run_slot_runner() {
 	run --separate-stderr env -i "${env_args[@]}" "$RUNNER" --run-id "$RUN_ID" --role "$role" "$@"
 }
 
-# 保存フェーズがまだ無い標準の slot runner は、解決に成功すると仮の終了コード 6 を返し、execution-spec.json に自 slot の節を書かない。
+# 保存フェーズが無かった頃の標準の slot runner は、解決に成功すると終了コード 6 を返し、execution-spec.json に自 slot の節を書かなかった。
 # その状態を「未実装」として明示する
 require_save_phase() {
 	local role="$1"
@@ -176,6 +179,28 @@ spec_has() {
 	fi
 	[ "$(cat "$SPEC_FILE")" = "$before" ]
 	grep -qE "^standard-runner\.sh $RUN_ID [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} INFO execution-spec slot already exists run_id=$RUN_ID role=green\$" "$RUNNER_LOG"
+}
+
+@test "保存フェーズ_節が保存済みでstarted-at_txtだけがある再起動の場合_保存済みの節を使わずそのときのジョブマップの実行先でSSH実行し節を変えないこと" {
+	# Arrange(前回の runner は保存の後・公開の前に止まった: 節は host-green-01、started-at.txt だけがある。その後ジョブマップを host-green-02 に変えた)
+	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_9" "JOB001,host-green-02,batch,/var/app/work,/opt/app/bin/job001.sh,[],60,ssh-key-green,map-v4"
+	mkdir -p "$RUN_DIR/green"
+	printf '%s\n' "{\"schema_version\": \"1\", \"run_id\": \"$RUN_ID\", \"parent_run_id\": null, \"job_id\": \"JOB001\", \"params\": [], \"rapid_crosscheck_mode\": \"off\", \"slots\": {\"green\": {\"mode\": \"background\", \"host\": \"host-green-01\", \"user\": \"batch\", \"script\": \"/opt/app/bin/job001.sh\", \"work_dir\": \"/var/app/work\", \"fixed_params\": [], \"hang_detect_limit_minutes\": 60, \"credential_ref\": \"ssh-key-green\", \"map_version\": \"map-v3\", \"impl_version\": \"green-1.4.0\", \"finalized_at\": \"2026-08-30T11:30:00Z\"}}}" >"$SPEC_FILE"
+	printf '%s\n' "2026-08-30T11:30:05Z" >"$RUN_DIR/green/started-at.txt"
+	local before
+	before="$(cat "$SPEC_FILE")"
+
+	# Act
+	run_slot_runner green green-1.4.0 --job-id JOB001 --mode background
+
+	# Assert(契約 runner IF の idempotency: 実行先はそのときのジョブマップから解決したもの。保存済みの節は読まず変えない)
+	[ "$status" -eq 0 ]
+	[ "$(grep -c '^call$' "$RUNNER_STUB_SSH_RECORD")" = "1" ]
+	grep -qxF "arg=batch@host-green-02" "$RUNNER_STUB_SSH_RECORD"
+	run ! grep -qF "host-green-01" "$RUNNER_STUB_SSH_RECORD"
+	[ "$(cat "$SPEC_FILE")" = "$before" ]
+	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
+	grep -qE " INFO ssh exec started run_id=$RUN_ID role=green host=host-green-02 user=batch " "$RUNNER_LOG"
 }
 
 @test "保存フェーズ_自slotのGREEN_IMPLが未設定の場合_stderr_logにoption requiredを書いて終了コード2で節を書かないこと" {

@@ -1,0 +1,24 @@
+event_id: 20261215_190000_s9_review_generated_5ebe8db7
+type: stage_completed
+uc_id: 5ebe8db7
+stage: S9
+payload:
+  result: pass
+  manifest_sha256: 8a6e07d43bd07869435611825f4e093e16f596def6dcf77cc0665e761947e73c
+  manifest_projection: v2
+  feedback_review_evidence:
+    feedback_id: 20261215_162640_impl_feedback_5ebe8db7
+    draft_sha256: 0aaea4e52d188c74ed5842f58b8635d8dd0b2ae13a7744415dca1e0db93fc68a
+    request_count: 2
+    note: S8 done の feedback_request と照合した。draft_sha256 は docs/impl/latest/5ebe8db7/feedback/draft.md を shasum -a 256 で計算した値で、S8 done の値と一致。HTML の付録 2 に下書きの全文をそのまま載せた
+  implementation_review_evidence:
+    gate_result: 6/6 pass
+    open_blocker_count: 0
+    open_major_count: 7
+    assumption_evidence_sha256: 746b9bc9f1103e7eafc883de003f6ab32b787144ca380bb591b24229076b9b64
+    note: assumption_evidence_sha256 は validateAssumptions.js evidence tier-facade(attempt 1 の S5 done の assumptions_sha256 と assumption_verdicts_sha256)の出力値
+    gate_note: 6 ゲート = format / lint / tdd / bdd_tier(S4・S5 done)、uc_bdd(S6 done)、atdd(S7 done)。uc_bdd と atdd は保留(skipped)各 1 件を含む pass
+    open_major_note: major 7 件(F-008 / F-013 / F-015 / F-016 / F-017 / F-018 / F-023)は、回答必須の前提 7 件の確認記録(spec_absent)と同じもの
+  feedback_request_count: 2
+  open_blocker_count: 0
+created_at: '2026-12-15T16:41:06+09:00'

@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# repository: RunnerResultRepository(成果物ディレクトリ facade/<run_id>/<role>/ の Runner Result: started-at.txt と 3 ファイル)。
+# 仕様: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/
+#       tier-facade.md「出力契約」(成果物の表 / 状態導出規則)「UC ロジック」(クラッシュ耐性: mv の順序 stdout.log → stderr.log → exitcode.txt)/
+#       spec.md「分岐条件一覧」(成果物公開判定 / slot 実行の状態導出規則)/
+#       _cross-cutting/api/cli-command-contract.yaml artifact_layout(publish_rule / files)
+# この層はメッセージを出さない(実行ログは usecase が書く)。
+# 依存: domain/slot_execution.sh, gateway/filesystem_adapter.sh(呼び出し元が先に source する)
+
+# 実装の出力を受ける一時ファイル(runner_result_repo_open が用意する)
+RUNNER_RESULT_REPO_STDOUT_TMP=""
+RUNNER_RESULT_REPO_STDERR_TMP=""
+
+# started-at.txt が既にあるか(復元起動の二重起動の判定)
+# 引数: role_dir
+runner_result_repo_is_started() {
+  [ -e "$1/$FILESYSTEM_ADAPTER_STARTED_AT_FILE" ] || [ -L "$1/$FILESYSTEM_ADAPTER_STARTED_AT_FILE" ]
+}
+
+# 実装の実行の直前: role ディレクトリが無ければ作り、started-at.txt を公開して、実装の stdout / stderr を受ける一時ファイルを用意する。
+# 前回の途中の成果物(started-at.txt・一時ファイル・stdout.log / stderr.log)は置き換える
+# 引数: role_dir started_at(UTC ISO 8601 秒精度 Z 付き)
+# 戻り値: 0 … 用意した(RUNNER_RESULT_REPO_STDOUT_TMP / RUNNER_RESULT_REPO_STDERR_TMP に一時ファイル)/ 1 … 作れない・書けない
+# shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
+runner_result_repo_open() {
+  local role_dir="$1" started_at="$2"
+  RUNNER_RESULT_REPO_STDOUT_TMP=""
+  RUNNER_RESULT_REPO_STDERR_TMP=""
+  mkdir -p -- "$role_dir" 2>/dev/null || return 1
+  filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STARTED_AT_FILE" "$started_at" || return 1
+  local name
+  for name in "$FILESYSTEM_ADAPTER_STDOUT_FILE" "$FILESYSTEM_ADAPTER_STDERR_FILE"; do
+    filesystem_adapter_prepare_tmp "$role_dir/$name" || return 1
+    # 前回の途中で公開済みの確定名(exitcode.txt が無いまま残った stdout.log / stderr.log)は消す
+    # (実行中に、今回の実行のものでない確定名を読ませない。通常のファイルであることは上で確かめ済み)
+    if [ -e "$role_dir/$name" ]; then
+      rm -f -- "$role_dir/$name" 2>/dev/null || return 1
+    fi
+  done
+  RUNNER_RESULT_REPO_STDOUT_TMP="$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE$FILESYSTEM_ADAPTER_TMP_SUFFIX"
+  RUNNER_RESULT_REPO_STDERR_TMP="$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE$FILESYSTEM_ADAPTER_TMP_SUFFIX"
+}
+
+# 公開の前に、stderr.log になる一時ファイルの末尾へ relay-gate 自身の error 行を足す(SSH 失敗の原因)
+# 引数: role_dir line...
+runner_result_repo_append_stderr() {
+  local role_dir="$1"
+  shift
+  filesystem_adapter_append_tmp "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$@"
+}
+
+# 条件「成果物公開判定」: 3 ファイルを stdout.log → stderr.log → exitcode.txt の順に確定名へ公開する
+# (exitcode.txt の存在が 3 ファイル完備の合図)
+# 引数: role_dir exit_code
+# 戻り値: 0 … 公開した / 1 … どれかを公開できない(exitcode.txt は公開していない)
+runner_result_repo_publish() {
+  local role_dir="$1" exit_code="$2"
+  filesystem_adapter_publish_tmp "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" || return 1
+  filesystem_adapter_publish_tmp "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" || return 1
+  filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1
+}
+
+# 実装を実行せずに終える Runner Result を、既にある started-at.txt を書き換えずに揃える(復元起動の二重起動の報告。
+# started-at.txt は先に起動した runner のもの): stdout.log(空)、stderr.log(error 行)、exitcode.txt の順
+# 引数: role_dir exit_code stderr_line...
+# 戻り値: 0 … 揃えた / 1 … どれかを書けない(exitcode.txt は公開していない)
+runner_result_repo_publish_rejection() {
+  local role_dir="$1" exit_code="$2"
+  shift 2
+  filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" || return 1
+  filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$@" || return 1
+  filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1
+}
+
+# 条件「slot 実行の状態導出規則」: 成果物ディレクトリのファイル正本(exitcode.txt / aborted.txt)から状態を導出する。
+# 結果は SLOT_EXECUTION_STATUS(domain の judge_slot_status)
+# 引数: role_dir
+runner_result_repo_slot_status() {
+  local role_dir="$1" exitcode_present=false aborted_present=false exit_code=""
+  if [ -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
+    exitcode_present=true
+    if filesystem_adapter_read_exit_code "$role_dir"; then
+      exit_code="$FILESYSTEM_ADAPTER_EXIT_CODE"
+    fi
+  fi
+  if [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
+    aborted_present=true
+  fi
+  judge_slot_status "$exitcode_present" "$exit_code" "$aborted_present"
+}

@@ -30,3 +30,16 @@ slot_execution_repo_mark_failed() {
 WHERE run_id = :'run_id' AND slot = :'slot' AND status = 'RUNNING';" \
     "run_id=$2" "slot=$3" "completed_at=$4"
 }
+
+# slot 実行の終端(RUNNING → SUCCEEDED / FAILED)を、exitcode.txt の公開時点の状態で一度だけ書く
+# (条件付き UPDATE。WHERE run_id=? AND slot=? AND status='RUNNING'。仕様: UC「実装スクリプトを実行して Runner Result を出力する」
+# _model-summary.yaml tables.slot_executions / 契約 runner IF の idempotency)。
+# 更新した行は RETURNING で受け取り、0 件(行が無い・既に RUNNING でない)は更新していないとして返す。INSERT はしない
+# 引数: conn_ref run_id slot status(SUCCEEDED|FAILED) exit_code completed_at(ローカル日時)
+# 戻り値: rdb_client_run と同じ / RDB_CLIENT_STATUS_NO_ROWS … 0 件
+slot_execution_repo_mark_terminal() {
+  rdb_client_run "$1" "UPDATE slot_executions SET status = :'status', exit_code = CAST(:'exit_code' AS integer), completed_at = :'completed_at'
+WHERE run_id = :'run_id' AND slot = :'slot' AND status = 'RUNNING' RETURNING slot;" \
+    "run_id=$2" "slot=$3" "status=$4" "exit_code=$5" "completed_at=$6" || return $?
+  rdb_client_require_rows
+}

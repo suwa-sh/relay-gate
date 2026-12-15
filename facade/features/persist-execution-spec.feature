@@ -27,7 +27,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     And run_id / job_id / params は変わっていない
 
   Scenario: save_slot_spec_once は同 run 同 role で再起動しても節を増やさない
-    Given execution-spec.json に slots.green(host=host-green-01)がある
+    Given execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt も aborted.txt もまだ無い
     And ジョブマップの host を host-green-02 に変更した
     When 同じ run_id で green runner の保存フェーズを実行する
     Then 終了コード 0 で、slots.green.host は host-green-01 のままで slots.green は 1 つだけである
@@ -90,7 +90,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     And exitcode.txt は "2" の 1 行で、facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json は存在しない
 
   Scenario: 保存フェーズは自 slot の節が既にある再起動でも RAPID_CROSSCHECK_MODE が範囲外なら終了コード 2 で終了する
-    Given execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt はまだ無い
+    Given execution-spec.json に slots.green(host=host-green-01)があり、green/ に exitcode.txt も aborted.txt もまだ無い
     When 同じ run_id で green runner の保存フェーズを GREEN_IMPL=green-1.4.0 RAPID_CROSSCHECK_MODE=maybe で実行する
     Then 終了コード 2 で終了し、stderr.log は "error: invalid value env=RAPID_CROSSCHECK_MODE value=maybe" の 1 行である
     And execution-spec.json の内容は変わらず、実行ログに "execution-spec slot already exists" は出ない

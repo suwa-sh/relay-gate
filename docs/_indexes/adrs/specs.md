@@ -51,3 +51,6 @@
 | 43 | [あるが読めないジョブマップは、どの読み手も config file is not readable で報告する](../../specs/events/20261123_201000_feedback_impl_feedback_7c41c7cd/decisions/spec-decision-043.yaml) | approved |
 | 44 | [共通ライブラリ lib/runner-spec.sh の保存の入口を、自作の runner へ約束する入口として仕様に書く](../../specs/events/20261215_131000_feedback_impl_feedback_43850d68/decisions/spec-decision-044.yaml) | approved |
 | 45 | [facade を介さない起動で RAPID_CROSSCHECK_MODE が届かない・範囲外なら、保存の段で設定検証エラーとして止める](../../specs/events/20261215_131000_feedback_impl_feedback_43850d68/decisions/spec-decision-045.yaml) | approved |
+| 46 | [シナリオ「既存の節は上書きしない」の前提に、Runner Result がまだ公開されていないことを書き足す](../../specs/events/20261216_015000_feedback_impl_feedback_5ebe8db7/decisions/spec-decision-046.yaml) | approved |
+| 47 | [SSH 接続失敗と速報クロスチェックの場面の前提を、ジョブマップの列と起動の約束で表せる形に直す](../../specs/events/20261216_015000_feedback_impl_feedback_5ebe8db7/decisions/spec-decision-047.yaml) | approved |
+| 48 | [同じ run_id の通常起動の再起動では、実装をそのときのジョブマップの解決結果で動かし、保存済みの節は使わず変えないことを明記する](../../specs/events/20261216_032000_feedback_restart_same_run_execution_target/decisions/spec-decision-048.yaml) | approved |

@@ -3,10 +3,12 @@
 # 仕様: cli-command-contract.yaml commands「$BLUE_RUNNER / $GREEN_RUNNER」(runner IF version = 1 / --help / options / exit_codes / standard_runner)/
 #       UC「ジョブマップで JOB_ID から実行先を解決する」tier-facade.md「コマンド契約」「出力契約」
 #       UC「execution-spec.json を確定保存する」tier-facade.md「コマンド契約」「UC ロジック」
+#       UC「実装スクリプトを実行して Runner Result を出力する」tier-facade.md「コマンド契約」「出力契約」「UC ロジック」
 # ここまでの範囲: --help の応答、runner IF の引数の検査、解決フェーズ(共通ライブラリ lib/runner-resolve.sh)、
-# 保存フェーズ(共通ライブラリ lib/runner-spec.sh。解決の直後・実装の実行の前に execution-spec.json の自 slot の節を一度だけ保存する)。
-# 実装の実行・Runner Result 公開(成功時の exitcode.txt)・完了通知・復元起動(--execution-spec)は
-# 後続の UC が lib/runner-*.sh とあわせて実装する。
+# 保存フェーズ(共通ライブラリ lib/runner-spec.sh。解決の直後・実装の実行の前に execution-spec.json の自 slot の節を一度だけ保存する)、
+# 実行フェーズ(共通ライブラリ lib/runner-result.sh。実装の実行と Runner Result 公開・管理 DB の終端の更新)、
+# 復元起動(--execution-spec。ジョブマップを読まず、保存フェーズを飛ばして実行フェーズへ進む)。
+# 完了通知は後続の UC が lib/runner-notify.sh とあわせて実装する。
 # プロセスの stdout / stderr には何も出さない(--help を除く。Runner Result の不変条件 (3))。
 
 STANDARD_RUNNER_NAME="standard-runner.sh"
@@ -14,9 +16,6 @@ STANDARD_RUNNER_NAME="standard-runner.sh"
 STANDARD_RUNNER_IF_VERSION=1
 # runner IF 引数不正(契約 exit_codes の 2)
 STANDARD_RUNNER_EXIT_INVALID_ARGUMENT=2
-# 保存フェーズの後に続く段(実装の実行)がまだ無い間の終了コード。後続 UC が実装するまでの仮置き
-# (exitcode.txt は書かない。前提は AssumptionRecord に記録)
-STANDARD_RUNNER_EXIT_NOT_AVAILABLE=6
 # 配置ディレクトリ(契約 standard_runner.home: 起動されたパスの字面の runners/ の 1 つ上。入口がこのファイルを読んだパスから決める。
 # 環境変数 RELAY_GATE_HOME は使わない)
 STANDARD_RUNNER_HOME="${BASH_SOURCE[0]%/src/presentation/*}"
@@ -26,6 +25,8 @@ STANDARD_RUNNER_HOME="${BASH_SOURCE[0]%/src/presentation/*}"
 source "$STANDARD_RUNNER_HOME/lib/runner-resolve.sh"
 # shellcheck source=../../lib/runner-spec.sh
 source "$STANDARD_RUNNER_HOME/lib/runner-spec.sh"
+# shellcheck source=../../lib/runner-result.sh
+source "$STANDARD_RUNNER_HOME/lib/runner-result.sh"
 
 standard_runner_usage() {
   printf '%s\n' \
@@ -53,8 +54,9 @@ STANDARD_RUNNER_JOB_ID=""
 STANDARD_RUNNER_ROLE=""
 STANDARD_RUNNER_MODE=""
 STANDARD_RUNNER_EXECUTION_SPEC_GIVEN=false
+STANDARD_RUNNER_EXECUTION_SPEC_PATH=""
 STANDARD_RUNNER_PARAMS=()
-# 引数の違反(最初の 1 件。`error: ` を除いた本文)。復元起動(--execution-spec)に関する違反は後続 UC が文言を決めるため空のまま
+# 引数の違反(最初の 1 件。`error: ` を除いた本文)
 STANDARD_RUNNER_ARGUMENT_ERROR=""
 
 # 最初の違反だけを控える
@@ -66,7 +68,7 @@ standard_runner_note_error() {
 
 # runner IF の引数(契約 options)を読んで検査する。違反は 1(必須オプションの欠落・空の値・値の欠落・列挙外・未知のオプション・
 # --execution-spec と PARAM の併用(契約 args の「--execution-spec 指定時は受け付けない」))。`--` 以降はすべて PARAM として順序を保つ
-# 戻り値: 0 … 正しい(STANDARD_RUNNER_* に値)/ 1 … 違反(STANDARD_RUNNER_ARGUMENT_ERROR に最初の違反。復元起動に関する違反は空)
+# 戻り値: 0 … 正しい(STANDARD_RUNNER_* に値)/ 1 … 違反(STANDARD_RUNNER_ARGUMENT_ERROR に最初の違反)
 standard_runner_parse_arguments() {
   local valid=true option
   STANDARD_RUNNER_RUN_ID=""
@@ -74,6 +76,7 @@ standard_runner_parse_arguments() {
   STANDARD_RUNNER_ROLE=""
   STANDARD_RUNNER_MODE=""
   STANDARD_RUNNER_EXECUTION_SPEC_GIVEN=false
+  STANDARD_RUNNER_EXECUTION_SPEC_PATH=""
   STANDARD_RUNNER_PARAMS=()
   STANDARD_RUNNER_ARGUMENT_ERROR=""
   while [ "$#" -gt 0 ]; do
@@ -84,12 +87,10 @@ standard_runner_parse_arguments() {
         break
         ;;
       --run-id | --job-id | --role | --mode | --execution-spec)
-        # 値の欠落と空の値は引数不足(契約 exit_codes の 2。空の --execution-spec は「spec なし」で、文言は後続 UC)
+        # 値の欠落と空の値は引数不足(契約 exit_codes の 2。空の --execution-spec は「spec なし」)
         if [ "$#" -lt 2 ] || [ -z "$2" ]; then
           valid=false
-          if [ "$1" != "--execution-spec" ]; then
-            standard_runner_note_error "option required option=$1"
-          fi
+          standard_runner_note_error "option required option=$1"
           if [ "$#" -lt 2 ]; then
             break
           fi
@@ -101,7 +102,10 @@ standard_runner_parse_arguments() {
           --job-id) STANDARD_RUNNER_JOB_ID="$2" ;;
           --role) STANDARD_RUNNER_ROLE="$2" ;;
           --mode) STANDARD_RUNNER_MODE="$2" ;;
-          --execution-spec) STANDARD_RUNNER_EXECUTION_SPEC_GIVEN=true ;;
+          --execution-spec)
+            STANDARD_RUNNER_EXECUTION_SPEC_GIVEN=true
+            STANDARD_RUNNER_EXECUTION_SPEC_PATH="$2"
+            ;;
         esac
         shift 2
         ;;
@@ -144,14 +148,17 @@ standard_runner_parse_arguments() {
       return 1
       ;;
   esac
+  # 復元起動では PARAM を受け付けない(引数は execution-spec.json の params から復元する)
   if [ "$STANDARD_RUNNER_EXECUTION_SPEC_GIVEN" = true ] && [ "${#STANDARD_RUNNER_PARAMS[@]}" -gt 0 ]; then
+    cli_field_safe_text "$STANDARD_RUNNER_RUN_ID"
+    standard_runner_note_error "params are not allowed with --execution-spec run_id=$CLI_FIELD_SAFE_TEXT role=$STANDARD_RUNNER_ROLE"
     return 1
   fi
   return 0
 }
 
-# 戻り値: 0(--help)/ 2(runner IF の引数の違反・解決の検証エラー・自 slot の *_IMPL が未設定・空・RAPID_CROSSCHECK_MODE が未設定・空・列挙外)/
-#         6(実行エラー。execution-spec.json の書き込み・解析の失敗を含む。保存に成功した後は仮置きの終了コード)/
+# 戻り値: 0(--help)/ 実装の終了コード(exitcode.txt と同じ値。SSH の失敗は 6)/
+#         2(runner IF の引数の違反・解決や復元の検証エラー・設定の不足)/ 6(実行エラー。成果物を書けない場合を含む)/
 #         既存の exitcode.txt の値(同じ run_id / role の結果が公開済みの二重起動)/ 6(中止済みの slot での再起動。exitcode.txt は書かない)
 standard_runner_main() {
   local status=0
@@ -165,7 +172,6 @@ standard_runner_main() {
   RELAY_GATE_LOG_DIR="${RELAY_GATE_LOG_DIR:-$STANDARD_RUNNER_HOME/log}"
 
   if ! standard_runner_parse_arguments "$@"; then
-    # 復元起動(--execution-spec)に関する違反は、後続 UC が実装するまで何も書かずに 2 で終える
     if [ -z "$STANDARD_RUNNER_ARGUMENT_ERROR" ]; then
       return "$STANDARD_RUNNER_EXIT_INVALID_ARGUMENT"
     fi
@@ -174,9 +180,16 @@ standard_runner_main() {
       "$STANDARD_RUNNER_ARGUMENT_ERROR" || true
     return "$RUNNER_RESOLVE_EXIT_CODE"
   fi
-  # 復元起動はジョブマップを読まない(UC「実装スクリプトを実行して Runner Result を出力する」が実装するまで仮置きの終了コード)
+  # 復元起動: ジョブマップを読まず、execution-spec.json から実行先と引数を復元して実行フェーズへ進む(保存フェーズは行わない)
   if [ "$STANDARD_RUNNER_EXECUTION_SPEC_GIVEN" = true ]; then
-    return "$STANDARD_RUNNER_EXIT_NOT_AVAILABLE"
+    if ! restore_execution_target "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE" \
+      "$STANDARD_RUNNER_EXECUTION_SPEC_PATH"; then
+      return "$RUNNER_RESTORE_EXIT_CODE"
+    fi
+    # リラン由来 run の終端の判定には、execution-spec.json の parent_run_id と自 slot の節の mode を使う
+    execute_implementation "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE" "$RUNNER_RESTORE_SLOT_MODE" \
+      "$RUNNER_RESTORE_PARENT_RUN_ID" || true
+    return "$RUNNER_RESULT_EXIT_CODE"
   fi
 
   resolve_execution_target "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE" \
@@ -197,6 +210,8 @@ standard_runner_main() {
     "$STANDARD_RUNNER_MODE" ${STANDARD_RUNNER_PARAMS[@]+"${STANDARD_RUNNER_PARAMS[@]}"}; then
     return "$RUNNER_SPEC_EXIT_CODE"
   fi
-  # ARGUMENT_LIST で実装を実行する段は後続 UC
-  return "$STANDARD_RUNNER_EXIT_NOT_AVAILABLE"
+  # 実行フェーズ: ARGUMENT_LIST で実装を実行し、Runner Result を公開する。終了コードは RUNNER_RESULT_EXIT_CODE
+  # (3 ファイルを公開したときは exitcode.txt と同じ値)
+  execute_implementation "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE" "$STANDARD_RUNNER_MODE" || true
+  return "$RUNNER_RESULT_EXIT_CODE"
 }

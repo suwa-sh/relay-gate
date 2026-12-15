@@ -1,0 +1,163 @@
+stage: S8
+uc_id: "5ebe8db7"
+manifest_sha256: "2d6d3e4a8a86015d7c006071e8ca50fd2ab3d2a289aa5ab41012bfc28259f5a9"
+manifest_projection: v2
+mode: initial
+result: pass
+rerun: true
+rerun_reason: "2026-12-16 の仕様反映の後、同一 attempt 内でやり直した。前回の要望 2 件は公開・反映済み"
+tier_impl_attempt: 1
+policy:
+  source: "CLAUDE.md「方針の正本」と利用者の方針(2026-11-18 / 2026-12-15)"
+  summary: "公開・反映済みの要望を同じ内容で再び要望にしない。新しい仕様起因の問題が現物から確認できた場合だけ要望にする。前提の承認・却下は最後の確認で利用者が答えるため、答えが出る前に前提を要望へ数えない。性能・作為的な入力の指摘は要望にしない"
+inputs:
+  issues_dir: "docs/impl/latest/5ebe8db7/issues/"
+  findings:
+    - "docs/impl/latest/5ebe8db7/stages/attempt-1/S5_verify.tier-facade.findings.yaml"
+  ui_review_findings: []
+  assumptions: "docs/impl/latest/5ebe8db7/stages/attempt-1/S4_tier-impl.tier-facade.assumptions.yaml"
+  s1_done: "docs/impl/latest/5ebe8db7/stages/S1_uc-init.done.yaml"
+  s4_done: "docs/impl/latest/5ebe8db7/stages/attempt-1/S4_tier-impl.tier-facade.done.yaml"
+  s5_done: "docs/impl/latest/5ebe8db7/stages/attempt-1/S5_verify.tier-facade.done.yaml"
+  s6_done: "docs/impl/latest/5ebe8db7/stages/S6_uc-bdd.done.yaml"
+  s7_done: "docs/impl/latest/5ebe8db7/stages/S7_atdd.done.yaml"
+  review_notes: "docs/impl/latest/5ebe8db7/review/review-notes.md"
+  review_notes_note: "1 回目の最後の確認の回答(実装の承認、当時の重要 7 件の前提の承認、要望 2 件の公開)まで。やり直した検証結果に対する前提の承認・却下の記録はまだ無い"
+  specs_checked:
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md"
+    - "docs/specs/latest/decisions/spec-decision-046.yaml"
+    - "docs/specs/latest/decisions/spec-decision-047.yaml"
+    - "docs/specs/latest/decisions/spec-decision-048.yaml"
+resolution:
+  issues:
+    - path: "docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md"
+      verdict: resolved_in_spec
+      origin: spec
+      previous_request_id: CR-5ebe8db7-001
+      evidence: "「execution-spec.json を確定保存する」の spec.md のシナリオ「既存の節は上書きしない」に、Runner Result はまだ公開されていない(green/ に exitcode.txt も aborted.txt もまだ無い)の前提がある。S6 の完了記録で読み替えが外れている"
+    - path: "docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md"
+      verdict: resolved_in_spec_and_record
+      origin: "spec (part, resolved) + record"
+      previous_request_id: CR-5ebe8db7-002
+      evidence: "tier-facade.md の SSH 接続失敗の前提から port が外れ、host=127.0.0.1 user=<user> と ssh が 255 で終わることが書かれている。spec.md の SSH 失敗の前提に user=batch がある。tier-facade.md の速報クロスチェックが off 以外の 5 シナリオに、RAPID_CROSSCHECK_RUNNER は実行できる実体を指す、がある。残りの項目(機能をまたぐ保留、テストが用意する前提、時間・量とパスの読み替え)は記録"
+  new_issues_in_this_stage: 0
+  restart_execution_target:
+    verdict: resolved_in_spec
+    evidence: "同じ run_id の通常起動の再起動では、そのときのジョブマップの解決結果で実装を動かし、保存済みの節は使わず変えないことが仕様に明記された(利用者の選択 2026-12-16)。実装の動きと一致し、単体テスト 1 件で確かめている"
+  findings:
+    attempt_1:
+      blocker: 0
+      major: 9
+      minor: 24
+      verdict: "findings 起因の要望なし。32 件は前提の確認記録(spec_absent 24 / consistent 3 / category_mismatch 5)、1 件はテストの分け方の提案(実装起因)。major 9 件は A-008 / A-012 / A-013 / A-015 / A-016 / A-017 / A-018 / A-023 / A-027 で、最後の確認で利用者が承認・却下を答える"
+      changed_from_previous_verification:
+        - "A-012: minor から major(分類が安全性に付け替わった)"
+        - "A-027: consistent の minor から spec_absent の major"
+        - "A-007: consistent から spec_absent(minor のまま)"
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+classification:
+  spec_origin_new: 0
+  spec_origin_resolved: 2
+  implementation_origin: 1
+  environment_origin: 2
+  record_only: 5
+  note: "新しい仕様起因 = 0 件。解消済みの仕様起因 = 前回の要望 2 件。実装起因 = テストの分け方の指摘 1 件。環境起因 = Linux で未実行、検証の完了記録に残る古い失敗の記述(いま同じ検査は合格する)。記録のみ = 機能をまたぐシナリオの保留 2 件、テストが用意する前提、時間・量の読み替え、パスと接続先の読み替え、完了通知の送信が無いこと"
+pending_human_decision:
+  description: "最後の確認で利用者が承認・却下を答える前提。承認なら仕様化不要。spec_change で却下なら要望の候補。答えが出る前なので request_count に数えていない"
+  count: 9
+  assumptions: [A-008, A-012, A-013, A-015, A-016, A-017, A-018, A-023, A-027]
+  approved_in_first_review: [A-008, A-013, A-015, A-016, A-017, A-018, A-023]
+  newly_major: [A-012, A-027]
+  recommended: "9 件とも承認"
+  note: "1 回目の承認は、やり直す前の検証結果に対するもの。7 件の前提の文面は変わっていない"
+not_requested_candidates:
+  - key: previously_published_requests
+    summary: "前回の要望 2 件(シナリオの前提の書き足し・書き直し)"
+    related_assumptions: []
+    reason: "いまの仕様で解消済み。同じ内容を再び要望にしない"
+  - key: major_assumptions_pending
+    summary: "保存と安全性にかかわる前提 9 件"
+    related_assumptions: [A-008, A-012, A-013, A-015, A-016, A-017, A-018, A-023, A-027]
+    reason: "利用者の承認・却下がまだ無い"
+  - key: minor_spec_absent_assumptions
+    summary: "仕様に記載なし・矛盾なしの細部の前提 15 件"
+    related_assumptions: [A-001, A-002, A-003, A-004, A-006, A-007, A-009, A-010, A-014, A-019, A-020, A-021, A-024, A-025, A-026]
+    reason: "枝葉は推奨案で進める方針。前提であること自体は要望にしない"
+  - key: tier_scenario_given_written_as_saved_spec
+    summary: "ティア単位のシナリオ「host / user が null の slot を SSH せずローカル実行する」の前提が保存済みの execution-spec.json の内容で書かれ、操作は通常起動である。テストは同じ実行先のジョブマップも用意している"
+    related_assumptions: [A-026]
+    reason: "確認待ちの前提(A-026)の一部。シナリオは合格し、実装は仕様に合っている。利用者が A-026 を spec_change で却下した場合だけ要望の候補になる"
+  - key: time_and_size_scenarios
+    summary: "「120 秒」「5 秒後」「10 MB」を書いたシナリオの読み替え"
+    related_assumptions: []
+    reason: "時間を測るテスト・MB 級の入力を作るテストは書かない方針による読み替え。シナリオの意図は確かめている"
+  - key: cross_feature_skips
+    summary: "機能をまたぐシナリオの保留 2 件(完了通知の送信 / 速報比較依頼の作成)"
+    related_assumptions: [A-022]
+    reason: "担当の機能で外す(確定済みの判断)"
+assumptions_summary:
+  count: 27
+  consistent: 3
+  spec_absent: 24
+  contradicts: 0
+  unlisted: 0
+  category_mismatch: 5
+  requires_answer: 9
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+  human_decisions: 0
+  handling: "要望にせず as-built の事実として記録した(feedback/as-built-summary.md 第 5 節。表 A = 最後の確認で答える 9 件、表 B = そのほか 15 件、表 C = 復唱 3 件)"
+  assumptions_sha256: "92fc9c3f1fc8582b4d9d0b38dca8710eaa88a92540434c0cfb105d1e44adec40"
+  assumption_verdicts_sha256: "75ef70165e4b6dc6f52be4278ebc1f0757afaafaee357962fc95cb02935d50d6"
+  sha256_note: "S5 done からの転記(再計算していない)。validateAssumptions.js verdicts をこの段で読み取り実行し、ok=true・同じ値・requires_answer=9 を確かめた"
+test_results:
+  tdd: "914 tests, 914 ok"
+  bdd_tier: "197 scenarios (197 passed)"
+  uc_bdd_target: "15 scenarios (14 passed, 1 skipped)"
+  uc_bdd: "124 scenarios (123 passed, 1 skipped)"
+  atdd: "12 scenarios (11 passed, 1 skipped)"
+  atdd_regression: "55 scenarios (54 passed, 1 skipped)"
+  tests_run_in_this_stage: false
+feedback_request:
+  feedback_id: null
+  feedback_id_note: "要望が 0 件のため、新しい ID を作っていない"
+  draft_path: null
+  request_count: 0
+  blocker_count: 0
+  supersedes: null
+  requests: []
+previous_published_feedback:
+  feedback_id: "20261215_162640_impl_feedback_5ebe8db7"
+  published_path: "docs/impl/latest/5ebe8db7/feedback-requests/20261215_162640_impl_feedback_5ebe8db7.md"
+  request_count: 2
+  status: "仕様へ反映済み(2026-12-16)。ファイルは編集していない"
+  previous_done: "docs/impl/latest/5ebe8db7/invalidated/20261216_024000_stage_invalidated_5ebe8db7_stale_after_spec_feedback_20261216/stages/S8_feedback.done.yaml"
+as_built_summary: "docs/impl/latest/5ebe8db7/feedback/as-built-summary.md"
+issues_added: []
+learnings: 4
+learnings_added_in_this_run: 2
+learning_files:
+  - "docs/impl/latest/5ebe8db7/learnings/20261215_162640_later-stage-changes-earlier-scenario-preconditions.md"
+  - "docs/impl/latest/5ebe8db7/learnings/20261215_162640_block-real-ssh-before-running-existing-tests.md"
+  - "docs/impl/latest/5ebe8db7/learnings/20261216_031000_confirm-resolved-requests-against-current-spec.md"
+  - "docs/impl/latest/5ebe8db7/learnings/20261216_031000_reverification-changes-severity-without-code-change.md"
+proposals:
+  skill: true
+  context: true
+proposal_files:
+  - "docs/impl/latest/5ebe8db7/learnings/20261215_162640_proposal-skill.md"
+  - "docs/impl/latest/5ebe8db7/learnings/20261215_162640_proposal-context.md"
+  - "docs/impl/latest/5ebe8db7/learnings/20261216_031000_proposal-skill.md"
+proposal_note: "context の提案は前回の分のまま(追加なし)。skill の提案を 1 ファイル足した"
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  draft_format: "下書きなし(要望 0 件)"
+  mermaid_lint: "npx md-mermaid-lint docs/impl/latest/5ebe8db7/feedback/as-built-summary.md"
+  tests_run: false
+  existing_files_edited: "SKILL.md / CLAUDE.md / dev-rules / issues / 公開済みの要望は編集していない"
+  git_commands_executed: "書き込みの git は実行していない"
+completed_at: "2026-12-16T03:10:00+09:00"
+completed_by: "dist-impl-feedback@0.15.0"

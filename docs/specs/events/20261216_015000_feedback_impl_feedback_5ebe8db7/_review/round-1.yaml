@@ -1,0 +1,74 @@
+round: 1
+findings:
+  - id: R-1
+    viewpoint: 4
+    severity: major
+    target: "実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md"
+    claim: >-
+      前提に「Runner Result 未公開(保存の後・公開の前に停止)」を足したことで、シナリオ「既存の節は上書きしない」は
+      保存の段を通り抜けて実装の実行まで進む再起動を明示的に描くようになった。しかしこの再起動で実装をどの実行先で動かすかが
+      仕様に無く、契約どおりに組むと変更後のジョブマップ(host-green-02)で実行し、execution-spec.json(host-green-01 のまま)と
+      実際の実行先が食い違う。
+    evidence: >-
+      cli-command-contract.yaml の finalize_execution_spec の example は「finalize_execution_spec ... の後、EXECUTION_TARGET_* と
+      ARGUMENT_LIST で実装を起動する」とし、EXECUTION_TARGET_* は resolve_execution_target が現在のジョブマップから解決した値。
+      保存の段は節が既にあれば「何もしない」(tier-facade.md 手順 3)だけで、既存の節の値で EXECUTION_TARGET_* を置き換える規則は無い。
+      一方、元の方針資料は execution-spec.json を「ジョブマップから解決した実行設定の正本」「run 開始時に一度だけ確定し、リラン時の正本」とし、
+      「job map を変更しても、実行済みまたはリラン対象の設定を上書きしません」と書く。シナリオの Then は節の内容だけを確かめ、
+      実行先を確かめないため、実装者が実行先を選び直す必要がある(implementation-readiness の観点)。
+    suggested_fix: >-
+      同じ run_id / role の再起動で自 slot の節が既にあるとき、実装をどの値(保存済みの節か、再解決したジョブマップか)で起動するかを
+      条件「実行設定の確定条件」と契約の finalize_execution_spec(on_success)に明記する。方針資料の「正本」に合わせるなら、
+      保存済みの節の host / user / script / work_dir / fixed_params / impl_version で起動し直す規則とし、
+      シナリオ「既存の節は上書きしない」の Then に実行先(SSH 接続先が host-green-01)を確かめる行を足すかは操作・結果不変の方針と照らして利用者に確認する。
+  - id: R-2
+    viewpoint: 5
+    severity: minor
+    target: "実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md"
+    claim: >-
+      足した前提「前回の runner が保存の後・公開の前に停止した。green/ に exitcode.txt はまだ無い」は、abort-green.sh による中止
+      (aborted.txt があり exitcode.txt が無い)も文言上含む。その状態の再起動は二重起動の判定で終了コード 6 になり、保存の段に届かない。
+    evidence: >-
+      cli-command-contract.yaml の slot runner idempotency「exitcode.txt が無く aborted.txt がある場合(中止済み slot での再起動)は
+      実装を再実行せず ... 終了コード 6」。同 UC の tier-facade.md の場面「save_slot_spec_once は同 run 同 role で再起動しても節を増やさない」
+      も「green/ に exitcode.txt はまだ無い」だけで aborted.txt の有無を書いていない。
+    suggested_fix: >-
+      前提の括弧書きに「aborted.txt も無い」を足す(spec.md と tier-facade.md の該当 2 場面、および同じ書き方の
+      「保存フェーズは自 slot の節が既にある再起動でも RAPID_CROSSCHECK_MODE が範囲外なら…」の場面をそろえる)。操作・結果は変えない。
+  - id: R-3
+    viewpoint: 5
+    severity: minor
+    target: "実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md"
+    claim: >-
+      書き直した場面「runner は SSH 接続失敗で exitcode.txt=6 と原因入り stderr.log を出す」は runner を直接起動するが、
+      通常起動で保存の段が必須とする GREEN_IMPL と RAPID_CROSSCHECK_MODE の環境変数を前提に書いていない。文言どおりに用意すると
+      保存の段の設定検証(終了コード 2)で止まり、SSH 接続まで届かない。判断記録が狙う「前提を起動の約束だけで用意できる」に一歩足りない。
+    evidence: >-
+      cli-command-contract.yaml の slot runner exit_codes 2「通常起動で自 slot の BLUE_IMPL / GREEN_IMPL 環境変数が未設定・空 /
+      通常起動で RAPID_CROSSCHECK_MODE 環境変数が未設定・空・列挙外」。同じ tier の ssh スタブを使う場面(SSH 起動形・ローカル実行など)は
+      「環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している」と前提に書いている。成功系の場面
+      「runner は SSH 経由で実装を実行し 3 ファイルを exitcode.txt を最後に公開する」も同じく欠けている。
+    suggested_fix: >-
+      SSH 接続失敗の場面の前提に「環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している」を足し、同じ tier の
+      ssh スタブの場面の書き方にそろえる(成功系の場面も同様)。操作・結果は変えない。
+  - id: R-4
+    viewpoint: 4
+    severity: minor
+    target: "decisions/spec-decision-046.yaml"
+    claim: >-
+      consequences.positive の 1 件目「テストの読み替え(公開済みの 3 ファイルを消して再起動する)が仕様に入る」は、
+      判断の意図(前提を直してテストの読み替えを不要にする)と逆の意味に読める。
+    evidence: >-
+      context は「足りないのはシナリオの前提の記述だけ」とし、decision は前提の 1 行を足すだけで、3 ファイルを消す手順を仕様に入れていない。
+      spec.md の前提も「前回の runner が保存の後・公開の前に停止した」状態を書いており、公開済みの 3 ファイルを消す操作は書いていない。
+    suggested_fix: >-
+      「テストの読み替え(公開済みの 3 ファイルを消して再起動する)が要らなくなる」のように、読み替えが不要になる旨へ直す。
+resolved:
+  - id: R-1
+    resolution: "deferred: 同じ run_id / role の通常起動の再起動は、CLI 契約の finalize_execution_spec の example のとおり、保存の段の後に解決の段の結果(EXECUTION_TARGET_*。そのときのジョブマップから解決した値)で実装を起動すると既に決まっており、実装者が選び直す余地は無い(UC は ready のまま)。この再起動の状態は今回の変更の前から仕様にあり(started-at.txt だけがある場合の通常起動の上書き再実行、RAPID_CROSSCHECK_MODE が範囲外の再起動の場面)、今回足した前提が作った不足ではない。シナリオの結果は節の内容と実行ログの行だけを確かめ、実行先を確かめない。保存済みの節の値で起動し直す規則へ変えると操作と結果が変わり、2026-12-16 の利用者決定(前提の文言だけを直す)の範囲を超える。方針資料の『execution-spec.json はリランの正本』との関係は利用者への確認事項として返す。by: orchestrator"
+  - id: R-2
+    resolution: "fixed: 再起動の 3 場面(spec.md の既存の節は上書きしない、tier-facade.md の save_slot_spec_once の再起動、RAPID_CROSSCHECK_MODE が範囲外の再起動)の前提を「green/ に exitcode.txt も aborted.txt もまだ無い」にそろえた。判断記録 046 の 1 と 2"
+  - id: R-3
+    resolution: "fixed: SSH 接続失敗の場面と SSH 実行の成功の場面の前提に「環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している」を足した(同じ tier の ssh スタブの場面と同じ書き方)。判断記録 047 の 6"
+  - id: R-4
+    resolution: "fixed: 判断記録 046 の consequences.positive を「テストの読み替えが要らなくなる」に直した"

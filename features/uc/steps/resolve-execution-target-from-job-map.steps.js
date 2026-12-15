@@ -16,7 +16,8 @@
 //     (配置した lib/runner-resolve.sh)を source して resolve_execution_target を直接呼んで確かめる。
 //     関数の名前・引数・結果の受け取り方は、自作の runner へ約束する入口として仕様が定めている
 //     (docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml の runner_resolve_library。判断記録 spec-decision-042)。ハーネス注入ではない。
-//     execution-spec.json の保存と実装の実行は後続の機能で、この機能では見ない(同 issue の 1・4。オーケストレータの決定は案 A)
+//     execution-spec.json の保存と実装の実行は後続の機能で、この機能では見ない(同 issue の 1・4。オーケストレータの決定は案 A)。
+//     実装の実行そのものは行われる(SSH 実行の行は ssh のスタブが受ける。ローカル実行の行の仕様の例示のパスは実在しないため起動に失敗する)
 // Given が要点だけを書いている Scenario は、書かれていない列を仕様のほかの Scenario の例示の値で補う(同 issue の 5。書かれた値は変えない)。
 // この機能は管理 DB に触らない(一時 PostgreSQL を起動しない。RAPID_CROSSCHECK_MODE=off)。
 // リポジトリの中にはファイルを書かない。書くのは World の root(Scenario ごとの一時ディレクトリ)の中だけ。
@@ -99,8 +100,10 @@ function parseInvocation(text) {
 }
 
 function baseEnv(world) {
-  // テストのプロセスの環境は引き継がない(ジョブマップの場所などが外から紛れ込まないようにする)
-  const env = { PATH: process.env.PATH, RELAY_GATE_CONFIG_DIR: world.configDir };
+  // テストのプロセスの環境は引き継がない(ジョブマップの場所などが外から紛れ込まないようにする)。
+  // 標準の slot runner は解決・保存の後に実装を実行する(UC「実装スクリプトを実行して Runner Result を出力する」5ebe8db7)。
+  // 仕様の例示のホスト名(host-green-01 など)へ実際に接続しないよう、PATH の先頭に ssh のスタブを置く(support/facade-harness.js の runnerPath)
+  const env = { PATH: h.runnerPath(world), RELAY_GATE_CONFIG_DIR: world.configDir };
   if (process.env.TMPDIR) {
     env.TMPDIR = process.env.TMPDIR;
   }

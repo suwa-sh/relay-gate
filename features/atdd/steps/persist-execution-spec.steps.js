@@ -13,14 +13,14 @@
 // UC BDD の step を require すると文言が重なるので、必要な補助だけをここに置く。facade の起動と観測は support/facade-harness.js を使う):
 //   - relay-gate を Scenario の一時ディレクトリの /opt/relay-gate に配置し(複製。リポジトリの facade/ には書かない)、
 //     その標準の slot runner(runners/standard-runner.sh)を facade.sh から実プロセスとして起動する。
-//     暫定注入・契約確定後に削除: 標準の slot runner は終わったことを外に残さないため(保存に成功した後は成果物を書かずに仮の終了コード 6。
-//     前提 A-013、docs/impl/latest/43850d68/stages/attempt-5/S4_tier-impl.tier-facade.assumptions.yaml)、配置した
-//     runners/standard-runner.sh の位置に「本物(standard-runner.real.sh へ名前を変えた複製)へ同じ引数で処理を渡し、終了コードを
-//     <runner>.<role>.status に記録する」包みを置く。facade が待たない background の runner の終わりを待つためだけに使う
-//     (根拠: docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 4 の案 A と同じ包み)
-//   - 保存に成功したかは、成果物(execution-spec.json・lock)と実行ログで判定する。runner の終了コード 6 は、保存の後の段
-//     (実装の実行)がまだ無い間の仮の値のため、成功の印にも失敗の印にも使わない。facade の終了コードも同じ理由で見ない
-//     (docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md の 2)
+//     暫定注入・契約確定後に削除: 配置した runners/standard-runner.sh の位置に「本物(standard-runner.real.sh へ名前を変えた複製)へ
+//     同じ引数で処理を渡し、終了コードを <runner>.<role>.status に記録する」包みを置く。facade が待たない background の runner の
+//     終わりを待つためだけに使う(根拠: docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 4 の案 A と同じ包み)
+//   - 保存に成功したかは、成果物(execution-spec.json・lock)と実行ログで判定する。保存の後の段(実装の実行)は 5ebe8db7 が作った。
+//     ここでは仕様の例示のホスト名の行を使うため、実行は ssh のスタブ(記録だけして終了コード 0)で終わる。runner と facade の
+//     終了コードは、この機能の成功の印にも失敗の印にも使わない(docs/impl/latest/43850d68/issues/20261126_083000_cross-uc-scenarios.md の 2)
+//   - SPEC-004-03-2 は、1 回目の runner が公開した Runner Result を消してから再起動する(Given のコメント。
+//     docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md)
 // この機能は管理 DB に触らない。run は RAPID_CROSSCHECK_MODE=off で開始する。
 // リポジトリの中にはファイルを書かない。書くのは World の root(Scenario ごとの一時ディレクトリ)の中だけ。
 'use strict';
@@ -132,10 +132,12 @@ function startStandardRun(world) {
   }
 }
 
-// facade が runner へ渡すのと同じ環境変数(テストのプロセスの環境は引き継がない)
+// facade が runner へ渡すのと同じ環境変数(テストのプロセスの環境は引き継がない)。
+// PATH の先頭は ssh のスタブ(標準の slot runner は保存の後に実装を実行する。仕様の例示のホスト名へ実際に接続しない。
+// features/uc/steps/support/facade-harness.js の runnerPath)
 function directEnv(world, role) {
   const env = {
-    PATH: process.env.PATH,
+    PATH: h.runnerPath(world),
     RELAY_GATE_CONFIG_DIR: world.configDir,
     RELAY_GATE_ARTIFACT_ROOT: world.artifactRoot,
     RELAY_GATE_LOG_DIR: world.logDir,
@@ -291,6 +293,16 @@ Given(literal('run 開始後にジョブマップを変更した'), function () 
   assertSaved(this);
   const file = specFile(this, this.runId);
   this.pesBefore = { text: fs.readFileSync(file, 'utf8'), mtimeMs: fs.statSync(file).mtimeMs };
+  // 1 回目の runner は実装の実行まで終えて Runner Result を公開している。そのまま同じ run_id で起動すると、二重起動の判定
+  // (exitcode.txt が既にある = 既存の値で終える)が先に働き、保存の段まで進まない。この Scenario が見るのは保存の段の「上書きしない」
+  // なので、「保存の後、Runner Result の公開の前に前回の runner が止まった」状態(started-at.txt だけが残る。通常起動は再実行する)に
+  // して再起動させる(UC BDD features/uc/steps/persist-execution-spec.steps.js と同じ読み替え。
+  // 根拠: docs/impl/latest/5ebe8db7/issues/20261215_161500_resave-scenario-needs-unpublished-state.md)
+  for (const role of ['blue', 'green']) {
+    for (const name of ['stdout.log', 'stderr.log', 'exitcode.txt']) {
+      fs.rmSync(path.join(this.artifactRoot, 'facade', this.runId, role, name));
+    }
+  }
   // 両 slot の JOB001 行の実行先とマップ版を変える
   writeMap9(this, 'blue', { host: 'host-blue-02', map_version: 'map-v4' });
   writeMap9(this, 'green', { host: 'host-green-02', map_version: 'map-v4' });

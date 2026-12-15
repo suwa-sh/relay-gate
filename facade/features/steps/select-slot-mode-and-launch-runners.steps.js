@@ -8,7 +8,7 @@
 // この UC の Scenario が World に残した後始末の対象(長く動く runner スタブの PID、一時 PostgreSQL)があるときだけ働く。
 // I/O 境界は実体で検証する:
 //   - facade.sh(bin/facade.sh)を実プロセスとして起動する。runner は一時ディレクトリに置く実スクリプトのスタブ
-//     (標準の runner facade/runners/standard-runner.sh は --help 以外は仮の応答のため使わない)
+//     (標準の runner facade/runners/standard-runner.sh は実装を実行するため、起動順序と管理 DB を確かめるここでは使わない)
 //   - 管理 DB は initdb + pg_ctl で起動する一時 PostgreSQL(support/temp-postgres.js)。参照名 mgmt-db は一時ディレクトリの
 //     pg_service.conf(環境変数 PGSERVICEFILE)で接続先に結び付ける(RDB クライアントの呼び出し方は AssumptionRecord に記録した前提)
 //   - Given が mode などの要点だけを書いている Scenario は、検証を通る値(実装版・runner スタブ・速報の runner / worker のスタブ・
