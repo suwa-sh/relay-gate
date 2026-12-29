@@ -5,16 +5,19 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 
 // facts: [正規表現, 動き(無ければ読み飛ばす)] の並び。上から順に、合わなくなるまで適用する
-function apply(facts, scene, text, ...extra) {
+async function apply(facts, scene, text, ...extra) {
   let rest = text;
+  let matched = false;
   for (const [pattern, action] of facts) {
     for (let m = rest.match(pattern); m; m = rest.match(pattern)) {
+      matched = true;
       if (action) {
-        action(scene, m, ...extra);
+        await action(scene, m, ...extra);
       }
       rest = `${rest.slice(0, m.index)} ; ${rest.slice(m.index + m[0].length)}`;
     }
   }
+  assert.ok(matched, `no rule covers the step: ${text}`);
   assert.ok(!/[A-Za-z0-9]{2,}/.test(rest), `the step has parts that no rule covers: ${rest}`);
 }
 
@@ -45,16 +48,16 @@ function register(cucumber, featureFiles, { tables, placeholders, sceneOf, excep
       const others = holes.test(text) ? texts.filter((other) => !holes.test(other) && new RegExp(`^${body}$`).test(other)) : [];
       const pattern = `${others.map((other) => `(?!${escape(other)}$)`).join('')}${body}`;
       const current = keyword;
-      const run = (world, rows) => {
+      const run = async (world, rows) => {
         const scene = sceneOf(world);
         prepare(scene, current, featureFile);
-        apply(tables[current], scene, world.stepText, rows);
+        await apply(tables[current], scene, world.stepText, rows);
         world.result = resultOf(scene);
       };
       // 表がある step だけ、引数を 1 つ受け取る(cucumber は引数の数を確かめる)
       const step = /^ +\|/.test(lines[index + 1] || '')
-        ? function (table) { run(this, table.raw().map((row) => row[0]).filter((row) => row !== '行')); }
-        : function () { run(this); };
+        ? function (table) { return run(this, table.raw().map((row) => row[0]).filter((row) => row !== '行')); }
+        : function () { return run(this); };
       cucumber[keyword](new RegExp(`^${pattern}$`), { timeout: 60000 }, step);
     }
   }

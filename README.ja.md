@@ -7,7 +7,7 @@
 
 [English README](README.md)
 
-> **ステータス**: 仕様策定フェーズ完了・実装進行中(仕様駆動・テスト先行のため、各ユースケースの実装が終わるまで CI のテストゲートは赤になります)。本番の経路(入口 `relay-gate.sh`、facade、標準 runner、停止の要求、SSH が切れたときの記録)、設定の検査、異常を見つけて知らせる見回り(`hang-detector.sh`。速報比較の依頼の判定と監視記録の保存を除く)、異常の一覧(`list-anomalies.sh`)、古い記録の削除(`housekeep.sh`)、任意のコンテナでの実行は実装済みです。クロスチェック、中止とリランのコマンドは仕様に定めた段階で、まだ実装していません。
+> **ステータス**: 仕様策定フェーズ完了・実装進行中(仕様駆動・テスト先行のため、各ユースケースの実装が終わるまで CI のテストゲートは赤になります)。本番の経路(入口 `relay-gate.sh`、facade、標準 runner、停止の要求、SSH が切れたときの記録)、設定の検査、異常を見つけて知らせる見回り(`hang-detector.sh`)、異常の一覧(`list-anomalies.sh`)、古い記録の削除(`housekeep.sh`)、任意のコンテナでの実行、速報クロスチェックは実装済みです。確報クロスチェック、中止とリランのコマンドは仕様に定めた段階で、まだ実装していません。
 
 ## 概要
 
@@ -69,6 +69,7 @@ less docs/README.md
 | ドキュメント | 要約 |
 |---|---|
 | [`docs/README.md`](docs/README.md) | 全仕様成果物(USDM / RDRA / NFR / アーキテクチャ / インフラ / デザイン / 仕様)の自動生成ナビゲーション |
+| [`docs/guide/rapid-crosscheck.md`](docs/guide/rapid-crosscheck.md) | 利用者マニュアル: 速報クロスチェックの設定、比較ツールの決まり、worker の動かし方、結果の見方 |
 | [`docs/guide/container-images.md`](docs/guide/container-images.md) | 利用者マニュアル: 必要なコマンドの確認、コンテナで動かすときのイメージの作り方、導入と更新のたびに確かめること |
 | [`docs/specs/latest/`](docs/specs/latest/) | 実装の正本: ユースケース仕様、CLI コマンド契約、RDB スキーマ |
 | [`docs/development/README.md`](docs/development/README.md) | 開発者マニュアル: 開発環境セットアップ・テスト 4 段・仕様駆動ワークフロー |

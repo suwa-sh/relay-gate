@@ -13,6 +13,9 @@ COPY facade/bin /facade/bin
 COPY facade/lib /facade/lib
 COPY facade/runners /facade/runners
 COPY facade/src /facade/src
+# 完了通知を受ける側(速報クロスチェックを使うとき)
+COPY rapid-crosscheck/bin /rapid-crosscheck/bin
+COPY rapid-crosscheck/src /rapid-crosscheck/src
 
 # 業務処理のイメージに、必要なコマンドがそろっているかを確かめる。足りなければ、名前を全部出して作成を失敗させる。
 # EXTRA_COMMANDS: SSH 先の実装を使うなら ssh、管理 DB を使うなら psql(空白区切り)

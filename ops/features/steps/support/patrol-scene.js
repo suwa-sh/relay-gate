@@ -45,18 +45,22 @@ function slot(scene, runId, role, { mode = 'background', limit = 60, started, fi
   return current;
 }
 
-function specOf(runId, run) {
+function specOf(scene, runId, run) {
   const slots = Object.fromEntries(Object.entries(run.slots).map(([role, s]) => [role, {
     mode: s.mode, hang_detect_limit_minutes: s.limit, host: s.host || null, user: s.host ? 'batch' : null, script: '/opt/app/job.sh', work_dir: '/opt/app', fixed_params: [],
   }]));
-  return JSON.stringify({ run_id: runId, job_id: runId.slice(16, -9), params: [], slots });
+  return JSON.stringify({ run_id: runId, job_id: runId.slice(16, -9), params: [], rapid_crosscheck_mode: scene.mode, slots });
 }
 
-function put(file, text) {
-  if (text === null) {
+// 値は中身、または { text, at }(at は更新日時)
+function put(file, value) {
+  if (value === null) {
     fs.rmSync(file, { force: true });
-  } else {
-    anomaly.write(file, text);
+    return;
+  }
+  anomaly.write(file, typeof value === 'string' ? value : value.text);
+  if (typeof value !== 'string') {
+    fs.utimesSync(file, value.at, value.at);
   }
 }
 
@@ -65,7 +69,7 @@ function writeRuns(scene) {
     const dir = anomaly.runDir(scene, runId);
     fs.mkdirSync(dir, { recursive: true });
     if (run.spec) {
-      put(path.join(dir, 'execution-spec.json'), specOf(runId, run));
+      put(path.join(dir, 'execution-spec.json'), specOf(scene, runId, run));
     }
     for (const [name, text] of Object.entries(run.files)) {
       put(path.join(dir, name), text);
@@ -86,18 +90,68 @@ function database(scene) {
   return scene.db;
 }
 
-// 前回までの監視記録と、同じ内容の印
-function addMonitorRecord(scene, runId, role, status, alertedAt = null) {
-  const alerted = alertedAt ? `'${alertedAt}'` : 'NULL';
-  pg.query(database(scene), `INSERT INTO monitor_records (run_id, role, target_type, job_id, monitor_status, started_at, elapsed_minutes, hang_detect_limit_minutes, alerted_at, judged_at)
-    VALUES ('${runId}', '${role}', 'background_slot', '${runId.slice(16, -9)}', '${status}', '2026-08-30T11:30:05', 74, 60, ${alerted}, '2026-08-30T12:40:00')`);
+const literal = (value) => (value === null || value === undefined ? 'NULL' : `'${value}'`);
+
+// 前回までの監視記録と、同じ内容の印。印の日時は、知らせた日時
+function addMonitorRecord(scene, runId, role, status, { alertedAt = null, suspectedAt = null, atAlert = null } = {}) {
+  const target = role === 'rapid-crosscheck' ? 'rapid_request' : 'background_slot';
+  pg.query(database(scene), `INSERT INTO monitor_records (run_id, role, target_type, job_id, monitor_status, started_at, elapsed_minutes, hang_detect_limit_minutes,
+      hang_suspected_at, alerted_at, elapsed_minutes_at_alert, judged_at)
+    VALUES ('${runId}', '${role}', '${target}', '${runId.slice(16, -9)}', '${status}', '2026-08-30T11:30:05', 74, 60,
+      ${literal(suspectedAt)}, ${literal(alertedAt)}, ${atAlert === null ? 'NULL' : atAlert}, '2026-08-30T12:40:00')`);
   if (status.endsWith('_NOTIFIED')) {
     mark(scene, `${runId}.${role}`, `${status}\n`);
+    const at = new Date(`${alertedAt || '2026-08-30T12:40:00'}Z`);
+    fs.utimesSync(markPath(scene, `${runId}.${role}`), at, at);
   }
 }
 
 function monitorRecords(scene, runId) {
   return pg.query(database(scene), `SELECT role, monitor_status, to_char(alerted_at, 'YYYY-MM-DD"T"HH24:MI:SS') FROM monitor_records WHERE run_id = '${runId}'`);
+}
+
+// 監視記録の 1 行を、列名 → 表示の形にする(NULL は 'NULL'。無ければ null)
+const RECORD_COLUMNS = ['run_id', 'role', 'job_id', 'target_type', 'monitor_status', 'started_at', 'elapsed_minutes', 'hang_detect_limit_minutes',
+  'hang_suspected_at', 'alerted_at', 'elapsed_minutes_at_alert', 'judged_at'];
+function monitorRecord(scene, runId, role) {
+  const columns = RECORD_COLUMNS.map((name) => `coalesce(${name.endsWith('_at') ? `to_char(${name}, 'YYYY-MM-DD"T"HH24:MI:SS')` : `CAST(${name} AS text)`}, 'NULL')`);
+  const [row] = pg.query(database(scene), `SELECT ${columns.join(', ')} FROM monitor_records WHERE run_id = '${runId}' AND role = '${role}'`);
+  return row ? Object.fromEntries(row.split('|').map((value, i) => [RECORD_COLUMNS[i], value])) : null;
+}
+
+// 速報比較の依頼と、その実行の行。同じ run の依頼があれば書き換える
+function putRequest(scene, runId, status, { exitCode = null, startedAt = '2026-08-30T11:40:00' } = {}) {
+  const jobId = runId.slice(16, -9);
+  pg.query(database(scene), `INSERT INTO parallel_runs (run_id, job_id, parameters, execution_spec_uri, status, requested_at)
+      VALUES ('${runId}', '${jobId}', '[]', '', 'RUNNING', '2026-08-30T10:00:00') ON CONFLICT DO NOTHING;
+    INSERT INTO rapid_crosscheck_requests (run_id, job_id, parameters, blue_exit_code, green_exit_code, status, requested_at, started_at, exit_code)
+      VALUES ('${runId}', '${jobId}', '[]', 0, 0, '${status}', '2026-08-30T10:00:00', ${literal(startedAt)}, ${exitCode === null ? 'NULL' : exitCode})
+      ON CONFLICT (run_id) DO UPDATE SET status = EXCLUDED.status, exit_code = EXCLUDED.exit_code`);
+}
+
+function requestStatus(scene, runId) {
+  return pg.query(database(scene), `SELECT status FROM rapid_crosscheck_requests WHERE run_id = '${runId}'`)[0];
+}
+
+function addSlotExecution(scene, runId, slotName, status) {
+  pg.query(database(scene), `INSERT INTO slot_executions (run_id, slot, mode, artifact_dir, status, started_at)
+    VALUES ('${runId}', '${slotName}', 'background', '', '${status}', '2026-08-30T11:30:05')`);
+}
+
+// 見回りが書かない表の行(中身を控えて比べる)
+function otherRows(scene) {
+  return ['parallel_runs', 'slot_executions', 'rapid_runs', 'rapid_crosscheck_requests', 'final_crosscheck_requests']
+    .map((table) => [table, pg.query(database(scene), `SELECT t::text FROM ${table} AS t ORDER BY 1`)]);
+}
+
+// 1 つの run の監視記録の保存だけを、管理 DB のエラーにする / 直す
+function breakRecord(scene, runId) {
+  pg.query(database(scene), `CREATE FUNCTION refuse_record() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'refused'; END $$;
+    CREATE TRIGGER refuse_record BEFORE INSERT OR UPDATE ON monitor_records FOR EACH ROW WHEN (NEW.run_id = '${runId}') EXECUTE FUNCTION refuse_record()`);
+}
+
+function repairRecord(scene) {
+  pg.query(database(scene), 'DROP TRIGGER IF EXISTS refuse_record ON monitor_records');
 }
 
 function dropTable(scene, name) {
@@ -217,6 +271,6 @@ function log(scene) {
 }
 
 module.exports = {
-  CONN_REF, create, slot, addMonitorRecord, monitorRecords, database, mark, markPath, readMark, markNames, lock, unlock,
+  CONN_REF, create, slot, addMonitorRecord, monitorRecords, monitorRecord, putRequest, requestStatus, addSlotExecution, otherRows, breakRecord, repairRecord, database, mark, markPath, readMark, markNames, lock, unlock,
   writeRuns, patrol, dump, log, dropTable,
 };

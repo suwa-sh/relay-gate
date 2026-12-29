@@ -2,14 +2,15 @@
 # usecase: 実行を見回り、新たな異常を知らせる(DetectHangCommand)。
 # 仕様: docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md「走査手順」/
 #       ハング疑い・実行エラー・比較異常を通知する/tier-ops.md「処理手順」/ cli-command-contract.yaml shared_rules.hang_alert
-# 知らせるだけで、実行・成果物・依頼を変えない。書くのは、通知済みの印・最後に見回った日時・実行ログだけ。
-# 速報比較の依頼の判定、依頼の行による比較の抜け、監視記録の保存は、速報比較を作る段で加える。
+# 知らせるだけで、実行・成果物・依頼を変えない。書くのは、通知済みの印・最後に見回った日時・実行ログ・監視記録だけ。
 # 依存: domain(visible_text / relay_gate_clock / local_time / execution_spec_reader / anomaly / remote_status / hang_judgement)、
-#       repository(notified_mark / slot_artifact)、gateway(execution_log / local_process / ssh_probe / rdb_client / notify_command)、
-#       usecase(command_config / hang_detector_config)
+#       repository(notified_mark / slot_artifact / monitor_record)、gateway(execution_log / local_process / ssh_probe / rdb_client / notify_command)、
+#       usecase(command_config / hang_detector_config / record_monitor)
 
 # foreground の started-at.txt から、検証が始まらないと判断するまでに足す秒数
 DETECT_HANG_VERIFICATION_MARGIN_SEC=300
+# 両系の終了から、比較の抜けと判断するまでに足す秒数(完了通知の時間切れのあと)
+DETECT_HANG_COMPARE_MARGIN_SEC=300
 # 走査の窓より古い run_id を読まずに飛ばすときの余裕(run_id の発行から業務処理の開始までの待ち)
 DETECT_HANG_PREFILTER_MARGIN_SEC=86400
 # 起動の途中の run のロックを調べない秒数(調べる側の共有ロックが、起動する側のロックの取得とぶつからないようにする)
@@ -41,9 +42,17 @@ DETECT_HANG_RUN_COUNT=0
 DETECT_HANG_JUDGED_COUNT=0
 DETECT_HANG_ALERT_LINES=()
 DETECT_HANG_JUDGED_LINES=()
-# 置き場にある印の名前と、印がある run_id
+# 置き場にある印の日時(epoch 秒。添字は印の名前)と、印がある run_id
 declare -gA DETECT_HANG_MARK_EXISTS=()
 declare -gA DETECT_HANG_MARKED_RUNS=()
+# 監視記録にする判定(1 件 = 1 行)と、この回に知らせた状態・見回る前の印の状態(添字は印の名前)
+DETECT_HANG_RECORDS=()
+declare -gA DETECT_HANG_ALERTED=()
+declare -gA DETECT_HANG_KEPT=()
+# 管理 DB の行を読めたか、読んだ範囲の始まり(run_id の先頭と比べる)、まだ判定していない依頼の添字
+DETECT_HANG_DB_READY=false
+DETECT_HANG_OLDEST=""
+DETECT_HANG_REQUEST_NEXT=0
 
 # 対象を加える
 # 引数: run_id role mark kind status(空可) completed(true|false) started_epoch
@@ -150,6 +159,9 @@ detect_hang_is_followed() {
       return 0
     fi
   done
+  if [ -n "${MONITOR_RECORD_OPEN_RUNS["$1"]:-}" ]; then
+    return 0
+  fi
   slot_artifact_repo_foreground_role "$2"
   if slot_artifact_repo_is_aborted "$2/$SLOT_ARTIFACT_ROLE"; then
     return 1
@@ -169,7 +181,10 @@ detect_hang_is_followed() {
 # 前提: execution-spec.json を読む必要があるときは、detect_hang_judge_run が読んである
 detect_hang_judge_role() {
   local run_id="$1" role="$3" role_dir="$2/$3" exit_code=none outcome aborted=false mode limit=0
-  local judgement=NOT_TARGET completed=false
+  local judgement=NOT_TARGET
+  if detect_hang_is_settled "$run_id" "$role"; then
+    return 0
+  fi
   execution_spec_read_get slots "$role" mode
   mode="$EXECUTION_SPEC_READ_VALUE"
   if [ "$EXECUTION_SPEC_READ_TYPE" = s ]; then
@@ -207,21 +222,88 @@ detect_hang_judge_role() {
     hang_judgement_background "$exit_code" "$outcome" "$aborted" "$HANG_ELAPSED_MINUTES" "$limit"
     judgement="$HANG_JUDGEMENT"
   fi
+  detect_hang_judged "$run_id" "$role" background_slot "$judgement" "$5" "$limit"
+}
+
+# 経過時間と終了状態の判定を、実行ログ・監視記録・知らせる対象に加える
+# 引数: run_id role target_type judgement started_epoch limit_minutes
+detect_hang_judged() {
+  local line completed=false
+  hang_judgement_elapsed "$DETECT_HANG_NOW" "$5"
   DETECT_HANG_JUDGED_COUNT=$((DETECT_HANG_JUDGED_COUNT + 1))
-  outcome="judged run_id=$run_id role=$role judgement=$judgement elapsed_minutes=$HANG_ELAPSED_MINUTES limit_minutes=$limit"
+  line="judged run_id=$1 role=$2 judgement=$4 elapsed_minutes=$HANG_ELAPSED_MINUTES limit_minutes=$6"
   if [ "$DETECT_HANG_VERBOSE" = true ]; then
-    DETECT_HANG_JUDGED_LINES+=("info: $outcome")
+    DETECT_HANG_JUDGED_LINES+=("info: $line")
   fi
-  if [ "$DETECT_HANG_VERBOSE" = true ] || { [ "$judgement" != COMPLETED ] && [ "$judgement" != NOT_TARGET ]; }; then
-    execution_log_write "$run_id" INFO "$outcome"
+  if [ "$DETECT_HANG_VERBOSE" = true ] || { [ "$4" != COMPLETED ] && [ "$4" != NOT_TARGET ]; }; then
+    execution_log_write "$1" INFO "$line"
   fi
-  if [ "$judgement" = COMPLETED ]; then
+  DETECT_HANG_RECORDS+=("$1 $2 $3 $4 $5 $6")
+  if [ "$4" = COMPLETED ]; then
     completed=true
   fi
-  hang_judgement_status "$judgement"
-  if [ -n "$HANG_STATUS" ] || [ -n "${DETECT_HANG_MARK_EXISTS["$run_id.$role"]:-}" ]; then
-    detect_hang_add "$run_id" "$role" "$run_id.$role" "$HANG_KIND" "$HANG_STATUS" "$completed" "$5"
+  hang_judgement_status "$4"
+  if [ -n "$HANG_STATUS" ] || [ -n "${DETECT_HANG_MARK_EXISTS["$1.$2"]:-}" ]; then
+    detect_hang_add "$1" "$2" "$1.$2" "$HANG_KIND" "$HANG_STATUS" "$completed" "$5"
   fi
+}
+
+# 監視記録が終わっていて、印も無いか(もう判定しない。印があるときは、印の書き直しが残っていることがあるので判定する)
+# 引数: run_id role
+detect_hang_is_settled() {
+  [ -z "${DETECT_HANG_MARK_EXISTS["$1.$2"]:-}" ] && hang_judgement_is_terminal "${MONITOR_RECORD_STATUSES["$1.$2"]:-}"
+}
+
+# ---- 速報比較の依頼 ----
+
+# まだ判定していない依頼を、run_id が until になるまで判定する(空なら最後まで)
+# 引数: until including(true … until の依頼も判定する)
+detect_hang_judge_requests() {
+  local index run_id
+  while [ "$DETECT_HANG_REQUEST_NEXT" -lt "${#MONITOR_RECORD_REQUEST_RUN_IDS[@]}" ]; do
+    index="$DETECT_HANG_REQUEST_NEXT"
+    run_id="${MONITOR_RECORD_REQUEST_RUN_IDS[index]}"
+    if [ -n "$1" ] && { [[ "$run_id" > "$1" ]] || { [ "$run_id" = "$1" ] && [ "$2" = false ]; }; }; then
+      return 0
+    fi
+    DETECT_HANG_REQUEST_NEXT=$((index + 1))
+    local_time_epoch "${MONITOR_RECORD_REQUEST_TIMES[index]}" || continue
+    hang_judgement_elapsed "$DETECT_HANG_NOW" "$LOCAL_TIME_EPOCH"
+    hang_judgement_request "${MONITOR_RECORD_REQUEST_STATUSES[index]}" "$HANG_ELAPSED_MINUTES" "$HANG_CONFIG_RAPID_LIMIT_MINUTES"
+    detect_hang_judged "$run_id" rapid-crosscheck rapid_request "$HANG_JUDGEMENT" "$LOCAL_TIME_EPOCH" "$HANG_CONFIG_RAPID_LIMIT_MINUTES"
+  done
+}
+
+# 両系とも成功して時間がたったのに、比較の依頼が無いか。中止した実行と、比較を使わない実行は除く
+# 引数: run_id run_dir
+detect_hang_compare_is_missing() {
+  local role file latest=0
+  if [ -e "$2/comparison-skipped.txt" ]; then
+    return 0
+  fi
+  if [ "$DETECT_HANG_DB_READY" != true ] || [ -n "${MONITOR_RECORD_REQUESTED_RUNS["$1"]:-}" ] \
+    || [[ "$1" < "$DETECT_HANG_OLDEST" && -z "${MONITOR_RECORD_OPEN_RUNS["$1"]:-}" ]]; then
+    return 1
+  fi
+  for role in blue green; do
+    slot_artifact_repo_read_exit_code "$2/$role/exitcode.txt"
+    if [[ ! "$SLOT_ARTIFACT_LINE" =~ ^0+$ ]] || slot_artifact_repo_is_aborted "$2/$role" || [ -e "$2/$role/skipped.txt" ]; then
+      return 1
+    fi
+  done
+  for role in blue green; do
+    slot_artifact_repo_modified_at "$2/$role/exitcode.txt" || return 1
+    if [ "$SLOT_ARTIFACT_MODIFIED_AT" -gt "$latest" ]; then
+      latest="$SLOT_ARTIFACT_MODIFIED_AT"
+    fi
+  done
+  if [ $((DETECT_HANG_NOW - latest)) -le $((HANG_CONFIG_COMPLETION_NOTICE_LIMIT_SEC + DETECT_HANG_COMPARE_MARGIN_SEC)) ]; then
+    return 1
+  fi
+  slot_artifact_repo_read_spec "$2"
+  [ "$SLOT_ARTIFACT_SPEC_READ" = true ] || return 1
+  execution_spec_read_get rapid_crosscheck_mode
+  [ "$EXECUTION_SPEC_READ_VALUE" = background ] || [ "$EXECUTION_SPEC_READ_VALUE" = foreground ]
 }
 
 # 検証側が始まっていないか
@@ -315,7 +397,8 @@ detect_hang_judge_run() {
   for role in blue green; do
     if [ "$role" != "$foreground" ] && { [ -e "$run_dir/$role/started-at.txt" ] || [ -e "$run_dir/$role/exitcode.txt" ]; }; then
       slot_artifact_repo_read_line "$run_dir/$role/exitcode.txt"
-      if [ "$SLOT_ARTIFACT_LINE" != 0 ] || [ -n "${DETECT_HANG_MARKED_RUNS["$run_id"]:-}" ]; then
+      if [ "$SLOT_ARTIFACT_LINE" != 0 ] || [ -n "${DETECT_HANG_MARKED_RUNS["$run_id"]:-}" ] \
+        || { [ "$DETECT_HANG_DB_READY" = true ] && ! detect_hang_is_settled "$run_id" "$role"; }; then
         need_spec=true
       fi
     fi
@@ -351,6 +434,8 @@ detect_hang_judge_run() {
     if [ -z "${invalid["$role"]+x}" ] && { [ -n "${started["$role"]:-}" ] || [ -e "$run_dir/$role/exitcode.txt" ]; }; then
       if [ "$need_spec" = true ]; then
         detect_hang_judge_role "$run_id" "$run_dir" "$role" "$foreground" "${started["$role"]:-$base}"
+      elif [ "$role" = "$foreground" ] && [ "$DETECT_HANG_DB_READY" = true ] && ! detect_hang_is_settled "$run_id" "$role"; then
+        detect_hang_judged "$run_id" "$role" background_slot NOT_TARGET "${started["$role"]:-$base}" 0
       else
         DETECT_HANG_JUDGED_COUNT=$((DETECT_HANG_JUDGED_COUNT + 1))
       fi
@@ -366,7 +451,7 @@ detect_hang_judge_run() {
     detect_hang_add_kind "$run_id" "$role" "$run_id.$role.verification-not-started" verification-not-started "$status" "$base"
   done
   status=false
-  if [ -e "$run_dir/comparison-skipped.txt" ]; then
+  if detect_hang_compare_is_missing "$run_id" "$run_dir"; then
     status=true
   fi
   detect_hang_add_kind "$run_id" "$ANOMALY_NONE" "$run_id.run.compare-missing" compare-missing "$status" "$base"
@@ -378,26 +463,27 @@ detect_hang_judge_run() {
 # 引数: artifact_root
 # 戻り値: 0 … 読めた(無いときを含む) / 1 … あるのに読めない
 detect_hang_load_marks() {
-  local name
+  local index name
   DETECT_HANG_MARK_DIR="$1/$NOTIFIED_MARK_DIRECTORY"
   # 成果物ルートを検索できないときは、置き場が無いとは言えない
   [ -x "$1" ] || return 1
   notified_mark_repo_list "$DETECT_HANG_MARK_DIR" || return 1
-  for name in ${NOTIFIED_MARK_NAMES[@]+"${NOTIFIED_MARK_NAMES[@]}"}; do
+  for index in ${NOTIFIED_MARK_NAMES[@]+"${!NOTIFIED_MARK_NAMES[@]}"}; do
+    name="${NOTIFIED_MARK_NAMES[index]}"
     if anomaly_parse_mark_name "$name"; then
-      DETECT_HANG_MARK_EXISTS["$name"]=1
+      DETECT_HANG_MARK_EXISTS["$name"]="${NOTIFIED_MARK_TIMES[index]}"
       DETECT_HANG_MARKED_RUNS["$ANOMALY_MARK_RUN_ID"]=1
     fi
   done
 }
 
-# 管理 DB につながって、走査に使う表を読めるかを確かめる。つながった回に、停止の印を消す
-detect_hang_check_db() {
+# 管理 DB から、走査に使う行を読む。読めた回に、停止の印を消す
+detect_hang_load_db() {
   local status=0 shown
   rdb_client_begin_limit "$DETECT_HANG_DB_LIMIT_SEC"
-  rdb_client_run "$HANG_CONFIG_DB_CONN_REF" \
-    "SELECT 1 FROM monitor_records LIMIT 0; SELECT 1 FROM rapid_crosscheck_requests LIMIT 0;" || status=$?
+  monitor_record_repo_load "$HANG_CONFIG_DB_CONN_REF" "$DETECT_HANG_OLDEST" || status=$?
   if [ "$status" -eq 0 ]; then
+    DETECT_HANG_DB_READY=true
     if [ -n "${DETECT_HANG_MARK_EXISTS["management-db"]:-}" ] && ! notified_mark_repo_remove "$DETECT_HANG_MARK_DIR/management-db"; then
       # 残った印のせいで次の停止を知らせられないことを防ぐ
       detect_hang_fail_mark "notified mark save failed" "$ANOMALY_NONE" "$ANOMALY_NONE" management-db
@@ -418,22 +504,22 @@ detect_hang_check_db() {
 # 引数: artifact_root
 # 戻り値: 0 … 走査した / 1 … 列挙できない
 detect_hang_scan() {
-  local directory="$1/facade" path run_id oldest
+  local directory="$1/facade" path run_id
   if [ ! -e "$directory" ]; then
     return 0
   fi
   if [ ! -d "$directory" ] || [ ! -r "$directory" ] || [ ! -x "$directory" ]; then
     return 1
   fi
-  relay_gate_clock_format_run_id_time "$((DETECT_HANG_CUTOFF - DETECT_HANG_PREFILTER_MARGIN_SEC))"
-  oldest="$RELAY_GATE_CLOCK_TEXT"
   for path in "$directory"/*; do
     run_id="${path##*/}"
-    if [[ "$run_id" < "$oldest" && -z "${DETECT_HANG_MARKED_RUNS["$run_id"]:-}" ]] \
+    if [[ "$run_id" < "$DETECT_HANG_OLDEST" && -z "${DETECT_HANG_MARKED_RUNS["$run_id"]:-}${MONITOR_RECORD_OPEN_RUNS["$run_id"]:-}" ]] \
       || [[ ! "$run_id" =~ ^$ANOMALY_RUN_ID_PATTERN$ ]] || [ ! -d "$path" ]; then
       continue
     fi
+    detect_hang_judge_requests "$run_id" false
     detect_hang_judge_run "$run_id" "$path"
+    detect_hang_judge_requests "$run_id" true
   done
 }
 
@@ -513,12 +599,13 @@ detect_hang_alert() {
   printf '%s\n' "$line" >&2
   execution_log_write "$run_id" INFO "alert ${line#alert: }"
   DETECT_HANG_ALERT_LINES+=("$line")
+  DETECT_HANG_ALERTED["${DETECT_HANG_MARKS[$1]}"]="$2"
   detect_hang_save "$1" "$2"
 }
 
 # 引数: 対象の添字 印の中身
 detect_hang_save() {
-  if ! notified_mark_repo_save "$DETECT_HANG_MARK_DIR" "${DETECT_HANG_MARKS[$1]}" "$2"; then
+  if ! notified_mark_repo_save "$DETECT_HANG_MARK_DIR" "${DETECT_HANG_MARKS[$1]}" "$2" "$DETECT_HANG_NOW"; then
     detect_hang_fail_mark "notified mark save failed" "${DETECT_HANG_RUN_IDS[$1]}" "${DETECT_HANG_ROLES[$1]}" "${DETECT_HANG_MARKS[$1]}"
   fi
 }
@@ -537,6 +624,9 @@ detect_hang_notify() {
       detect_hang_fail_mark "notified mark invalid" "$run_id" "$role" "$mark"
     fi
   fi
+  if [ "$current" != MONITORING ]; then
+    DETECT_HANG_KEPT["$mark"]="$current"
+  fi
   if [ "$status" = NOTIFIED ] && [ "$current" != MONITORING ]; then
     status="$current"
   fi
@@ -552,6 +642,34 @@ detect_hang_notify() {
     execution_log_write "$run_id" INFO "$line"
   elif [ "${DETECT_HANG_COMPLETED[$1]}" = true ] && { [ "$invalid" = true ] || [ "$current" = HANG_SUSPECTED_NOTIFIED ]; }; then
     detect_hang_save "$1" COMPLETED
+  fi
+}
+
+# 判定を監視記録に残す。管理 DB を使わない・読めない回は、実行ログだけに残す
+# (この回は記録が終わっているかが分からず、見回りのたびに全件を書くことになるので、終わった対象は --verbose のときだけ書く)
+detect_hang_record() {
+  local record run_id role target judgement started limit mark alerted logged
+  for record in ${DETECT_HANG_RECORDS[@]+"${DETECT_HANG_RECORDS[@]}"}; do
+    read -r run_id role target judgement started limit <<<"$record"
+    mark="$run_id.$role"
+    if hang_judgement_is_terminal "${MONITOR_RECORD_STATUSES["$mark"]:-}"; then
+      continue
+    fi
+    alerted=false
+    if [ -n "${DETECT_HANG_ALERTED["$mark"]:-}" ]; then
+      alerted=true
+    fi
+    logged=true
+    if [ "$DETECT_HANG_DB_READY" = false ] && [ "$DETECT_HANG_VERBOSE" = false ] \
+      && { [ "$judgement" = COMPLETED ] || [ "$judgement" = NOT_TARGET ]; }; then
+      logged=false
+    fi
+    anomaly_job_id "$run_id"
+    record_monitor_add "$run_id" "$role" "$ANOMALY_JOB_ID" "$target" "$judgement" "$started" "$limit" "$DETECT_HANG_NOW" "$alerted" \
+      "${DETECT_HANG_ALERTED["$mark"]:-${DETECT_HANG_KEPT["$mark"]:-}}" "${DETECT_HANG_KEPT["$mark"]:-}" "${DETECT_HANG_MARK_EXISTS["$mark"]:-}" "$logged"
+  done
+  if [ "$DETECT_HANG_DB_READY" = true ]; then
+    record_monitor_save "$HANG_CONFIG_DB_CONN_REF"
   fi
 }
 
@@ -587,6 +705,8 @@ detect_hang_run() {
   relay_gate_clock_now
   DETECT_HANG_NOW="$RELAY_GATE_CLOCK_EPOCH"
   DETECT_HANG_CUTOFF=$((DETECT_HANG_NOW - HANG_CONFIG_WINDOW_HOURS * 3600))
+  relay_gate_clock_format_run_id_time "$((DETECT_HANG_CUTOFF - DETECT_HANG_PREFILTER_MARGIN_SEC))"
+  DETECT_HANG_OLDEST="$RELAY_GATE_CLOCK_TEXT"
   if ! detect_hang_load_marks "$root"; then
     visible_text "$DETECT_HANG_MARK_DIR"
     command_report "$EXECUTION_LOG_NO_RUN_ID" "error: notified mark dir is not readable path: $VISIBLE_TEXT"
@@ -598,7 +718,7 @@ detect_hang_run() {
     visible_text "$root"
     execution_log_write "$EXECUTION_LOG_NO_RUN_ID" INFO \
       "scan started mode=$HANG_CONFIG_MODE artifact_root=$VISIBLE_TEXT window_hours=$HANG_CONFIG_WINDOW_HOURS"
-    detect_hang_check_db
+    detect_hang_load_db
   fi
   for line in ${HANG_CONFIG_WARNINGS[@]+"${HANG_CONFIG_WARNINGS[@]}"}; do
     command_report "$EXECUTION_LOG_NO_RUN_ID" "$line"
@@ -609,6 +729,7 @@ detect_hang_run() {
     command_report "$EXECUTION_LOG_NO_RUN_ID" "error: artifact root is not readable path: $VISIBLE_TEXT"
     DETECT_HANG_RESULT=6
   fi
+  detect_hang_judge_requests "" true
   for line in ${DETECT_HANG_JUDGED_LINES[@]+"${DETECT_HANG_JUDGED_LINES[@]}"}; do
     printf '%s\n' "$line" >&2
   done
@@ -620,6 +741,7 @@ detect_hang_run() {
     detect_hang_finish_scan "$root"
   fi
   detect_hang_run_notify_command
+  detect_hang_record
   execution_log_write "$EXECUTION_LOG_NO_RUN_ID" INFO \
     "scan finished targets=$DETECT_HANG_RUN_COUNT judged=$DETECT_HANG_JUDGED_COUNT alerts=${#DETECT_HANG_ALERT_LINES[@]}"
   if [ "$DETECT_HANG_RESULT" -ne 0 ] || [ "$DETECT_HANG_ERROR_ALERTS" -gt 0 ]; then

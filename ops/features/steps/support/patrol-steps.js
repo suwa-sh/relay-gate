@@ -10,6 +10,10 @@ const factSteps = require('./fact-steps');
 
 const RUN = '20260830T113000-JOB001-3f9a1c2e';
 const RUN2 = '20260830T114000-JOB002-5e6f7a8b';
+// 速報比較の依頼だけがある(facade/ に無い)実行
+const RUN3 = '20260830T100000-JOB003-9c0d1e2f';
+// 比較の抜けの待ち時間(COMPLETION_NOTICE_LIMIT_SEC の既定 + 300 秒)
+const COMPARE_WAIT_SEC = 330;
 const RID = '\\d{8}T\\d{6}-JOB\\d{3}-[0-9a-f]{8}';
 const UTC = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ';
 const BASE = '(?:\\$RELAY_GATE_ARTIFACT_ROOT|/var/relay-gate)/';
@@ -78,7 +82,95 @@ const FOREGROUND_STATES = {
   'outcome.txt が stop-unconfirmed': { blue: { 'outcome.txt': 'stop-unconfirmed\n', 'exitcode.txt': '6\n' } },
 };
 
+// 両系とも成功し、遅いほうが age 秒前に終わった実行
+function succeededBoth(scene, runId, ageSec) {
+  const at = new Date(new Date(scene.now).getTime() - ageSec * 1000);
+  scene.mode = 'background';
+  for (const [role, slotAt] of [['blue', new Date(at.getTime() - 60000)], ['green', at]]) {
+    files(scene, runId, role, { 'exitcode.txt': { text: '0\n', at: slotAt } });
+  }
+}
+
+function later(scene, seconds) {
+  scene.now = new Date(new Date(scene.now).getTime() + seconds * 1000).toISOString().replace('.000Z', 'Z');
+}
+
+// 前の見回りでハング疑いを知らせてある
+const SUSPECTED = { alertedAt: '2026-08-30T12:45:00', suspectedAt: '2026-08-30T12:45:00', atAlert: 74 };
+
 const GIVEN = [
+  // 監視記録と依頼
+  [/blue と green の exitcode\.txt がどちらも 0 で、比較依頼の行が無く、遅いほうの exitcode\.txt の更新から 60 秒である/, (s) => { succeededBoth(s, RUN, 60); }],
+  [/blue と green の exitcode\.txt が 0 で、比較依頼は SUCCEEDED、その監視記録は COMPLETED で終端している/, (s) => {
+    succeededBoth(s, RUN, 60);
+    p.putRequest(s, RUN, 'SUCCEEDED', { exitCode: 0 });
+    p.addMonitorRecord(s, RUN, 'rapid-crosscheck', 'COMPLETED');
+  }],
+  [/execution-spec\.json に slots\.blue\.mode=foreground slots\.blue\.hang_detect_limit_minutes=0 と slots\.green\.mode=background slots\.green\.hang_detect_limit_minutes=0 がある/, (s) => {
+    s.mode = 'background';
+    p.slot(s, RUN, 'blue', { mode: 'foreground', limit: 0 });
+    p.slot(s, RUN, 'green', { limit: 0 });
+  }],
+  [/blue\/started-at\.txt と green\/started-at\.txt があり exitcode\.txt が無い/, null],
+  [re('rapid_crosscheck_requests (?:に|の) run_id=(RID)(?: job_id=\\S+)? (?:が )?status=(\\w+)(?: exit_code=(\\d+))? started_at=([\\dT:-]+)(?: の行があ[るり](?:\\([^)]*\\))?)?'), (s, m) => {
+    s.requestRun = m[1];
+    p.putRequest(s, m[1], m[2], { exitCode: m[3] || null, startedAt: m[4] });
+  }],
+  [/rapid_crosscheck_requests の該当行が (?:abort-rapid-crosscheck\.sh により )?status=(\w+)(?: exit_code=(\d+))? に(?:なっている|なり)/, (s, m) => {
+    p.putRequest(s, s.requestRun, m[1], { exitCode: m[2] || null, startedAt: s.requestRun === RUN3 ? '2026-08-30T10:05:00' : undefined });
+  }],
+  [re('monitor_records に run_id=(RID) role=rapid-crosscheck monitor_status=(\\S+) の行がある'), (s, m) => {
+    s.requestRun = m[1];
+    p.addMonitorRecord(s, m[1], 'rapid-crosscheck', m[2], SUSPECTED);
+  }],
+  [re('monitor_records に (?:run_id=RID )?role=rapid-crosscheck の行が無い|monitor_records に対象の行が無い|monitor_records が空である'), null],
+  [re('run_id=(RID) role=blue の行は無い'), null],
+  [/monitor_records の UPSERT が管理 DB のエラーで失敗する/, (s) => { p.breakRecord(s, RUN); }],
+  [/監視対象が 2 件あり、1 件目の UPSERT 中に管理 DB がエラーを返す/, (s) => {
+    unfinished(s, RUN);
+    unfinished(s, RUN2, 'blue');
+    p.addMonitorRecord(s, RUN, 'green', 'MONITORING');
+    p.breakRecord(s, RUN);
+  }],
+  [/slot_executions \/ rapid_crosscheck_requests \/ parallel_runs の該当行が status=RUNNING である/, (s) => {
+    unfinished(s, RUN);
+    p.putRequest(s, RUN, 'RUNNING');
+    p.addSlotExecution(s, RUN, 'green', 'RUNNING');
+    s.otherRows = p.otherRows(s);
+  }],
+  [/(?<!の )(?<!の)判定が (?:MONITORING|HANG_SUSPECTED)\((?:[^()]*)\)(?: である| で )?/, (s) => { unfinished(s, RUN); }],
+  [/green が MONITORING と判定される\(elapsed_minutes=29 limit=60\)/, (s) => {
+    unfinished(s, RUN);
+    s.now = '2026-08-30T12:00:00Z';
+  }],
+  [re('facade/RID/ の(?= *;)'), null],
+  [/同じ行が MONITORING で/, (s) => {
+    s.mode = 'background';
+    p.addMonitorRecord(s, RUN, 'green', 'MONITORING');
+  }],
+  [/該当行が (?:monitor_status=)?HANG_SUSPECTED_NOTIFIED(?: hang_suspected_at=\S+)?(?: elapsed_minutes_at_alert=74)? ?で/, (s) => {
+    s.mode = 'background';
+    p.addMonitorRecord(s, RUN, 'green', 'HANG_SUSPECTED_NOTIFIED', SUSPECTED);
+  }],
+  [/green\/exitcode\.txt (?:が|に) 0 (?:になり|が書かれた)/, (s) => { exitCode(s, RUN, 'green', '0'); }],
+  [/(?:その後 )?abort-green\.sh により green\/aborted\.txt が書かれ(?:、green\/exitcode\.txt は無い|\(green\/exitcode\.txt は無い\))|green\/exitcode\.txt が無く green\/aborted\.txt が書かれた|green\/exitcode\.txt は無く、abort-green\.sh が書いた green\/aborted\.txt(?:\(中身 [^)]*\))があり/, (s) => {
+    // abort-green.sh がまだ無いため、契約 artifact_layout の aborted.txt を置く
+    files(s, RUN, 'green', { 'aborted.txt': '2026-08-30T12:40:00Z\n', 'exitcode.txt': null });
+  }],
+  [/判定が COMPLETED\((?:正常終了|中止済み)\)(?: ?である)?/, null],
+  [/前のシナリオの後、5 分経過して elapsed_minutes=34 になった/, (s) => {
+    s.mode = 'background';
+    unfinished(s, RUN);
+    s.now = '2026-08-30T12:00:00Z';
+    p.patrol(s);
+    s.now = '2026-08-30T12:05:00Z';
+  }],
+  [/ハング検知定期ジョブ設定の HANG_DB_CONN_REF が未設定である/, (s) => {
+    s.connRef = false;
+    unfinished(s, RUN);
+  }],
+  [re('run_id=(RID)\\(job_id=JOB001\\)の(?= green/started-at)'), null],
+
   // 設定
   [/feature flag 設定に/, null],
   [/RAPID_CROSSCHECK_MODE=(off|background|foreground)/, (s, m) => { s.mode = m[1]; }],
@@ -102,6 +194,12 @@ const GIVEN = [
     notifyStub(s, 1);
   }],
 
+  [/hang-detector\.env の (RAPID_HANG_DETECT_LIMIT_MINUTES=\d+)/, (s, m) => { s.envExtra.push(m[1]); }],
+  [re('(RID) の green と、(RID) の blue\\(started-at\\.txt が UTC、execution-spec\\.json に [^)]*\\)に exitcode\\.txt も aborted\\.txt も無い'), (s, m) => {
+    unfinished(s, m[1]);
+    unfinished(s, m[2], 'blue');
+  }],
+
   // 管理 DB
   [/ハング検知定期ジョブ設定\(hang-detector\.env\)の HANG_DB_CONN_REF=relaygate-db が解決できない接続先を指す/, (s) => { s.dbStopped = true; }],
   [/(?:HANG_DB_CONN_REF=)?(?:relaygate-db|管理 DB) (?:の接続先)?に接続できない|relaygate-db の接続先に接続できない/, (s) => { s.dbStopped = true; }],
@@ -111,9 +209,10 @@ const GIVEN = [
   [/管理 DB には接続できるが、monitor_records の SELECT が管理 DB のエラーで失敗する/, (s) => { p.dropTable(s, 'monitor_records'); }],
   [/管理 DB が存在しない/, null],
   [re('monitor_records に run_id=(RID) role=(\\S+) monitor_status=(\\S+)(?: alerted_at=(\\S+))? の行があ[るり]'), (s, m) => {
-    p.addMonitorRecord(s, m[1], m[2], m[3], m[4]);
+    p.addMonitorRecord(s, m[1], m[2], m[3], { alertedAt: m[4] });
   }],
-  [re('monitor_records に (?:run_id=RID role=green|2 つの run) の行が無い|monitor_records に該当行が無く'), null],
+  [re('monitor_records に (?:run_id=RID role=green|2 つの run) の行が無[いく]'), null],
+  [/monitor_records に該当行が無[いく]/, (s) => { s.mode = 'background'; }],
   [/green の監視記録は COMPLETED で終端している/, (s) => {
     exitCode(s, RUN, 'green', '0');
     p.addMonitorRecord(s, RUN, 'green', 'COMPLETED');
@@ -258,10 +357,43 @@ function runFiles(scene) {
 }
 
 const WHEN = [
+  // 監視記録と依頼
+  [/`hang-detector\.sh` を実行し、更新から COMPLETION_NOTICE_LIMIT_SEC \+ 300 秒を過ぎてもう一度実行する/, (s) => {
+    p.patrol(s);
+    later(s, COMPARE_WAIT_SEC);
+    p.patrol(s);
+  }],
+  [/待つ時間を過ぎてから hang-detector\.sh を起動する/, (s) => {
+    later(s, COMPARE_WAIT_SEC);
+    p.patrol(s);
+  }],
+  [/比較依頼の行が 1 件も無い別の run があり、blue と green の監視記録が 1 回目の見回りで COMPLETED になったあと、待つ時間を過ぎてもう一度起動する/, (s) => {
+    succeededBoth(s, RUN2, 60);
+    p.patrol(s);
+    assertAlerts(s, []);
+    for (const role of ['blue', 'green']) {
+      assertRecord(s, RUN2, role, 'monitor_status=COMPLETED');
+    }
+    later(s, COMPARE_WAIT_SEC);
+    p.patrol(s);
+  }],
+  [/hang-detector\.sh が stderr に "([^"]*)" を出したあと記録処理を実行する/, (s, m) => {
+    p.patrol(s);
+    assert.deepEqual(s.patrol.alerts, [m[1]], p.dump(s));
+  }],
+  [/hang-detector\.sh が ?(?:記録処理を実行する|HANG_SUSPECTED の判定を記録する)/, (s) => { p.patrol(s); }],
+
   [/置き場に書き込めるようになり/, (s) => { p.unlock(s); }],
-  [/管理 DB が回復し/, (s) => { s.dbStopped = false; }],
+  [/管理 DB が回復し/, (s) => {
+    s.dbStopped = false;
+    p.repairRecord(s);
+  }],
   [/hang-detector\.env の HANG_SCAN_WINDOW_HOURS が既定の 72 のまま/, null],
   [re('RELAY_GATE_NOW=(UTC)(?:\\([^)]*\\))? ?で'), (s, m) => { s.now = m[1]; }],
+  [/判定が HANG_SUSPECTED になり、hang-detector\.sh が alert 行を出す/, (s) => {
+    p.patrol(s);
+    assertAlerts(s, ['hang-suspected']);
+  }],
   [/管理 DB につながる回の `hang-detector\.sh` を実行し、次に管理 DB を止めてもう一度実行する/, (s) => {
     p.patrol(s);
     s.markAfterFirst = p.readMark(s, 'management-db');
@@ -319,7 +451,137 @@ function assertNoTmp(scene) {
 const QUOTED = /"([^"]*)"/g;
 const quoted = (text) => [...text.matchAll(QUOTED)].map((m) => m[1]);
 
+// 監視記録の 1 行が、`列=値` の並びのとおりか
+function assertRecord(scene, runId, role, text) {
+  const record = p.monitorRecord(scene, runId, role);
+  assert.ok(record, `no monitor record ${runId} ${role}\n${p.dump(scene)}`);
+  for (const [, name, value] of text.matchAll(/(\w+)=(\S+)/g)) {
+    assert.equal(record[name], value, `${name}\n${JSON.stringify(record)}\n${p.dump(scene)}`);
+  }
+}
+
+// 終わった対象は、もう一度見回っても判定しない
+function assertNotJudgedAgain(scene) {
+  const before = p.monitorRecord(scene, RUN, 'green');
+  later(scene, 300);
+  p.patrol(scene);
+  assertAlerts(scene, []);
+  assert.deepEqual(p.monitorRecord(scene, RUN, 'green'), before);
+}
+
+const VALUES = '(\\w+=\\S+(?: \\w+=\\S+)*)';
+
 const THEN = [
+  // 監視記録と依頼
+  [/1 回目に alert 行は無く、2 回目に kind=compare-missing の行が 1 行出る/, (s) => {
+    assert.deepEqual(s.patrols[0].alerts, [], p.dump(s));
+    assertAlerts(s, ['compare-missing']);
+  }],
+  [/kind=compare-missing の行は出ない/, (s) => { assertAlerts(s, []); }],
+  [/その run の kind=compare-missing の行が 1 行出る/, (s) => {
+    assertAlerts(s, ['compare-missing']);
+    assert.ok(s.patrol.alerts[0].includes(`run_id=${RUN2} role=- `), p.dump(s));
+  }],
+  [/判定は COMPLETED で、/, (s) => { assertRecord(s, RUN, 'green', 'monitor_status=COMPLETED'); }],
+  [/slot 実行の状態は ABORTED と導出され、判定は COMPLETED\(中止済み\)で、/, null],
+  [/blue と green の判定はともに NOT_TARGET\(監視対象外\)で、経過時間にかかわらず alert 行は出ず、監視状態は NOT_MONITORED になり/, (s) => {
+    assertAlerts(s, []);
+    for (const role of ['blue', 'green']) {
+      assertRecord(s, RUN, role, 'monitor_status=NOT_MONITORED');
+    }
+  }],
+  [/該当依頼は走査対象に含まれ(?:\([^)]*\))?、role=rapid-crosscheck の判定は COMPLETED\(中止済み\)で監視状態は COMPLETED になる/, (s) => {
+    assertRecord(s, s.requestRun, 'rapid-crosscheck', 'monitor_status=COMPLETED');
+  }],
+  [/該当依頼は走査対象に含まれ、role=rapid-crosscheck の判定は (\w+) である/, (s, m) => { assertJudgement(s, s.requestRun, 'rapid-crosscheck', m[1]); }],
+  [re('run_id=(RID) role=rapid-crosscheck の判定は (\\w+) である'), (s, m) => { assertJudgement(s, m[1], 'rapid-crosscheck', m[2]); }],
+  [/監視状態は比較異常通知済み\(COMPARE_ERROR_NOTIFIED\)へ遷移(?:し|する)/, (s) => {
+    assertRecord(s, s.requestRun, 'rapid-crosscheck', 'monitor_status=COMPARE_ERROR_NOTIFIED');
+  }],
+  [/監視状態は (\w+) になり/, (s, m) => { assertRecord(s, RUN, 'green', `monitor_status=${m[1]}`); }],
+  [/判定は COMPLETED\(中止済み\)で監視記録は monitor_status=COMPLETED で終端し/, (s) => { assertRecord(s, RUN, 'green', 'monitor_status=COMPLETED'); }],
+  [/(?:、|)以後の定期実行で(?:再判定されない|この run_id \/ role は再判定されない|同じ run_id \/ role の alert 行は出ない)|次回の `hang-detector\.sh` はこの行を走査対象にしない/, assertNotJudgedAgain],
+  [/monitor_records に JOB002 の blue の monitor_status=HANG_SUSPECTED_NOTIFIED の行が保存される/, (s) => {
+    assertRecord(s, RUN2, 'blue', 'monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 elapsed_minutes_at_alert=64');
+  }],
+  [/stderr の "alert:" で始まる行は kind=management-db-unavailable と、JOB002 の blue の kind=hang-suspected の 2 行で\(通知済みの green は知らせない\)/, (s) => {
+    assertAlerts(s, ['management-db-unavailable', 'hang-suspected']);
+    assert.ok(s.patrol.alerts[1].includes(`run_id=${RUN2} role=blue `), p.dump(s));
+  }],
+  [/monitor_records の該当行は monitor_status=COMPARE_ERROR_NOTIFIED alerted_at=(\S+) になり、rapid_crosscheck_requests の該当行は status=FAILED のままである/, (s, m) => {
+    assertRecord(s, s.requestRun, 'rapid-crosscheck', `monitor_status=COMPARE_ERROR_NOTIFIED alerted_at=${m[1]}`);
+    assert.equal(p.requestStatus(s, s.requestRun), 'FAILED');
+  }],
+  [/monitor_status は EXEC_ERROR_NOTIFIED になる/, (s) => { assertRecord(s, RUN, 'green', 'monitor_status=EXEC_ERROR_NOTIFIED'); }],
+  [/RELAY_GATE_NOW を 5 分進めて再実行すると、この依頼の alert 行は出ず、ほかに新たな異常が無ければ/, (s) => {
+    later(s, 300);
+    p.patrol(s);
+    assertAlerts(s, []);
+  }],
+  [/monitor_records の該当行は monitor_status=MONITORING で alerted_at は NULL のままである/, (s) => {
+    assertRecord(s, RUN, 'green', 'monitor_status=MONITORING alerted_at=NULL');
+  }],
+  [/monitor_records だけが更新され、slot_executions \/ rapid_crosscheck_requests \/ parallel_runs の該当行は status=RUNNING のままである/, (s) => {
+    assertRecord(s, RUN, 'green', 'monitor_status=HANG_SUSPECTED_NOTIFIED');
+    assert.deepEqual(p.otherRows(s), s.otherRows);
+  }],
+  [new RegExp(`(?:monitor_records の)?該当行は ${VALUES} (?:になる|のままである)`), (s, m) => { assertRecord(s, RUN, 'green', m[1]); }],
+  [/monitor_records の該当行は (monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=\S+) で/, (s, m) => { assertRecord(s, RUN, 'green', m[1]); }],
+  [/該当行は (monitor_status=COMPLETED elapsed_minutes=84 judged_at=\S+) になり、(hang_suspected_at=\S+) と (elapsed_minutes_at_alert=74) は保持される/, (s, m) => {
+    assertRecord(s, RUN, 'green', m.slice(1).join(' '));
+  }],
+  [/該当行は monitor_status=COMPLETED で (hang_suspected_at=\S+ elapsed_minutes_at_alert=74) のままである/, (s, m) => {
+    assertRecord(s, RUN, 'green', `monitor_status=COMPLETED ${m[1]}`);
+  }],
+  [/該当行は monitor_status=COMPLETED になり hang_suspected_at と elapsed_minutes_at_alert=74 は保持され/, (s) => {
+    assertRecord(s, RUN, 'green', 'monitor_status=COMPLETED hang_suspected_at=2026-08-30T12:45:00 elapsed_minutes_at_alert=74');
+  }],
+  [/該当行は monitor_status=COMPLETED になり/, (s) => { assertRecord(s, RUN, 'green', 'monitor_status=COMPLETED'); }],
+  [new RegExp(`monitor_records に ${VALUES} の行が 1 件できる`), (s, m) => {
+    assertRecord(s, RUN, 'green', m[1]);
+    assert.equal(p.monitorRecords(s, RUN).length, 1);
+  }],
+  [/monitor_records に \(run_id=\S+, role=green\) の行が 1 件あり (monitor_status=MONITORING elapsed_minutes=29 hang_detect_limit_minutes=60) である/, (s, m) => {
+    assertRecord(s, RUN, 'green', m[1]);
+    assert.equal(p.monitorRecords(s, RUN).length, 1);
+  }],
+  [/monitor_records の行数は 1 のままで、該当行は (elapsed_minutes=34) に更新され judged_at が進む/, (s, m) => {
+    assert.equal(p.monitorRecords(s, RUN).length, 1);
+    assertRecord(s, RUN, 'green', `${m[1]} judged_at=2026-08-30T12:05:00`);
+  }],
+  [/管理 DB への接続は行われず、hang-detector\.sh\.log に "([^"]*)" が残る/, (s, m) => {
+    assertNoDb(s);
+    assert.ok(p.log(s).split('\n').some((line) => line.endsWith(` ${m[1]}`)), p.log(s));
+  }],
+  [/alert 行を出していないため、\$RELAY_GATE_ARTIFACT_ROOT\/hang-detector-notified\/(\S+) は作られない/, (s, m) => { assert.equal(p.readMark(s, m[1]), null); }],
+  [/hang-detector\.sh\.log に "([^"]*)" と "([^"]*)" を含む "([^"]*)" で始まる行が残り、通知済みの/, (s, m) => {
+    assert.ok(p.log(s).split('\n').some((line) => line.includes(m[3]) && line.includes(m[1]) && line.includes(m[2])), p.log(s));
+  }],
+  [/hang-detector\.sh\.log に "([^"]*)" で始まる行が残る/, (s, m) => { assert.ok(p.log(s).includes(` ${m[1]} `), p.log(s)); }],
+  [/2 件目の記録は行われ、hang-detector\.sh の終了コードは保存の失敗では変わらず/, (s) => {
+    assertRecord(s, RUN2, 'blue', 'monitor_status=HANG_SUSPECTED_NOTIFIED');
+    assert.equal(s.patrol.status, 0, p.dump(s));
+    assert.equal(starts(s, 'warn: monitor record save failed').length, 1, p.dump(s));
+  }],
+  [/1 件目の行の monitor_status は変わらないが、通知済みの印は書かれているため、次の見回りで同じ異常を再び知らせない。監視記録は次に接続できた回に保存する/, (s) => {
+    assertRecord(s, RUN, 'green', 'monitor_status=MONITORING');
+    p.repairRecord(s);
+    later(s, 300);
+    p.patrol(s);
+    assertAlerts(s, []);
+    assertRecord(s, RUN, 'green', 'monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00');
+  }],
+  [/速報比較依頼の行は "([^"]*)" である|background slot の行は "([^"]*)" である/, (s, m) => { assert.ok(s.patrol.alerts.includes(m[1] || m[2]), p.dump(s)); }],
+  [/どちらの行も対象\([^)]*\)、段階\(level\)、経過時間\(elapsed_minutes\)を含み/, (s) => { assert.equal(s.patrol.alerts.length, 2, p.dump(s)); }],
+  [/role=rapid-crosscheck の warning の alert 行が 1 行出て/, (s) => {
+    assert.equal(starts(s, 'alert: level=warning').filter((line) => line.includes('role=rapid-crosscheck ')).length, 1, p.dump(s));
+  }],
+  // 依頼を実行している worker に当たるプロセスは、見回りが止めない(見回りは依頼の行も書き換えない)
+  [/rapid_crosscheck_requests の該当行は status=RUNNING のままで、新しい依頼は作成されず、worker プロセスは停止されていない/, (s) => {
+    assert.deepEqual(p.otherRows(s), s.otherRows);
+  }],
+  [/stderr の 1 行目は "([^"]*)" である/, (s, m) => { assert.equal(s.patrol.lines[0], m[1], p.dump(s)); }],
+
   // 行の並びの全体
   [/stderr は次の 3 行(?:で、|が)この順に出る(?:\([^)]*\))?/, (s, m, table) => { assertLines(s, table); }],
   [/stderr の "alert:" で始まる行は次の 2 行で、この順に出る/, (s, m, table) => { assert.deepEqual(s.patrol.alerts, table, p.dump(s)); }],
@@ -381,6 +643,7 @@ const THEN = [
     assert.ok(index >= 0 && s.patrol.lines[index + 1] === m[2], p.dump(s));
   }],
   [/stderr に "([^"]*)" を含む行が出(?:て|る)/, (s, m) => { assert.ok(s.patrol.lines.some((line) => line.includes(m[1])), p.dump(s)); }],
+  [/stderr に "([^"]*)" は出ず/, (s, m) => { assert.ok(!s.patrol.lines.includes(m[1]), p.dump(s)); }],
   [/stderr に "([^"]*)" (?:が(?: 1 行|再び)?出(?:て|る)|を出し)/, (s, m) => {
     assert.equal(s.patrol.lines.filter((line) => line === shown(m[1])).length, 1, p.dump(s));
   }],
@@ -528,6 +791,9 @@ function prepare(scene, facts, defaults) {
       installNoPsql(scene);
     }
     scene.marksBefore = scene.marksBefore || marks(scene);
+    if (scene.mode !== 'off' && !scene.dbStopped) {
+      scene.otherRows = p.otherRows(scene);
+    }
   }
 }
 

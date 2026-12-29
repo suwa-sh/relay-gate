@@ -11,6 +11,8 @@ HANG_CONFIG_WINDOW_HOURS=72
 HANG_CONFIG_NOTIFY_COMMAND=""
 HANG_CONFIG_ALERT_EXIT_CODE=0
 HANG_CONFIG_FOREGROUND_START_LIMIT_SEC=300
+HANG_CONFIG_COMPLETION_NOTICE_LIMIT_SEC=30
+HANG_CONFIG_RAPID_LIMIT_MINUTES=60
 # hang-detector.env の未知のキーの warn 行(走査を始めるときに出す)
 HANG_CONFIG_WARNINGS=()
 # hang-detector.env の中身(キーは出現順、値の添字は `k<キー>`)と、出力に使うパス
@@ -19,15 +21,13 @@ declare -gA HANG_CONFIG_VALUES=()
 HANG_CONFIG_PATH=""
 
 # 正の整数のキーを検査する。キーが無ければ既定値のまま
-# 引数: key 結果の変数名(空なら検査だけ)
+# 引数: key 結果の変数名
 hang_detector_config_positive() {
   if [ -z "${HANG_CONFIG_VALUES["k$1"]+x}" ]; then
     return 0
   fi
   command_config_check_positive "$1" "${HANG_CONFIG_VALUES["k$1"]}" "$HANG_CONFIG_PATH" || return 2
-  if [ -n "$2" ]; then
-    printf -v "$2" '%s' "${HANG_CONFIG_VALUES["k$1"]}"
-  fi
+  printf -v "$2" '%s' "${HANG_CONFIG_VALUES["k$1"]}"
 }
 
 # hang-detector.env のキーの検査
@@ -40,7 +40,7 @@ hang_detector_config_check_keys() {
       return 2
     fi
   fi
-  hang_detector_config_positive RAPID_HANG_DETECT_LIMIT_MINUTES "" || return 2
+  hang_detector_config_positive RAPID_HANG_DETECT_LIMIT_MINUTES HANG_CONFIG_RAPID_LIMIT_MINUTES || return 2
   hang_detector_config_positive HANG_SCAN_WINDOW_HOURS HANG_CONFIG_WINDOW_HOURS || return 2
   if [ -n "${HANG_CONFIG_VALUES[kNOTIFY_COMMAND]+x}" ]; then
     HANG_CONFIG_NOTIFY_COMMAND="${HANG_CONFIG_VALUES[kNOTIFY_COMMAND]}"
@@ -75,8 +75,12 @@ hang_detector_config_check_keys() {
 hang_detector_config_load() {
   local key
   # 任意のファイル。使えない値は、業務ジョブの起動側と同じく既定値で続ける(知らせるのは起動側と validate-config.sh)
-  if env_file_load "$1/job-runtime.env" && [[ "${ENV_FILE_VALUES[kFOREGROUND_START_LIMIT_SEC]-}" =~ ^[1-9][0-9]{0,8}$ ]]; then
-    HANG_CONFIG_FOREGROUND_START_LIMIT_SEC="${ENV_FILE_VALUES[kFOREGROUND_START_LIMIT_SEC]}"
+  if env_file_load "$1/job-runtime.env"; then
+    for key in FOREGROUND_START_LIMIT_SEC COMPLETION_NOTICE_LIMIT_SEC; do
+      if [[ "${ENV_FILE_VALUES["k$key"]-}" =~ ^[1-9][0-9]{0,8}$ ]]; then
+        printf -v "HANG_CONFIG_$key" '%s' "${ENV_FILE_VALUES["k$key"]}"
+      fi
+    done
   fi
   if ! env_file_load "$1/hang-detector.env"; then
     command_reject "${ENV_FILE_ERRORS[@]}"

@@ -263,8 +263,9 @@ Given(literal('設定所有区分'), function () {
   assert.ok(this.configFiles.length > 0, 'CLI contract should define config_files');
 });
 
-// SPEC-014-01-4(ハウスキープ設定)も同じ文
-for (const [label, file] of [['速報クロスチェック設定', 'rapid-crosscheck.env'], ['ハウスキープ設定', 'housekeep.env']]) {
+// SPEC-014-01-4(ハウスキープ設定)と SPEC-008-06-2(ハング検知定期ジョブ設定)も同じ文
+for (const [label, file] of [['速報クロスチェック設定', 'rapid-crosscheck.env'], ['ハウスキープ設定', 'housekeep.env'],
+  ['ハング検知定期ジョブ設定', 'hang-detector.env']]) {
   When(literal(`${label}の所有者を確認する`), function () {
     const entries = this.configFiles.filter((entry) => entry.file === file);
     assert.equal(entries.length, 1, `CLI contract should define exactly one ${file}`);
@@ -298,8 +299,11 @@ When(literal('内容を確認する'), function () {
 
 Then(literal('認証情報の値は含まれず管理 DB 接続の参照名だけがある'), function () {
   if (this.contractKeys) {
-    assert.deepEqual(this.contractKeys.map((key) => key.name), ['HOUSEKEEP_RETENTION_DAYS', 'HOUSEKEEP_DB_CONN_REF']);
-    assert.match(this.contractKeys[1].description, /参照名/);
+    // SPEC-014-01-5(ハウスキープ設定)と SPEC-008-06-3(ハング検知定期ジョブ設定)
+    const refs = this.contractKeys.filter((key) => /DB/.test(key.name));
+    assert.ok(refs.length === 1 && /^(HOUSEKEEP|HANG)_DB_CONN_REF$/.test(refs[0].name), JSON.stringify(refs));
+    assert.match(refs[0].description, /参照名/);
+    assert.ok(!this.contractKeys.some((key) => /PASS|SECRET|TOKEN|USER|HOST/.test(key.name)));
     return;
   }
   const settings = h.parseEnv(this.rapidEnvText);

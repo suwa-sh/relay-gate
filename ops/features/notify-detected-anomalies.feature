@@ -1,8 +1,12 @@
 # source: docs/specs/latest/実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/tier-ops.md#ティア完了条件(BDD)
 # 転写: 仕様の gherkin のブロックを意訳せず結合
-# 写していない Scenario(理由):
-#   - alert 行を出した直後に監視記録を保存する: 監視記録(monitor_records)の保存が要る。速報比較を作る段で実装する
 Feature: ハング疑い・実行エラー・比較異常を通知する - 実行監視・復旧ティア
+
+  Scenario: alert 行を出した直後に監視記録を保存する
+    Given RAPID_CROSSCHECK_MODE=background で monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=green の行が無く、判定が HANG_SUSPECTED(elapsed_minutes=74)、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
+    When `hang-detector.sh` を実行する
+    Then stderr の 1 行目は "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" である
+    And monitor_records の該当行は monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 で、終了コード 0 で終了する
 
   Scenario: 通知コマンドは新たな異常があった回に 1 回だけ起動する
     Given hang-detector.env に NOTIFY_COMMAND=<標準入力を記録するスタブ> があり、新たに知らせる異常が 2 件ある

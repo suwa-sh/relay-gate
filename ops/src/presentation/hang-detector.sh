@@ -48,6 +48,10 @@ source "$HANG_DETECTOR_SRC_DIR/gateway/notify_command.sh"
 source "$HANG_DETECTOR_SRC_DIR/usecase/command_config.sh"
 # shellcheck source=../usecase/hang_detector_config.sh
 source "$HANG_DETECTOR_SRC_DIR/usecase/hang_detector_config.sh"
+# shellcheck source=../repository/monitor_record_repo.sh
+source "$HANG_DETECTOR_SRC_DIR/repository/monitor_record_repo.sh"
+# shellcheck source=../usecase/record_monitor.sh
+source "$HANG_DETECTOR_SRC_DIR/usecase/record_monitor.sh"
 # shellcheck source=../usecase/detect_hang.sh
 source "$HANG_DETECTOR_SRC_DIR/usecase/detect_hang.sh"
 

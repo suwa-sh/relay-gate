@@ -28,6 +28,8 @@ source "$STANDARD_RUNNER_HOME/lib/runner-resolve.sh"
 source "$STANDARD_RUNNER_HOME/lib/runner-spec.sh"
 # shellcheck source=../../lib/runner-result.sh
 source "$STANDARD_RUNNER_HOME/lib/runner-result.sh"
+# shellcheck source=../../lib/runner-notify.sh
+source "$STANDARD_RUNNER_HOME/lib/runner-notify.sh"
 
 standard_runner_usage() {
   printf '%s\n' \
@@ -198,6 +200,7 @@ standard_runner_main() {
     # リラン由来 run の終端の判定には、execution-spec.json の parent_run_id と自 slot の節の mode を使う
     execute_implementation "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE" "$RUNNER_RESTORE_SLOT_MODE" \
       "$RUNNER_RESTORE_PARENT_RUN_ID" || true
+    notify_runner_result "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE"
     return "$RUNNER_RESULT_EXIT_CODE"
   fi
 
@@ -227,5 +230,6 @@ standard_runner_main() {
   # 実行フェーズ: ARGUMENT_LIST で実装を実行し、Runner Result を公開する。終了コードは RUNNER_RESULT_EXIT_CODE
   # (3 ファイルを公開したときは exitcode.txt と同じ値)
   execute_implementation "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE" "$STANDARD_RUNNER_MODE" || true
+  notify_runner_result "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE"
   return "$RUNNER_RESULT_EXIT_CODE"
 }

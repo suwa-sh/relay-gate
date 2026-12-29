@@ -44,3 +44,22 @@ setup() {
 	! hang_judgement_should_alert EXEC_ERROR_NOTIFIED COMPLETED || false
 	! hang_judgement_should_alert "" MONITORING || false
 }
+
+@test "依頼の判定_状態と経過時間の組み合わせの場合_判定表のとおりであること" {
+	local status elapsed expected
+	while read -r status elapsed expected; do
+		hang_judgement_request "$status" "$elapsed" 60
+		[ "$HANG_JUDGEMENT" = "$expected" ] || {
+			echo "$status $elapsed: $HANG_JUDGEMENT"
+			return 1
+		}
+	done <<-'TABLE'
+		REQUESTED 600 MONITORING
+		CLAIMED 600 MONITORING
+		RUNNING 60 MONITORING
+		RUNNING 61 HANG_SUSPECTED
+		SUCCEEDED 600 COMPLETED
+		FAILED 1 COMPARE_ERROR
+		ABORTED 600 COMPLETED
+	TABLE
+}

@@ -63,6 +63,15 @@ slot_artifact_repo_foreground_role() {
   done
 }
 
+# ファイルの更新日時(epoch 秒)を SLOT_ARTIFACT_MODIFIED_AT に載せる
+# 引数: file
+# 戻り値: 0 … 載せた / 1 … 無い
+SLOT_ARTIFACT_MODIFIED_AT=0
+slot_artifact_repo_modified_at() {
+  # shellcheck disable=SC2034  # 結果のグローバル(usecase が読む)
+  SLOT_ARTIFACT_MODIFIED_AT="$(find "$1" -maxdepth 0 -printf '%Ts' 2>/dev/null)" && [ -n "$SLOT_ARTIFACT_MODIFIED_AT" ]
+}
+
 # 中止を記録した role か
 # 引数: role_dir
 slot_artifact_repo_is_aborted() {

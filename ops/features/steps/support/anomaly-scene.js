@@ -124,7 +124,7 @@ function list(scene, args = []) {
   const started = Date.now();
   const proc = spawnSync(LIST_ANOMALIES, args, {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${scene.binDir}:${process.env.PATH}`, RELAY_GATE_ARTIFACT_ROOT: scene.artifactRoot, ...scene.env },
+    env: { ...process.env, PATH: `${scene.binDir}:${process.env.PATH}`, RELAY_GATE_ARTIFACT_ROOT: scene.artifactRoot, ...(scene.now ? { RELAY_GATE_NOW: scene.now } : {}), ...scene.env },
   });
   scene.result = {
     status: proc.status,

@@ -39,6 +39,30 @@ hang_judgement_background() {
   fi
 }
 
+# 速報比較の依頼の判定。結果は HANG_JUDGEMENT
+# 引数: status(依頼の状態) elapsed_minutes limit_minutes
+hang_judgement_request() {
+  case "$1" in
+    FAILED) HANG_JUDGEMENT=COMPARE_ERROR ;;
+    SUCCEEDED | ABORTED) HANG_JUDGEMENT=COMPLETED ;;
+    *)
+      HANG_JUDGEMENT=MONITORING
+      if [ "$1" = RUNNING ] && [ "$2" -gt "$3" ]; then
+        HANG_JUDGEMENT=HANG_SUSPECTED
+      fi
+      ;;
+  esac
+}
+
+# 監視記録の状態が終端か(終わった対象は、もう判定しない)
+# 引数: monitor_status(空可)
+hang_judgement_is_terminal() {
+  case "$1" in
+    EXEC_ERROR_NOTIFIED | COMPARE_ERROR_NOTIFIED | COMPLETED | NOT_MONITORED) return 0 ;;
+  esac
+  return 1
+}
+
 # 判定に対応する通知済み状態と異常の種類。知らせない判定では HANG_STATUS が空
 # 引数: judgement
 HANG_STATUS=""
@@ -55,14 +79,15 @@ hang_judgement_status() {
       HANG_STATUS=EXEC_ERROR_NOTIFIED
       HANG_KIND=background-exec-error
       ;;
+    COMPARE_ERROR)
+      HANG_STATUS=COMPARE_ERROR_NOTIFIED
+      HANG_KIND=rapid-crosscheck-error
+      ;;
   esac
 }
 
 # 新たに知らせるか(知らせる状態で、いまの状態と違い、いまの状態が終端でない)
 # 引数: 判定の状態(空可) いまの状態(印が無い・不正なら MONITORING)
 hang_judgement_should_alert() {
-  [ -n "$1" ] && [ "$1" != "$2" ] || return 1
-  case "$2" in
-    EXEC_ERROR_NOTIFIED | COMPARE_ERROR_NOTIFIED | COMPLETED | NOT_MONITORED) return 1 ;;
-  esac
+  [ -n "$1" ] && [ "$1" != "$2" ] && ! hang_judgement_is_terminal "$2"
 }

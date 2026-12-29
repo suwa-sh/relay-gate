@@ -1,7 +1,5 @@
 # source: docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md#ティア完了条件(BDD)
 # 転写: 仕様の gherkin のブロックを意訳せず結合
-# 写していない Scenario(理由):
-#   - 比較の抜けは両系の終了から一定の時間がたってから判定する: 速報比較依頼(rapid_crosscheck_requests)の判定が要る。速報比較を作る段で実装する
 Feature: background 実行の経過時間と終了状態を判定する - 実行監視・復旧ティア
 
   Scenario: 成果物だけでハング疑いを判定する(off)
@@ -188,6 +186,11 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
       | reason=single-container | 1 |
       | reason=foreground-not-started | 0 |
       | reason=stopped | 0 |
+
+  Scenario: 比較の抜けは両系の終了から一定の時間がたってから判定する
+    Given blue と green の exitcode.txt がどちらも 0 で、比較依頼の行が無く、遅いほうの exitcode.txt の更新から 60 秒である
+    When `hang-detector.sh` を実行し、更新から COMPLETION_NOTICE_LIMIT_SEC + 300 秒を過ぎてもう一度実行する
+    Then 1 回目に alert 行は無く、2 回目に kind=compare-missing の行が 1 行出る
 
   Scenario: background の停止未確認は実行エラーとして知らせる
     Given green(background)の outcome.txt が stop-unconfirmed、exitcode.txt が 6 である

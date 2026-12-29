@@ -51,21 +51,21 @@ notified_mark_repo_last_run() {
 }
 
 # 1 行のファイルを `<確定名>.tmp` から置き換える。確定名がディレクトリでも、その中へは移さない。.tmp は残さない
-# 引数: file line
+# 引数: file line [更新日時にする epoch 秒]
 # 戻り値: 0 … 書いた / 1 … 書けない(確定名は変わらない)
 notified_mark_repo_write_line() {
-  if { printf '%s\n' "$2" >"$1.tmp"; } 2>/dev/null && { [ ! -e "$1" ] || [ -f "$1" ]; } && mv -f -T -- "$1.tmp" "$1" 2>/dev/null; then
+  if { printf '%s\n' "$2" >"$1.tmp"; } 2>/dev/null && { [ -z "${3:-}" ] || touch -d "@$3" -- "$1.tmp" 2>/dev/null; } && { [ ! -e "$1" ] || [ -f "$1" ]; } && mv -f -T -- "$1.tmp" "$1" 2>/dev/null; then
     return 0
   fi
   rm -f -- "$1.tmp" 2>/dev/null
   return 1
 }
 
-# 印を書く(置き場が無ければ作る)
-# 引数: directory name content
+# 印を書く(置き場が無ければ作る)。更新日時は知らせた日時として読むので、判定した日時に合わせる
+# 引数: directory name content epoch
 notified_mark_repo_save() {
   mkdir -p -- "$1" 2>/dev/null || return 1
-  notified_mark_repo_write_line "$1/$2" "$3"
+  notified_mark_repo_write_line "$1/$2" "$3" "$4"
 }
 
 # 印を消す(管理 DB の停止の印だけ)

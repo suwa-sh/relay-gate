@@ -85,7 +85,7 @@ CONTAINER_ARGS_FILE=/srv/relay-gate/container-args
 
 - 新旧の業務処理が別のイメージにあるときは、`JOB_IMAGE_BLUE` と `JOB_IMAGE_GREEN` で slot ごとに指定できます
 - `LAUNCH_WITH=host` に戻すと、コンテナを使わない動かし方に戻ります
-- `feature-flag.env` の runner は、コンテナの中のパスで書きます(例: `BLUE_RUNNER=/opt/relay-gate/facade/runners/standard-runner.sh`)
+- `feature-flag.env` の runner は、コンテナの中のパスで書きます(例: `BLUE_RUNNER=/opt/relay-gate/facade/runners/standard-runner.sh`、`RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck/bin/rapid-crosscheck-runner.sh`)
 
 ## 5. マウントするもの
 

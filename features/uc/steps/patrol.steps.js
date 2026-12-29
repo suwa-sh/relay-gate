@@ -1,4 +1,5 @@
-// UC BDD(②)step definition。UC「background 実行の経過時間と終了状態を判定する」「ハング疑い・実行エラー・比較異常を通知する」。
+// UC BDD(②)step definition。UC「background 実行の経過時間と終了状態を判定する」「ハング疑い・実行エラー・比較異常を通知する」
+// 「監視記録を保存する」。
 // 本番(foreground)が途中で消えた・受け取り手が消えた・結果不明は、本物の relay-gate.sh を動かして強制終了や切断を起こす(support/patrol-run.js、
 // support/cut-run.js)。ほかの step の本体は ops/features/steps/support/patrol-steps.js(tier BDD と共有)。
 // World と Before / After は configure-feature-flags.steps.js のもの、後始末(h.cleanup と一時 PostgreSQL の停止)は
@@ -43,6 +44,7 @@ const OWN = [
 steps.register(cucumber, [
   { file: path.join(__dirname, '../judge-background-execution-state.feature') },
   { file: path.join(__dirname, '../notify-detected-anomalies.feature'), defaults: true },
+  { file: path.join(__dirname, '../save-monitor-records.feature') },
 ], { sceneOf, except: (text) => text === SHARED || OWN.some((start) => text.startsWith(start)) });
 
 // ---- 本物の実行 ----

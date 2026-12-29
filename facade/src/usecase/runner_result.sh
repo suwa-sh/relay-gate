@@ -11,7 +11,7 @@
 # 流れ: 設定の検査(RAPID_CROSSCHECK_MODE、off 以外なら RAPID_CROSSCHECK_RUNNER と rapid-crosscheck.env の RAPID_DB_CONN_REF)→
 #   started-at.txt → 実装の実行(SSH またはローカル。stdout / stderr は一時ファイルへ)→ 3 ファイルの公開(exitcode.txt が最後)→
 #   状態導出 → (off 以外)slot_executions の終端の更新 → (off 以外かつリラン由来 run の background slot)parallel_runs を COMPLETED。
-# 完了通知の送信は UC「速報クロスチェック runner へ完了通知を送信する」(lib/runner-notify.sh)が行う。ここでは送らない。
+# 完了通知の送信は UC「速報クロスチェック runner へ完了通知を送信する」(lib/runner-notify.sh)が、この後に行う。
 #
 # 関数(呼び方は契約にまだ定めが無い。standard_runner.custom_runner の「まだ定めていない」。標準の slot runner が使う形):
 #   execute_implementation <script> <run_id> <role> <mode> [parent_run_id]

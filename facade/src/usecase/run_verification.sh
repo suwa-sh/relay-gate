@@ -5,9 +5,8 @@
 #       _cross-cutting/api/cli-command-contract.yaml shared_rules.verification_worker / stop_processing
 # 本番とは別のプロセスで動き、管理 DB への登録と更新、background の起動だけを行う。中の失敗は実行ログに残して次の手順へ進み、
 # 本番の結果にも標準エラーにも影響しない。running.lock・receiver.lock・received.txt は作らず、持たず、書かない(調べるだけ)。
-# foreground の完了通知は UC「速報クロスチェック runner へ完了通知を送信する」で加える。
 # 依存: usecase/launch_slots.sh の文脈と関数、repository/{parallel_run_repo,slot_execution_repo,run_state_repo,rapid_crosscheck_env}.sh、
-#       gateway/{rdb_client,run_lock,pause,filesystem_adapter,execution_log}.sh, usecase/validate_rapid_crosscheck.sh
+#       gateway/{rdb_client,run_lock,pause,filesystem_adapter,execution_log}.sh, usecase/{validate_rapid_crosscheck,runner_notify}.sh
 
 # foreground が片付かないまま running.lock が外れてから、待つのをやめるまでの秒数(契約 verification_worker.settled)
 RUN_VERIFICATION_UNLOCKED_LIMIT_SEC=60
@@ -272,9 +271,12 @@ run_verification() {
     rdb_client_begin_limit "$JOB_RUNTIME_COMPLETION_NOTICE_LIMIT_SEC"
     parallel_run_repo_mark_running "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" || status=$?
     run_verification_log_parallel_run "$status" STARTED RUNNING
-    # (d) foreground が片付くのを待って、管理 DB を閉じる
+    # (d) foreground が片付くのを待って、管理 DB を閉じ、完了通知を送る(中止と、片付かないまま消えたときは送らない)
     run_verification_wait_foreground_settled "$fg_dir" || settled=false
     run_verification_close "$fg_dir" "$settled"
+    if [ "$settled" = true ] && filesystem_adapter_read_exit_code "$fg_dir"; then
+      notify_slot_completed "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$SLOT_LAUNCH_PLAN_FOREGROUND" "$FILESYSTEM_ADAPTER_EXIT_CODE"
+    fi
   fi
   run_verification_wait_background
   if [ "$LAUNCH_SLOTS_STOP_SIGNALED" = true ]; then

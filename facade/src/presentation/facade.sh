@@ -73,6 +73,8 @@ source "$FACADE_SRC_DIR/usecase/validate_rapid_crosscheck.sh"
 source "$FACADE_SRC_DIR/usecase/relay_result.sh"
 # shellcheck source=../usecase/run_verification.sh
 source "$FACADE_SRC_DIR/usecase/run_verification.sh"
+# shellcheck source=../usecase/runner_notify.sh
+source "$FACADE_SRC_DIR/usecase/runner_notify.sh"
 # shellcheck source=../usecase/launch_slots.sh
 source "$FACADE_SRC_DIR/usecase/launch_slots.sh"
 

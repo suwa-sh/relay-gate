@@ -20,7 +20,7 @@ Feature: SPEC-008-03 監視は monitor_status、hang_suspected_at、alerted_at �
   Scenario: SPEC-008-03-3
     Given ハング疑いを通知した速報比較依頼がその後 FAILED または比較 NG になった
     When 検知ジョブが実行される
-    Then 監視状態は比較異常通知済みへ遷移し、その依頼の error の行が標準エラーに出て、検知ジョブは失敗を表す終了コードで終わる
+    Then 監視状態は比較異常通知済みへ遷移し、その依頼の warning の行が標準エラーに出て、検証側の異常だけなら検知ジョブは終了コード 0 で終わる
 
   @atdd_SPEC-008-03-4
   Scenario: SPEC-008-03-4
