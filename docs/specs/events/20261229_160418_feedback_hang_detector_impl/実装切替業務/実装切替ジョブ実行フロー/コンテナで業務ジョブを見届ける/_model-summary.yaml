@@ -1,0 +1,37 @@
+uc: "コンテナで業務ジョブを見届ける"
+business: "実装切替業務"
+buc: "実装切替ジョブ実行フロー"
+bounded_context_id: "BC-001"
+aggregate_id: "AG-001"
+
+models:
+  - name: "ContainerEntrypoint"
+    tier: "tier-facade"
+    layer: "usecase"
+    type: "command"
+    rdra_info: "Runner Result"
+  - name: "SlotExecution"
+    tier: "tier-facade"
+    layer: "domain"
+    type: "entity"
+    rdra_info: "slot 実行"
+  - name: "RunnerResult"
+    tier: "tier-facade"
+    layer: "repository"
+    type: "record"
+    rdra_info: "Runner Result"
+  - name: "facade/<run_id>/running.lock"
+    tier: "tier-facade"
+    layer: "repository"
+    type: "record"
+    rdra_info: "slot 実行"
+  - name: "entrypoint.sh.log"
+    tier: "tier-facade"
+    layer: "repository"
+    type: "record"
+    rdra_info: "実行ログ"
+
+tables: []
+
+kvs: []
+object_storage: []

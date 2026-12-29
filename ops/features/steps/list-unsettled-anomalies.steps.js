@@ -139,8 +139,8 @@ When('`list-anomalies.sh --limit {int}` を実行する', function (limit) {
   s.list(this.scene, ['--limit', String(limit)]);
 });
 
-Then('終了コード {int} で stderr に {string} が出る', function (status, text) {
-  assert.equal(this.scene.result.status, status);
+Then(/^終了コード (\d) で stderr に "(error: invalid value option=--limit [^"]*)" が出る$/, function (status, text) {
+  assert.equal(this.scene.result.status, Number(status));
   assertStderrLine(this.scene, text);
 });
 

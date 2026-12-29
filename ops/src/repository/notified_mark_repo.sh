@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# repository: 通知済みの印($RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/)と、最後に見回った日時の読み取り。
+# repository: 通知済みの印($RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/)と、最後に見回った日時の読み書き。
 # 仕様: _cross-cutting/api/cli-command-contract.yaml shared_rules.hang_alert.notified_mark・shared_rules.artifact_root_entries
-# 書き込まない。この層はメッセージを出さない。
+# 書くのは見回り(hang-detector.sh)だけで、一覧は読むだけ。この層はメッセージを出さない。
 
 # shellcheck disable=SC2034  # usecase が読む
 NOTIFIED_MARK_DIRECTORY="hang-detector-notified"
@@ -48,4 +48,34 @@ notified_mark_repo_last_run() {
   NOTIFIED_MARK_LAST_RUN=""
   { IFS= read -r NOTIFIED_MARK_LAST_RUN <"$1/$NOTIFIED_MARK_LAST_RUN_FILE"; } 2>/dev/null || return 1
   [[ "$NOTIFIED_MARK_LAST_RUN" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}$ ]]
+}
+
+# 1 行のファイルを `<確定名>.tmp` から置き換える。確定名がディレクトリでも、その中へは移さない。.tmp は残さない
+# 引数: file line
+# 戻り値: 0 … 書いた / 1 … 書けない(確定名は変わらない)
+notified_mark_repo_write_line() {
+  if { printf '%s\n' "$2" >"$1.tmp"; } 2>/dev/null && { [ ! -e "$1" ] || [ -f "$1" ]; } && mv -f -T -- "$1.tmp" "$1" 2>/dev/null; then
+    return 0
+  fi
+  rm -f -- "$1.tmp" 2>/dev/null
+  return 1
+}
+
+# 印を書く(置き場が無ければ作る)
+# 引数: directory name content
+notified_mark_repo_save() {
+  mkdir -p -- "$1" 2>/dev/null || return 1
+  notified_mark_repo_write_line "$1/$2" "$3"
+}
+
+# 印を消す(管理 DB の停止の印だけ)
+# 引数: file
+notified_mark_repo_remove() {
+  rm -f -- "$1" 2>/dev/null
+}
+
+# 最後に見回った日時を書く
+# 引数: artifact_root ローカル時刻の日時
+notified_mark_repo_save_last_run() {
+  notified_mark_repo_write_line "$1/$NOTIFIED_MARK_LAST_RUN_FILE" "$2"
 }

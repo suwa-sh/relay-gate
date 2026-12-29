@@ -1,12 +1,12 @@
-Spec 差分更新(design 無しモード。異常の一覧(list-anomalies.sh)を実装したときに見つかった、食い違い 1 件と書かれていなかった決まりの反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない。
+Spec 差分更新(design 無しモード。見回り(hang-detector.sh)の最小版を実装したときに見つかった、書かれていなかった決まりの反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない。
 
-previous_event_ref: 20261229_152953_feedback_ssh_disconnect_impl
+previous_event_ref: 20261229_154211_feedback_list_anomalies_impl
 
-- UC「片付いていない異常を一覧で見る」の spec.md: receiver-lost も中止されたときに一覧から外す。CLI 契約 foreground_kinds.list_removed と食い違っていたため。
-- 同 UC の tier-ops.md と CLI 契約: 中止した実行の exit_code は、止めたときの値(143 など)が記録にあっても `-` とする。
-- 同 UC の tier-ops.md: next の列に出す値、foreground の role の決め方を書いた。
-- 同 UC の tier-ops.md: リランの成功で一覧から外す処理は、background-rerun.sh を作る段で加える(リラン先の見つけ方が未決のため)と書いた。
-- CLI 契約 commands[list-anomalies.sh]: 最後に見回った日時のファイルの形と、確かめられない理由(connect / limit)の分け方を書いた。
+- UC「background 実行の経過時間と終了状態を判定する」の tier-ops.md: job_id を run_id から取り出すこと、読まないファイル、始まる前に失敗した検証側の扱い、初めて見つけた回は接続先を確かめずに知らせること、起動の途中の run を 60 秒待つこと、実行ログの量、最後に見回った日時を書けないときの扱いを書いた。
+- 同 UC の tier-ops.md: 速報比較依頼の判定・依頼の行による比較の抜け・監視記録の保存は、速報比較を作る段で実装すると書いた。
+- UC「ハング疑い・実行エラー・比較異常を通知する」の tier-ops.md: 通知コマンドの出力は捨てると書いた。
+- CLI 契約 foreground_kinds.follow_up: 続報の接続を「1 件につき 1 回」から「接続先ごとに 1 回」にまとめ、時間と同時数の上限を書いた。
+- CLI 契約 commands[hang-detector.sh]: 走査前の検査の順に NOTIFY_COMMAND と BACKGROUND_ALERT_EXIT_CODE を加え、最後に見回った日時を書けないときを終了コード 6 の条件に加えた。
 
 変更要求の番号と packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
 元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。

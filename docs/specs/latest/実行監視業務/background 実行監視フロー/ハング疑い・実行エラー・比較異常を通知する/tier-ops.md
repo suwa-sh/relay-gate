@@ -61,7 +61,7 @@ repository は、現在の通知済み状態を通知済みの印から読み、
   3. 下の「再通知しない規則」で知らせると決まった対象だけ、alert 行を 1 行出す
   4. alert 行を出した直後に、RAPID_CROSSCHECK_MODE によらず、その対象の通知済みの印を保存する。保存に失敗したら error 行を出し、終了コード 6 を予約して次の対象へ進む。続けて off 以外では記録 UC の UPSERT を行う(失敗しても終了コードを変えない)
   5. 知らせない対象も記録 UC へ渡す(off 以外は判定値の UPSERT、off は実行ログ)。印が HANG_SUSPECTED_NOTIFIED、または不正・読めない対象の判定が COMPLETED(正常終了・中止済み)なら、alert 行を出さずに印を COMPLETED へ書き換える(保存失敗の扱いは手順 4 と同じ)
-  6. `NOTIFY_COMMAND` があり、その回に出した alert 行が 1 行以上あれば、alert 行を標準入力に渡して 1 回起動する。上限 30 秒。失敗・時間切れは `warn: notify command failed exit_code=...` を出し、終了コードを変えない(再送しない)
+  6. `NOTIFY_COMMAND` があり、その回に出した alert 行が 1 行以上あれば、alert 行を標準入力に渡して 1 回起動する。上限 30 秒。失敗・時間切れは `warn: notify command failed exit_code=...` を出し、終了コードを変えない(再送しない)。通知コマンドの標準出力・標準エラーは捨てる(hang-detector.sh の標準エラーの行を契約どおりに保つため)
   7. 全対象を終えてから終了コードを決める
 - **再通知しない規則**:
   | 項目 | 内容 |

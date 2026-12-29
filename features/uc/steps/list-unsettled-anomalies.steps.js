@@ -1,5 +1,5 @@
 // UC BDD(②)step definition。UC「片付いていない異常を一覧で見る」。
-// 「SSH が切れて結果不明で終わった」は、本物の relay-gate.sh を動かして切断を起こす(support/live-run.js)。印と接続先のほかの状態は
+// 「SSH が切れて結果不明で終わった」は、本物の relay-gate.sh を動かして切断を起こし、本物の hang-detector.sh で知らせる(support/cut-run.js)。ほかの印と接続先の状態は
 // ops/features/steps/support/anomaly-scene.js で置く。World と Before / After は configure-feature-flags.steps.js のもの、
 // 後始末(h.cleanup)は select-slot-mode-and-launch-runners.steps.js の After を使う。
 'use strict';

@@ -782,3 +782,12 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 同 UC の tier-ops.md: next の列に出す値、foreground の role の決め方を書いた。
 - 同 UC の tier-ops.md: リランの成功で一覧から外す処理は、background-rerun.sh を作る段で加える(リラン先の見つけ方が未決のため)と書いた。
 - CLI 契約 commands[list-anomalies.sh]: 最後に見回った日時のファイルの形と、確かめられない理由(connect / limit)の分け方を書いた。
+
+## 20261229_160418_feedback_hang_detector_impl
+
+- 見回り(hang-detector.sh)の最小版の実装で見つかった、書かれていなかった決まりの反映。動きの方針・受入基準は変えない
+- UC「background 実行の経過時間と終了状態を判定する」の tier-ops.md: job_id を run_id から取り出すこと、読まないファイル、始まる前に失敗した検証側の扱い、初めて見つけた回は接続先を確かめずに知らせること、起動の途中の run を 60 秒待つこと、実行ログの量、最後に見回った日時を書けないときの扱いを書いた。
+- 同 UC の tier-ops.md: 速報比較依頼の判定・依頼の行による比較の抜け・監視記録の保存は、速報比較を作る段で実装すると書いた。
+- UC「ハング疑い・実行エラー・比較異常を通知する」の tier-ops.md: 通知コマンドの出力は捨てると書いた。
+- CLI 契約 foreground_kinds.follow_up: 続報の接続を「1 件につき 1 回」から「接続先ごとに 1 回」にまとめ、時間と同時数の上限を書いた。
+- CLI 契約 commands[hang-detector.sh]: 走査前の検査の順に NOTIFY_COMMAND と BACKGROUND_ALERT_EXIT_CODE を加え、最後に見回った日時を書けないときを終了コード 6 の条件に加えた。

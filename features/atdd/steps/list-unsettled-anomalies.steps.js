@@ -1,7 +1,7 @@
 // ATDD(①)step definition。UC「片付いていない異常を一覧で見る」。
 //   SPEC-003-02-3 / SPEC-012-01-3 / SPEC-012-01-4 / SPEC-012-01-5 / SPEC-012-01-6
-// 切断は本物の relay-gate.sh を動かして起こす(features/uc/steps/support/cut-run.js)。見回り(hang-detector.sh)がまだ無いため、
-// 知らせた印は step が置く。World と Before / After は configure-feature-flags.steps.js のもの、後始末(h.cleanup)は
+// 切断は本物の relay-gate.sh を動かして起こす(features/uc/steps/support/cut-run.js)。知らせた印は、そこでは
+// 本物の hang-detector.sh が作り、ほかの Scenario では step が置く。World と Before / After は configure-feature-flags.steps.js のもの、後始末(h.cleanup)は
 // select-slot-mode-and-launch-runners.steps.js の After を使う。
 'use strict';
 const { Given, When, Then, After } = require('@cucumber/cucumber');

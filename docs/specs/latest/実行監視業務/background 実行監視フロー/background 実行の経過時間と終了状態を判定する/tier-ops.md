@@ -33,7 +33,7 @@
 
 - hang-detector.env のキーは上の 5 つとする。通知の宛先・件名・認証情報などの項目は持たない。未知のキーは `warn: unknown key key=<KEY> path: ...` を出して続ける(行の形・重複の扱いは CLI 契約 `config_input_rules.env_files`。出す時点・順・出さない回は下の「未知キーの warn を出す時点」)
 - 中身の検査(キーの許可・必須の判定・値の形・行の形)は `hang-detector.sh` が走査前に行う。`validate-config.sh` に hang-detector.env の検証種別は無く、構築手順の配置時の検査はファイルがあることの確認だけ(CLI 契約 `config_files` の hang-detector.env)
-- 走査前の検査の順: (a) 引数 → (b) hang-detector.env(存在・読み取り・入力の守備範囲)→ (c) feature-flag.env(存在・読み取り・入力の守備範囲・`RAPID_CROSSCHECK_MODE`)→ (d) hang-detector.env のキー(`HANG_DB_CONN_REF`(off 以外のときだけ)→ `RAPID_HANG_DETECT_LIMIT_MINUTES` → `HANG_SCAN_WINDOW_HOURS` → `BACKGROUND_ALERT_EXIT_CODE`)→ (e) `RELAY_GATE_ARTIFACT_ROOT`。最初に設定エラーを見つけたところで止め、その error 行(と hint)だけを出す(入力の守備範囲の違反が複数行あるときは契約 `config_input_rules` のとおり複数行)。走査前の設定エラーで止まる回((a)〜(e) のどこで止まっても)は未知のキーの warn を出さない
+- 走査前の検査の順: (a) 引数 → (b) hang-detector.env(存在・読み取り・入力の守備範囲)→ (c) feature-flag.env(存在・読み取り・入力の守備範囲・`RAPID_CROSSCHECK_MODE`)→ (d) hang-detector.env のキー(`HANG_DB_CONN_REF`(off 以外のときだけ)→ `RAPID_HANG_DETECT_LIMIT_MINUTES` → `HANG_SCAN_WINDOW_HOURS` → `NOTIFY_COMMAND` → `BACKGROUND_ALERT_EXIT_CODE`)→ (e) `RELAY_GATE_ARTIFACT_ROOT`。最初に設定エラーを見つけたところで止め、その error 行(と hint)だけを出す(入力の守備範囲の違反が複数行あるときは契約 `config_input_rules` のとおり複数行)。走査前の設定エラーで止まる回((a)〜(e) のどこで止まっても)は未知のキーの warn を出さない
   - (c) で feature-flag.env について検査するのは存在・読み取り・入力の守備範囲と `RAPID_CROSSCHECK_MODE` だけ。feature-flag.env の他のキー、未知キー、`FINAL_` で始まるキーは検査せず、warn も error も出さない(それらの検査は facade.sh と `validate-config.sh --feature-flag`)
   - (e) の「無い」は、成果物ルートの存在確認が ENOENT で終わったとき、存在確認そのものが失敗したとき(親ディレクトリの権限不足など)、ディレクトリでないときで、どれも `error: artifact root not found path: ...`(2)
 - 未知キーの warn を出す時点(契約 `shared_rules.hang_alert.unknown_key_warn`): 走査を始めるときに出す。印の置き場の検査(走査手順 0)が通ったあと、管理 DB への接続を試したあと(facade/ を列挙する前。接続の成否によらない)。キー表に無いキーごとに 1 行、ファイル内の出現順(物理行番号の昇順)に出し、stderr のどの行(`error: artifact root is not readable`、走査中の warn 行、`info:` 行、alert 行、対象ごとの error 行)よりも前に置く。印の置き場を読めない回は error 1 行だけで、未知キーの warn も出さない
@@ -46,7 +46,7 @@
   | 走査した(0 / 3 / 6) | 走査を始めるときに、stderr の先頭に出現順で出す |
 
 - feature flag 設定(env 形式。9 キー + 任意の 2 キー)の `RAPID_CROSSCHECK_MODE`(foreground / background / off)を読む(ファイル名・所在は tier-facade の設定契約を正とする)。判定は「off か off 以外か」だけで行う(foreground と background の挙動差は無い)。`BLUE_MODE` / `GREEN_MODE` は読まない(role の mode は run 開始時に確定した execution-spec.json を正とする)
-- execution-spec.json(run 単位 1 ファイル。構造は UC「execution-spec.json を確定保存する」の契約 = step3 canonical C1 を正とする)から読むキー: `job_id`、`slots.<role>.mode`(foreground / background)、`slots.<role>.hang_detect_limit_minutes`。mode が off の slot は節を持たないため走査に現れない。ファイルが無い run(started-at.txt はあるが execution-spec.json が無い契約違反状態)は `warn: execution-spec missing run_id=...` を stderr に出して判定対象外にする(既定値で判定しない。監視記録も作らない。終了コードは 0 のまま)
+- execution-spec.json(run 単位 1 ファイル。構造は UC「execution-spec.json を確定保存する」の契約 = step3 canonical C1 を正とする)から読むキー: `slots.<role>.mode`(foreground / background)と、background の `slots.<role>.hang_detect_limit_minutes`(foreground は上限時間を使わないため見ない)。`job_id` は run_id から取り出す(ファイルの `job_id` キーは必須にしない)。exitcode.txt が 0 の role だけの run は判定に値を使わないため、ファイルを読まない。値を使えないときの key は `-`(ファイル全体を解析できない)、`slots.<role>.mode`、`slots.<role>.hang_detect_limit_minutes`。mode が off の slot は節を持たないため走査に現れない。ファイルが無い run(started-at.txt はあるが execution-spec.json が無い契約違反状態)は `warn: execution-spec missing run_id=...` を stderr に出して判定対象外にする(既定値で判定しない。監視記録も作らない。終了コードは 0 のまま)
 - slot 実行の状態は RAPID_CROSSCHECK_MODE によらず成果物ファイル正本から導出する(条件「slot 実行の状態導出規則」): `<role>/exitcode.txt` があれば 0 = SUCCEEDED / 非 0 = FAILED、無く `<role>/aborted.txt`(abort-blue / abort-green が中止時に書く。中止日時 1 行)があれば ABORTED、どちらも無ければ RUNNING。両方あるときは exitcode.txt を優先する。outcome.txt が result-unknown / stop-unconfirmed の実行は、exitcode.txt(6)より先に aborted.txt(あれば ABORTED)を見て、無ければ RUNNING とみなす。background でこの状態の slot は、kind=background-exec-error で知らせる。ABORTED の background slot は中止済み(COMPLETED)として終端し通知しない。管理 DB の `slot_executions.status` は条件付き UPDATE で一度だけ終端値を書いた複製(abort-blue / abort-green で ABORTED にした後に実装が走り切って exitcode.txt を公開した経路では ABORTED のまま残り、導出値と異なる)であり、判定には読まない
 - 環境変数 `RELAY_GATE_NOW`(テスト専用。cli-command-contract.yaml environment_variables で宣言。UTC ISO 8601 Z 付きで受け取り、ローカル時刻へ変換して使う。本番未設定): 設定時はシステム時刻の代わりに now として使う(経過時間・detected_at・judged_at)
 - 日時の時刻軸: 経過時間の計算、detected_at、judged_at、実行ログの出力日時はホストのローカルタイムゾーン(プロセスの TZ 環境変数に従う)の ISO 8601 秒精度・指示子なし。started-at.txt / aborted.txt の中身だけは UTC ISO 8601 Z 付きのままなので(Runner Result Contract)、読み取り時にローカル時刻へ変換してから経過時間の計算・監視記録への転記に使う
@@ -81,6 +81,8 @@
   - `INFO judged run_id=... role=... judgement=HANG_SUSPECTED elapsed_minutes=74 limit_minutes=60`(`--verbose` の stderr 行と同じ形式。cli-command-contract.yaml の `--verbose` 説明に合わせ job_id は含めない)
   - `WARN started-at is invalid run_id=... role=... value=...` / `WARN invalid exitcode run_id=... role=... value=...` / `WARN execution-spec missing run_id=... path: ...`(stderr の `warn:` と同じ文言を同時に残す)
   - `INFO scan finished targets=N judged=N alerts=N`
+  - `INFO judged` は、`--verbose` を付けない回では COMPLETED と NOT_TARGET を書かない(5 分ごとに窓内の全件を書くと、実行ログが実行の数に比例して増え続けるため)
+  - `WARN` で、続報のために確かめられなかった接続先を残す(次の回にまた確かめる)
 
 ## UC ロジック
 
@@ -96,10 +98,11 @@
   | 成果物ルート直下の `hang-detector-notified/`(通知済みの印の置き場)、`housekeep-pending/`(削除待ちの置き場) | `facade/` の外にあるため run ディレクトリとして列挙しない。`hang-detector-notified/` は手順 2 の窓の例外の判定と、通知済みかどうかの判定(通知 UC)に読む |
 - **走査手順**:
   0. 手順 1 の前に、RAPID_CROSSCHECK_MODE によらず印の置き場 `hang-detector-notified/` を検査し、あるのに列挙・読み取りできなければ `error: notified mark dir is not readable path: ...` の 1 行だけを出して終了コード 6 で終える(`error: artifact root is not readable` は出さない。置き場が無ければ印なしとして続ける。「無い」は存在確認が ENOENT で終わったときだけ。契約 `notified_mark.directory_unreadable`)。続いて off 以外のときは管理 DB に接続し、走査に使う行(monitor_records と、手順 4 の条件の rapid_crosscheck_requests と、手順 6 で比較の抜けを調べる run_id に依頼の行が状態によらずあるか)を SELECT する。接続または SELECT に失敗しても終了せず、管理 DB の停止として 1 回だけ知らせ、手順 1〜3 と 5〜6 を続ける。手順 4 は飛ばす(契約 `shared_rules.hang_alert.db_unavailable`)
-  1. 上の規則で run ディレクトリを列挙する。`<role>/started-at.txt`(role ∈ {blue, green})が 1 つも無い run ディレクトリは `execution-spec.json` を読まずに飛ばす。ただし、running.lock と receiver.lock がどちらも外れていて exitcode.txt も aborted.txt も received.txt も無ければ run-vanished を、foreground の判定表で判定する(job_id と日時は run_id から取り、elapsed_minutes は run_id の日時から数える)。started-at.txt がある run だけ `execution-spec.json` の `job_id` と `slots.<role>` を読む。execution-spec.json が無い run は `warn: execution-spec missing run_id=...` を出して判定対象外にする(job_id / mode を埋められないため。監視記録も作らない)。`final-crosscheck` ディレクトリは走査しない
-  2. started-at.txt が `HANG_SCAN_WINDOW_HOURS` より古い run は除く。ただし次の run は窓外でも走査する
+  1. 上の規則で run ディレクトリを列挙する。`<role>/started-at.txt`(role ∈ {blue, green})が 1 つも無い run ディレクトリは `execution-spec.json` を読まずに飛ばす。ただし、running.lock と receiver.lock がどちらも外れていて exitcode.txt も aborted.txt も received.txt も無ければ run-vanished を、foreground の判定表で判定する(job_id と日時は run_id から取り、elapsed_minutes は run_id の日時から数える)。この判定は、run_id の日時から 60 秒たつまで行わない(起動の途中のロックの取得とぶつからないようにするため)。started-at.txt がある run だけ `execution-spec.json` の `slots.<role>` を読む。execution-spec.json が無い run は `warn: execution-spec missing run_id=...` を出して判定対象外にする(job_id / mode を埋められないため。監視記録も作らない)。`final-crosscheck` ディレクトリは走査しない
+  2. started-at.txt が `HANG_SCAN_WINDOW_HOURS` より古い run は除く(run_id の日時が窓より 24 時間以上古く、印も無い run は、中を読まずに除く)。ただし次の run は窓外でも走査する
      - 通知済みの印の中身が HANG_SUSPECTED_NOTIFIED の run(RAPID_CROSSCHECK_MODE によらない。`.tmp` で終わる名前は読まない)。中身が EXEC_ERROR_NOTIFIED / COMPLETED の印は終端として扱い、その run を窓外では走査しない。窓外の run の印が不正・読めないときは印が無いものとして扱い、走査せず、error 行も出さない(窓内の run の印の不正は通知 UC が error 行を出す。契約 `notified_mark.scan_window`)
      - run-vanished / result-unknown / stop-unconfirmed の印(`<run_id>.foreground.<kind>`)があり、まだ追いかけ終えていない run(契約 `foreground_kinds.closed`)
+     - 手順 1〜6 を終えたら `hang-detector-last-run.txt` を書く。書けないときは `error: last run save failed path: ...`(6)。facade/ を列挙できない回は書かない(見回れていないため)
   3. 走査対象 run の `<role>/exitcode.txt` と `<role>/aborted.txt` を読み、slot 実行の状態を導出する(RUNNING / SUCCEEDED / FAILED / ABORTED。RAPID_CROSSCHECK_MODE によらず成果物ファイルが正本。`slot_executions` は読まない)
   4. off 以外のとき `rapid_crosscheck_requests` から status ∈ {REQUESTED, CLAIMED, RUNNING} と、monitor_records が未終端(記録なし / MONITORING / HANG_SUSPECTED_NOTIFIED)の {SUCCEEDED, FAILED} と、monitor_records が未終端(MONITORING / HANG_SUSPECTED_NOTIFIED の記録あり)の ABORTED を取得する。比較異常は依頼の status(と exit_code)だけで判定し、別テーブルは結合しない(HANG_SUSPECTED_NOTIFIED の依頼を除外しない。除外すると warning 通知後に終端・中止した依頼が二度と判定されず run_count に永続的に数えられる)
   5. 対象ごとに domain の判定表で判定
@@ -128,8 +131,11 @@
   | run-vanished(途中で消えた) | running.lock があって外れており、exitcode.txt も aborted.txt も無い | 実装の記録(手元か SSH 先)で結果を確かめ、分かれば続報を 1 回出す |
   | result-unknown(結果不明) | outcome.txt が result-unknown で、aborted.txt が無い | 見回りのたびに実装の記録を確かめ、分かれば続報を 1 回出す |
   | stop-unconfirmed(停止未確認) | outcome.txt が stop-unconfirmed で、aborted.txt が無い | 同上 |
+  - 初めて見つけた回は、接続先を確かめずにすぐ知らせる。確かめるのは次の回から(応答しない接続先のために通知を遅らせない)。続報の接続は接続先ごとに 1 回にまとめる(契約 `foreground_kinds.follow_up`)
   - 続報は、同じ kind の alert 行の末尾に `settled_exit_code=<n>` を付けて出す(契約 `foreground_kinds.follow_up`)。成果物は変えない
   - receiver.lock・running.lock のファイルが無い run(ロックを作れなかった run)は、receiver-lost と run-vanished を判定しない
+- **始まる前に失敗した検証側**: started-at.txt が無く exitcode.txt がある background の role は、`slots.<role>` の節が無くても EXEC_ERROR とする。elapsed_minutes は foreground の started-at.txt から数え、limit_minutes は 0 とする
+- **待つ時間と role**: 検証が始まらない判定のうち、skipped.txt によるものは待たずに知らせる。待つ時間に使う `FOREGROUND_START_LIMIT_SEC`(job-runtime.env)が無い・使えないときは既定の 300 を使う。比較の抜けの role は `-`
 - **異常判定表**(domain `judge_rapid_request`。入力は依頼の status / exit_code / 経過時間だけ。別テーブルは結合しない):
   | 依頼状態 | 経過時間 | 判定 |
   |---|---|---|
@@ -141,6 +147,7 @@
   | ABORTED(未終端の監視記録がある依頼のみ走査。abort-rapid-crosscheck による中止と abort-blue / abort-green による未着手依頼の中止を含む) | — | COMPLETED(運用者が中止済み → monitor_status COMPLETED で終端。状態.tsv「監視状態」の中止済み終端) |
 - **エラーハンドリング**: 1 対象の読み取り失敗(不正な started-at.txt、execution-spec.json 欠落・不正)は `warn:` を出して他の対象を継続する(終了コードに影響しない)。off 以外で管理 DB に接続・SELECT できない場合は、検証側の異常(management-db-unavailable)として障害ごとに 1 回だけ知らせ、ファイルで分かる異常の判定を続ける(走査手順 0)。通知済みかどうかは印で判定するため、管理 DB の障害が続くあいだも同じ異常を繰り返し知らせない
 - **クラッシュ耐性**: 状態を変更しないため途中終了で壊れるものは無い。次回の定期起動が同じ判定をやり直す。再通知の要否は通知済みの印の遷移判定で決める(通知 UC)
+- **実装の段階**: 速報比較依頼の判定(手順 4)、比較依頼の行が無いことによる比較の抜け、監視記録の保存は、速報比較を作る段で実装する。それまでは、`comparison-skipped.txt` による比較の抜けだけを知らせ、管理 DB へは接続して読めるかだけを確かめる
 - **監視は通知のみ**: usecase は abort / rerun / 依頼作成の repository を呼ばない(LP-017)
 
 ## データモデル変更

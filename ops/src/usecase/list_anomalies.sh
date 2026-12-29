@@ -82,25 +82,6 @@ list_anomalies_sort() {
   fi
 }
 
-# SSH 先を確かめる異常を、接続先ごとにまとめる(接続先ごとに 1 回だけ接続する)
-# 引数: 異常の添字 user host
-list_anomalies_add_probe() {
-  local target="$2@$3" index
-  for index in ${SSH_PROBE_TARGETS[@]+"${!SSH_PROBE_TARGETS[@]}"}; do
-    if [ "${SSH_PROBE_TARGETS[index]}" = "$target" ]; then
-      break
-    fi
-    index=""
-  done
-  if [ -z "${index:-}" ]; then
-    index="${#SSH_PROBE_TARGETS[@]}"
-    SSH_PROBE_TARGETS+=("$target")
-    SSH_PROBE_INPUTS+=("")
-  fi
-  SSH_PROBE_INPUTS[index]+="${LIST_ANOMALIES_RUN_IDS[$1]} ${LIST_ANOMALIES_ROLES[$1]}"$'\n'
-  LIST_ANOMALIES_PROBES[$1]="$index"
-}
-
 # 業務処理が動いているかと終了コードを、手元の記録で決める。SSH 先を見ないと決まらない分は、確かめる接続先に加える
 # 引数: 異常の添字 artifact_root
 list_anomalies_judge() {
@@ -137,7 +118,11 @@ list_anomalies_judge() {
         slot_artifact_repo_read_exit_code "$role_dir/impl-exitcode.txt"
         anomaly_judge_probed "$LOCAL_PROCESS_STATE" "$SLOT_ARTIFACT_LINE"
         ;;
-      remote) list_anomalies_add_probe "$index" "$SLOT_ARTIFACT_USER" "$SLOT_ARTIFACT_HOST" ;;
+      remote)
+        # 接続先ごとに 1 回だけ接続する
+        ssh_probe_add "$SLOT_ARTIFACT_USER@$SLOT_ARTIFACT_HOST" "${LIST_ANOMALIES_RUN_IDS[index]} $role"
+        LIST_ANOMALIES_PROBES[index]="$SSH_PROBE_INDEX"
+        ;;
     esac
   fi
   LIST_ANOMALIES_PROCESSES[index]="$ANOMALY_PROCESS"

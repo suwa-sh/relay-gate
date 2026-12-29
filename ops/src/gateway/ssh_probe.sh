@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # gateway: 複数の接続先へ同時に接続し、それぞれの答えを受け取る。
 # 仕様: _cross-cutting/api/cli-command-contract.yaml commands[list-anomalies.sh].notes(接続先ごとに 1 回、同時に 8 まで、
-#       BatchMode=yes と ConnectTimeout=5、全体で 10 秒。値は仮置き)
+#       BatchMode=yes と ConnectTimeout=5、全体で 10 秒。値は仮置き)・shared_rules.hang_alert.foreground_kinds.follow_up
+#       (見回りは ConnectTimeout=30、全体で 60 秒)。時間の値は usecase が書き換えられる
 # 鍵・ポート・踏み台などの接続の設定は、起動したユーザーの SSH 設定に任せる。一時ファイルを作らない。この層はメッセージを出さない。
 # shellcheck disable=SC2034  # 結果のグローバル(ほかの層が読む)
 
-SSH_PROBE_OPTIONS=(-o BatchMode=yes -o ConnectTimeout=5)
+SSH_PROBE_CONNECT_TIMEOUT_SEC=5
 SSH_PROBE_PARALLEL=8
 SSH_PROBE_LIMIT_SEC=10
 
@@ -16,11 +17,26 @@ SSH_PROBE_INPUTS=()
 SSH_PROBE_OUTPUTS=()
 SSH_PROBE_REASONS=()
 
+# 接続先に聞く 1 行を加える。同じ接続先の分は 1 つにまとめる。加えた接続先の添字は SSH_PROBE_INDEX
+# 引数: target line
+SSH_PROBE_INDEX=""
+ssh_probe_add() {
+  for SSH_PROBE_INDEX in ${SSH_PROBE_TARGETS[@]+"${!SSH_PROBE_TARGETS[@]}"}; do
+    if [ "${SSH_PROBE_TARGETS[SSH_PROBE_INDEX]}" = "$1" ]; then
+      SSH_PROBE_INPUTS[SSH_PROBE_INDEX]+="$2"$'\n'
+      return 0
+    fi
+  done
+  SSH_PROBE_INDEX="${#SSH_PROBE_TARGETS[@]}"
+  SSH_PROBE_TARGETS+=("$1")
+  SSH_PROBE_INPUTS+=("$2"$'\n')
+}
+
 # 1 つの接続先へ接続し、出力の最後に ssh の終了コードの行を足す
 # 引数: limit_sec target input remote_command
 ssh_probe_connect() {
   local status=0
-  timeout -k 1 "$1" ssh "${SSH_PROBE_OPTIONS[@]}" "$2" "$4" < <(printf '%s' "$3") 2>/dev/null || status=$?
+  timeout -k 1 "$1" ssh -o BatchMode=yes -o "ConnectTimeout=$SSH_PROBE_CONNECT_TIMEOUT_SEC" "$2" "$4" < <(printf '%s' "$3") 2>/dev/null || status=$?
   printf '\nrelay-gate-ssh-exit=%s\n' "$status"
 }
 

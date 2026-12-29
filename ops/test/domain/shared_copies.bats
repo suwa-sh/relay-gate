@@ -42,3 +42,8 @@ assert_same_functions() {
 	assert_same_functions '^implementation_process_group_is_alive$' \
 		gateway/local_process.sh "$FACADE/gateway/implementation_process.sh"
 }
+
+@test "共有の写し_実行ログと管理DBの接続の場合_ファイルが写し元と同じであること" {
+	cmp "$OPS/gateway/execution_log.sh" "$FACADE/gateway/execution_log.sh"
+	cmp "$OPS/gateway/rdb_client.sh" "$FACADE/gateway/rdb_client.sh"
+}

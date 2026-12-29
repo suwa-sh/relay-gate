@@ -1,0 +1,31 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-047"
+title: "SSH 接続失敗と速報クロスチェックの場面の前提を、ジョブマップの列と起動の約束で表せる形に直す"
+status: "approved"
+generated_at: "2026-12-16T01:50:00Z"
+context: |
+  - UC「実装スクリプトを実行して Runner Result を出力する」の 3 か所のシナリオで、前提を文言どおりに用意できず、テストが足りない値を補っていた。
+  - ジョブマップの列は job_id / work_dir / script / fixed_params / hang_detect_limit_minutes(必須)と host / user(両方あるか両方無いか)、credential_ref、map_version(任意)で、port の列は無い。標準の slot runner は ssh -n -o BatchMode=yes {user}@{host} で起動し、ポート・鍵・known_hosts などは runner のプロセスユーザーの SSH 設定に任せる。
+  - RAPID_CROSSCHECK_MODE が off 以外のとき、完了通知の送信先 RAPID_CROSSCHECK_RUNNER が未設定・実行不可なら、runner は実装を起動せず終了コード 2 で終わる。off の場面の前提には「RAPID_CROSSCHECK_RUNNER は未設定」と書いているが、off 以外の場面には送信先の記載が無かった。
+  - 元の方針資料は、実行先(ホスト・実行ユーザー・スクリプトパス)をジョブマップで解決すること、起動方式の違いを runner に閉じ込めることを書く。ポートの指定は書いていない。
+  - 利用者は 2026-12-16 に推奨の書き方での反映を承認した(細部の文言は推奨のまま)。
+decision: |
+  1. tier-facade.md の場面「runner は SSH 接続失敗で exitcode.txt=6 と原因入り stderr.log を出す」の前提を「host=127.0.0.1 user=<user> を解決するジョブマップがあり、その接続先への SSH 接続は失敗する(ssh が 255 で終わる)」にする。port の記載を外す。
+  2. spec.md のシナリオ「SSH 失敗でも 3 ファイルを揃える」の前提を「green のジョブマップが host=host-unreachable user=batch を解決する」にする(結果が求める user=batch を前提から読み取れるようにする)。
+  3. tier-facade.md の、RAPID_CROSSCHECK_MODE=background で runner を起動する 5 つの場面(slot_executions の更新、更新件数 0、rapid-crosscheck.env の不在、リラン由来 run の parallel_runs の更新、通常起動で parallel_runs を更新しない)の起動の行に「(RAPID_CROSSCHECK_RUNNER は実行できる実体を指す)」を足す。off の場面の「(RAPID_CROSSCHECK_RUNNER は未設定)」の書き方とそろえる。rapid-crosscheck.env の不在の場面は、送信先の検査で先に止まらず期待する stderr.log の行が 1 つに決まるよう、同じ前提を足した。
+  4. 3 か所とも操作と結果は変えない。ジョブマップに port の列は足さず、接続の設定を runner のプロセスユーザーの SSH 設定に任せる約束はいまのままとする。CLI 契約(cli-command-contract.yaml)はシナリオの記述を含まないため変えない。
+  5. spec.md の機能シナリオで、RAPID_CROSSCHECK_MODE=foreground の場面は既に送信先を前提に書いており、変えない。
+  6. tier-facade.md の SSH 接続失敗の場面と SSH 実行の成功の場面(runner は SSH 経由で実装を実行し 3 ファイルを exitcode.txt を最後に公開する)の前提に「環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している」を足す。通常起動の保存の段が必須とする環境変数を前提から読み取れるようにし、同じ tier の ssh スタブの場面の書き方にそろえる。off にして RAPID_CROSSCHECK_RUNNER に依存しないようにした(Step6.5 反証レビューの指摘による)。操作と結果は変えない。
+consequences:
+  positive:
+    - "3 か所とも、前提をジョブマップの列(host / user)と起動の約束だけで用意できる。テストが値を補う必要がなくなる"
+    - "ジョブマップでポートを指定できると読み違えない"
+  negative:
+    - "SSH 接続の失敗の起こし方(ssh の差し替え、到達できない接続先など)はシナリオで固定しない。用意の仕方はテストに任せる"
+alternatives_considered:
+  - name: "ジョブマップに port の列を足し、前提の port=9 をそのまま使えるようにする"
+    reason_rejected: "方針資料に無く、接続の設定を runner のプロセスユーザーの SSH 設定に任せる約束と食い違う。変更要求も求めていない"
+  - name: "前提は変えず、テストの側の補いとして記録するだけにする"
+    reason_rejected: "シナリオを作り直すたびに同じ補いが要り、読んだ人がポートを指定できると読み違える"

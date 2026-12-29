@@ -14,8 +14,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const SCHEMA_JSON = path.resolve(__dirname, '../../../../packages/contracts/management-db/schema.json');
-// facade.sh が書く表(と外部キーの参照先)。作る順は参照先が先
-const TABLES = ['parallel_runs', 'slot_executions', 'rapid_runs'];
+// facade.sh が書く表(と外部キーの参照先)と、hang-detector.sh が読む表。作る順は参照先が先
+const TABLES = ['parallel_runs', 'slot_executions', 'rapid_runs', 'rapid_crosscheck_requests', 'monitor_records'];
 const SUPERUSER = 'postgres';
 const PORT = '5432';
 

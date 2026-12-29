@@ -1,5 +1,6 @@
 // 異常の一覧(list-anomalies.sh)の Scenario の補助。tier BDD・UC BDD・ATDD の step が共有する(step も hook も登録しない)。
-// 通知済みの印と最後に見回った日時は、見回り(hang-detector.sh)がまだ無いため、契約 shared_rules.hang_alert.notified_mark の形で step が置く。
+// 日時や組み合わせを決めて見る Scenario のため、通知済みの印と最後に見回った日時は、契約 shared_rules.hang_alert.notified_mark の形で step が置く
+// (hang-detector.sh が作った印を一覧で見る確認は、patrol-steps.js と features/uc/steps/support/cut-run.js)。
 // 接続先の代わりは ssh のスタブ(facade/features/steps/support/ssh-stub.js)。プロセスは本物を動かして、番号と開始時刻を記録に書く。
 // 書くのは Scenario ごとの一時ディレクトリの中だけ。
 'use strict';
@@ -43,7 +44,7 @@ function runDir(scene, runId) {
 // run の成果物を置く。files は role ディレクトリのファイル(名前 → 中身)
 function addRun(scene, runId, { role = 'blue', mode = 'foreground', host = null, files = {} } = {}) {
   const slot = { mode, host, user: host ? 'batch' : null, script: '/opt/app/job.sh', work_dir: '/opt/app', fixed_params: [] };
-  write(path.join(runDir(scene, runId), 'execution-spec.json'), JSON.stringify({ run_id: runId, params: [], slots: { [role]: slot } }));
+  write(path.join(runDir(scene, runId), 'execution-spec.json'), JSON.stringify({ run_id: runId, job_id: runId.slice(16, -9), params: [], slots: { [role]: slot } }));
   if (mode === 'foreground') {
     write(path.join(runDir(scene, runId), 'running.lock'), `${role}\n`);
   }
@@ -98,6 +99,18 @@ function processRecord(pid) {
 function goneProcess() {
   const { pid } = spawnSync('true');
   return `${pid} 1 ${bootId()}\n`;
+}
+
+// ロックのファイルを、別のプロセスが持ったままにする
+function holdLock(scene, file) {
+  scene.children.push(spawn('flock', [file, 'sleep', '600'], { stdio: 'ignore', detached: true }));
+  for (let i = 0; i < 100; i += 1) {
+    if (spawnSync('flock', ['-n', file, 'true']).status === 1) {
+      return;
+    }
+    spawnSync('sleep', ['0.05']);
+  }
+  throw new Error(`the lock is not held: ${file}`);
 }
 
 // 接続先の記録(pid / exitcode)を置く
@@ -177,6 +190,6 @@ function cleanup(scene) {
 }
 
 module.exports = {
-  RESULT_UNKNOWN, create, installSsh, addRun, addRemoteResultUnknown, addMark, patrolled, hoursAgo, startProcess, goneProcess,
+  RESULT_UNKNOWN, create, installSsh, addRun, addRemoteResultUnknown, addMark, patrolled, hoursAgo, startProcess, goneProcess, holdLock,
   addRemoteRecord, list, rowOf, assertRow, dump, sshCalls, snapshot, cleanup, write, runDir,
 };

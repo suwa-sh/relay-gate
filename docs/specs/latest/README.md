@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261229_154211_feedback_list_anomalies_impl`(design 無しモード。UI 画面なし。2026-12-29: 異常の一覧(list-anomalies.sh)の実装で見つかった食い違い 1 件と、書かれていなかった決まりの反映。1 つ前は `20261229_152953_feedback_ssh_disconnect_impl`)。UC 36 件 / BUC 8 件。
+> 最新イベント: `20261229_160418_feedback_hang_detector_impl`(design 無しモード。UI 画面なし。2026-12-29: 見回り(hang-detector.sh)の最小版の実装で見つかった、書かれていなかった決まりの反映。1 つ前は `20261229_154211_feedback_list_anomalies_impl`)。UC 36 件 / BUC 8 件。
 
 ## UC 仕様
 
@@ -24,10 +24,10 @@
 | 実行復旧業務 | background 側リランフロー | [速報比較依頼だけを新規作成する](実行復旧業務/background 側リランフロー/速報比較依頼だけを新規作成する/spec.md) | 0 | 有 | 20261116_021000_feedback_standard_runner_job_map_location |
 | 実行復旧業務 | 実行中止フロー | [実行を ABORTED へ遷移させる](実行復旧業務/実行中止フロー/実行を ABORTED へ遷移させる/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実行復旧業務 | 実行中止フロー | [現在状態を確認して停止確認に応答する](実行復旧業務/実行中止フロー/現在状態を確認して停止確認に応答する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
-| 実行監視業務 | background 実行監視フロー | [background 実行の経過時間と終了状態を判定する](実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/spec.md) | 0 | 有 | 20261229_130141_feedback_production_first_policy |
+| 実行監視業務 | background 実行監視フロー | [background 実行の経過時間と終了状態を判定する](実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/spec.md) | 0 | 有 | 20261229_160418_feedback_hang_detector_impl |
 | 実行監視業務 | background 実行監視フロー | [hang_detect_limit_minutes をジョブごとに調整する](実行監視業務/background 実行監視フロー/hang_detect_limit_minutes をジョブごとに調整する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実行監視業務 | background 実行監視フロー | [ハング検知ジョブの異常終了を確認する](実行監視業務/background 実行監視フロー/ハング検知ジョブの異常終了を確認する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
-| 実行監視業務 | background 実行監視フロー | [ハング疑い・実行エラー・比較異常を通知する](実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
+| 実行監視業務 | background 実行監視フロー | [ハング疑い・実行エラー・比較異常を通知する](実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md) | 0 | 無 | 20261229_160418_feedback_hang_detector_impl |
 | 実行監視業務 | background 実行監視フロー | [監視記録を保存する](実行監視業務/background 実行監視フロー/監視記録を保存する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [execution-spec.json を確定保存する](実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [foreground slot の結果をジョブスケジューラへ中継する](実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
