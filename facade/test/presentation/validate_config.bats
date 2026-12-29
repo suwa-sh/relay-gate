@@ -91,15 +91,6 @@ setup() {
 	[[ "$output" != *"warn: unknown key"* ]]
 }
 
-@test "validate-config_sh_未実装の検証種別を指定した場合_終了コード6であること" {
-	# Arrange / Act
-	run "$SCRIPT" --final-crosscheck "$CONFIG_DIR/x.env"
-
-	# Assert
-	[ "$status" -eq 6 ]
-	[ "${lines[0]}" = "error: validation kind is not implemented option=--final-crosscheck" ]
-}
-
 @test "validate-config_sh_runnerが終了しない場合_待機上限で戻りwarnと版-で終了コード0であること" {
 	# Arrange(--help に応答せず終了しない runner。CLI が NFR の 10 秒以内に戻ることを検証する)
 	local runner="$BATS_TEST_TMPDIR/hang-runner.sh"

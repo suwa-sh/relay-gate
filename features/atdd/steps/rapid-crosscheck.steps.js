@@ -1,7 +1,7 @@
 // ATDD(①)step definition。速報クロスチェックの 5 つの UC と「監視記録を保存する」。
 //   SPEC-001-01-6 / SPEC-005-01-1〜7 / SPEC-005-02-1〜8・10 / SPEC-005-03-1〜6 / SPEC-005-04-2・3 / SPEC-005-05-1 / SPEC-005-06-1・2・5 /
 //   SPEC-007-01-1・2 / SPEC-007-02-1・2 / SPEC-008-02-1 / SPEC-008-03-1・3〜5 / SPEC-008-05-1 / SPEC-008-06-1〜3 / SPEC-011-02-1・2
-// 対象外: SPEC-005-02-9・SPEC-011-06-2・3(リランのコマンドが要る)、SPEC-007-03-1(確報のコマンドが要る)
+// 対象外: SPEC-005-02-9・SPEC-011-06-2・3(リランのコマンドが要る)
 // 完了通知は、本物の relay-gate.sh・標準の slot runner・rapid-crosscheck-runner.sh をつないで起こす(features/uc/steps/support/crosscheck-run.js)。
 // 依頼の処理は、管理 DB の行を置いて worker を動かす(rapid-crosscheck/features/steps/support/crosscheck-scene.js)。
 // World と Before / After、後始末は、ほかの ATDD の step と同じ(list-unsettled-anomalies.steps.js の冒頭)。
@@ -27,6 +27,12 @@ const CONTRACT = path.join(__dirname, '../../../docs/specs/latest/_cross-cutting
 const RDRA = path.join(__dirname, '../../../docs/rdra/latest');
 const BLUE_HELD = { flags: 'BLUE_MODE=background GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=background', blue: run.HOLD };
 const GREEN_HELD = { green: run.HOLD };
+
+// 確報の受け入れ条件と同じ文は、確報の Scenario では final-crosscheck.steps.js が World に置いた処理を使う
+const forEither = (text, rapid) => async function () {
+  const final = this.finalSteps && this.finalSteps[text];
+  return (final || rapid).call(this);
+};
 
 After(function () {
   if (this.crosscheck) {
@@ -111,9 +117,9 @@ Given(literal('完了通知の引数'), T, async function () {
   this.args = run.waitNotice(this, 'blue').args.split(' ');
 });
 
-When(literal('引数の一覧を確認する'), function () {
+When(literal('引数の一覧を確認する'), T, forEither('引数の一覧を確認する', function () {
   this.options = this.args.filter((arg) => arg.startsWith('--'));
-});
+}));
 
 Then(literal('run_id・job_id・exit_code だけで、成果物ディレクトリや artifact_uri を指定する引数は無い'), function () {
   assert.deepEqual(this.options, ['--run-id', '--job-id', '--exit-code']);
@@ -354,9 +360,9 @@ Given(literal('abort-blue で ABORTED にした slot の実装が走り切って
   assert.equal(run.files(this, 'blue')['exitcode.txt'], '0\n');
 });
 
-When(literal('管理 DB を確認する'), function () {
+When(literal('管理 DB を確認する'), T, forEither('管理 DB を確認する', function () {
   this.tables = pg.query(this.db || c.database(this.crosscheck), "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'");
-});
+}));
 
 Then(literal('slot_executions.status は ABORTED のままである'), function () {
   assert.equal(run.slotRow(this, 'blue').status, 'ABORTED');
@@ -387,9 +393,9 @@ Given(literal('REQUESTED の速報比較依頼がある'), function () {
 });
 
 for (const text of ['worker が poll する', 'worker が依頼を処理する', 'worker が結果を保存する', 'worker が run_id=R1・job_id=J1・parameters=p1 p2 の依頼を処理する']) {
-  When(literal(text), T, async function () {
+  When(literal(text), T, forEither(text, async function () {
     await work(this.crosscheck);
-  });
+  }));
 }
 
 Then(literal('依頼を claim し、設定の起動コマンドのプレースホルダを依頼レコードの値で置換して比較ツールを起動し、stdout・stderr・exit_code を依頼レコードに保存する'), function () {
@@ -408,16 +414,16 @@ Then(literal('比較ツールは J1・R1・p1 p2 に置換された引数で起�
   assert.deepEqual(c.toolArgs(this.crosscheck, 'compare.sh'), ['JOB001', c.RUN, 'p1', 'p2']);
 });
 
-Given(literal('比較ツールの起動に失敗した'), function () {
+Given(literal('比較ツールの起動に失敗した'), T, forEither('比較ツールの起動に失敗した', function () {
   requested(this, { command: '/opt/compare/missing.sh {job_id}' });
-});
+}));
 
-Then(literal('依頼は FAILED で終端し、error_summary に起動失敗の理由が残る'), function () {
+Then(literal('依頼は FAILED で終端し、error_summary に起動失敗の理由が残る'), T, forEither('依頼は FAILED で終端し、error_summary に起動失敗の理由が残る', function () {
   const request = processed(this);
   assert.equal(request.status, 'FAILED');
   assert.ok(request.completed_at);
   assert.equal(request.error_summary, 'launch failed');
-});
+}));
 
 Given(literal('比較ツールが終了コード 0 を返した'), function () {
   requested(this, { tool: { exit: 0 } });
@@ -441,22 +447,22 @@ Then(literal('依頼は FAILED になり、exit_code にその値が保存され
   assert.deepEqual([processed(this).status, processed(this).exit_code], ['FAILED', 3]);
 });
 
-Given(literal('worker が依頼を処理した'), T, async function () {
+Given(literal('worker が依頼を処理した'), T, forEither('worker が依頼を処理した', async function () {
   requested(this);
   anomaly.write(path.join(this.crosscheck.artifactRoot, 'facade', c.RUN, 'blue/exitcode.txt'), '0\n');
   this.before = anomaly.snapshot({ artifactRoot: this.crosscheck.artifactRoot, sshBase: path.join(this.root, 'none') });
   await work(this.crosscheck);
   assert.equal(processed(this).status, 'SUCCEEDED');
-});
+}));
 
 When(literal('runner 側の成果物ディレクトリを確認する'), function () {
   this.after = anomaly.snapshot({ artifactRoot: this.crosscheck.artifactRoot, sshBase: path.join(this.root, 'none') });
 });
 
-Then(literal('worker が書いたファイルは無い'), function () {
+Then(literal('worker が書いたファイルは無い'), T, forEither('worker が書いたファイルは無い', function () {
   assert.equal(Object.keys(this.before).length, 1);
   assert.deepEqual(this.after, this.before);
-});
+}));
 
 Given(literal('速報比較が比較 NG または FAILED'), T, async function () {
   await start(this, { blue: ['echo blue'] });

@@ -44,6 +44,8 @@ source "$VALIDATE_CONFIG_SRC_DIR/domain/launch_command.sh"
 source "$VALIDATE_CONFIG_SRC_DIR/repository/rapid_crosscheck_env.sh"
 # shellcheck source=../usecase/validate_rapid_crosscheck.sh
 source "$VALIDATE_CONFIG_SRC_DIR/usecase/validate_rapid_crosscheck.sh"
+# shellcheck source=../usecase/validate_final_crosscheck.sh
+source "$VALIDATE_CONFIG_SRC_DIR/usecase/validate_final_crosscheck.sh"
 # shellcheck source=../usecase/validate_housekeep.sh
 source "$VALIDATE_CONFIG_SRC_DIR/usecase/validate_housekeep.sh"
 
@@ -85,6 +87,12 @@ validate_config_job_map() {
 validate_config_rapid_crosscheck() {
   local path="$1" verbose="$2"
   validate_rapid_crosscheck_command "$path" "$verbose"
+}
+
+# --final-crosscheck の usecase 委譲(UC「比較ツールで日次全量比較を実行して結果を保存する」)
+validate_config_final_crosscheck() {
+  local path="$1" verbose="$2"
+  validate_final_crosscheck_command "$path" "$verbose"
 }
 
 # --housekeep の usecase 委譲(UC「保持日数を過ぎた終了済みの実行と確報比較依頼を判定する」)
@@ -146,12 +154,7 @@ validate_config_main() {
     return 2
   fi
 
-  local handler="validate_config_${kind//-/_}"
-  if ! declare -F "$handler" >/dev/null; then
-    printf '%s\n' "error: validation kind is not implemented option=--$kind" >&2
-    return 6
-  fi
-  "$handler" "$path" "$verbose"
+  "validate_config_${kind//-/_}" "$path" "$verbose"
 }
 
 validate_config_main "$@"

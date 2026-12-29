@@ -34,7 +34,7 @@ function sceneOf(world) {
 }
 
 // configure-feature-flags.steps.js が受け持つ
-const SHARED = '終了コード 0 で終了する';
+const SHARED = ['終了コード 0 で終了する', '終了コード 6 で終了する'];
 // このファイルの下で受け持つ
 const OWN = [
   'blue が foreground で実行中', 'blue が foreground で started-at.txt だけ', 'blue(foreground)が結果不明で通知済み', '実行 A が結果不明',
@@ -45,7 +45,7 @@ steps.register(cucumber, [
   { file: path.join(__dirname, '../judge-background-execution-state.feature') },
   { file: path.join(__dirname, '../notify-detected-anomalies.feature'), defaults: true },
   { file: path.join(__dirname, '../save-monitor-records.feature') },
-], { sceneOf, except: (text) => text === SHARED || OWN.some((start) => text.startsWith(start)) });
+], { sceneOf, except: (text) => SHARED.includes(text) || OWN.some((start) => text.startsWith(start)) });
 
 // ---- 本物の実行 ----
 

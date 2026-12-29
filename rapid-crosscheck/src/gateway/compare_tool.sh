@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # gateway: 比較ツールの起動。
-# 仕様: _cross-cutting/api/cli-command-contract.yaml external_interfaces「比較ツール(速報)」・shared_rules.compare_command_argv.launch
+# 仕様: _cross-cutting/api/cli-command-contract.yaml external_interfaces「比較ツール(速報)」「比較ツール(確報)」・shared_rules.compare_command_argv.launch
 # 引数の並びをそのまま渡す(文字列をシェルに解釈させない)。非 0 の終了は結果であり、失敗として扱わない。
 # 依存: repository/env_file.sh(UTF-8 の 1 文字のパターン)
 

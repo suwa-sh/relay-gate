@@ -354,6 +354,9 @@ Given(literal('slot 実行が終了した'), function () {
 
 // その時点の成果物ディレクトリ(role ごとのファイル名)を控える。SPEC-003-01-1 と SPEC-003-01-3 が使う
 When(literal('成果物ディレクトリを確認する'), function () {
+  if (this.finalSteps) {
+    return; // 確報(SPEC-006-02-4)は、依頼を処理したときに控えてある
+  }
   assert.ok(this.eirRunId, 'the runner should be started first');
   this.eirFiles = {};
   for (const role of ['blue', 'green']) {

@@ -45,7 +45,7 @@ const OWN = [
   '管理 DB 接続参照名・lease 期間', 'worker はこれらの値を読むだけで',
 ];
 // relay-foreground-slot-result.steps.js が受け持つ(world.result を見る)
-const SHARED = '終了コードは 0 である';
+const SHARED = ['終了コードは 0 である', '終了コードは 3 である'];
 const LIVE = [
   '終了コードは 0 で stdout に `completion_status=BOTH_SUCCEEDED`、`request_status=-`、`requested_at=-` が出て、rapid_crosscheck_requests に同 run_id の行は無い',
   'rapid_runs.green_status は `SUCCEEDED`、completion_status は `BOTH_SUCCEEDED` のまま(REQUEST_CREATED にならない)で、green の Runner Result(exitcode.txt=`0`)と green runner の終了コードは変わらない',
@@ -53,7 +53,7 @@ const LIVE = [
 const feature = (name) => path.join(__dirname, '..', `${name}.feature`);
 steps.register(cucumber, [
   'create-rapid-crosscheck-request-on-both-succeeded', 'claim-rapid-crosscheck-request', 'run-per-job-comparison-and-register-result', 'view-rapid-crosscheck-result',
-].map(feature), { sceneOf, except: (text) => LIVE.includes(text) || text === SHARED || OWN.some((start) => text.startsWith(start)) });
+].map(feature), { sceneOf, except: (text) => LIVE.includes(text) || SHARED.includes(text) || OWN.some((start) => text.startsWith(start)) });
 
 // ---- 設定の所有者 ----
 
