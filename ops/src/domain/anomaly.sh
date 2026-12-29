@@ -121,8 +121,8 @@ anomaly_has_implementation() {
   esac
 }
 
-# 片付いたか(既定の一覧から外れるか)。検証側の slot のリランが成功したかは、リラン(background-rerun.sh)を作る段で加える
-# 引数: kind mark_age_sec completed(true|false) settled_code(空可) aborted(true|false)
+# 片付いたか(既定の一覧から外れるか)
+# 引数: kind mark_age_sec completed(true|false) settled_code(空可) aborted(true|false) rerun_succeeded(true|false。検証側の slot だけ)
 anomaly_is_closed() {
   if [ "$3" = true ] || [ "$5" = true ]; then
     return 0
@@ -131,7 +131,7 @@ anomaly_is_closed() {
     receiver-lost) [ "$2" -ge "$ANOMALY_KEEP_SEC" ] ;;
     run-vanished | result-unknown | stop-unconfirmed) [ -n "$4" ] && [ "$2" -ge "$ANOMALY_KEEP_SEC" ] ;;
     verification-not-started | compare-missing) [ "$2" -ge "$ANOMALY_KEEP_SHORT_SEC" ] ;;
-    *) return 1 ;;
+    *) [ "$6" = true ] ;;
   esac
 }
 

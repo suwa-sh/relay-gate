@@ -10,6 +10,9 @@ const path = require('node:path');
 const h = require('./support/facade-harness');
 const cutRun = require('./support/cut-run');
 const s = require('../../../ops/features/steps/support/anomaly-scene');
+const a = require('../../../ops/features/steps/support/abort-scene');
+const r = require('../../../ops/features/steps/support/rerun-scene');
+const { done } = require('../../../ops/features/steps/support/rerun-steps');
 
 const { literal } = h;
 const RUN = '20260830T113000-JOB001-3f9a1c2e';
@@ -158,4 +161,35 @@ Given(literal('kind=compare-missing の印が 25 時間前に作られ、kind=re
 Then(literal('compare-missing の行は無く、result-unknown の行はある(--all では両方ある)'), function () {
   assert.deepEqual(this.scene.result.rows.map((row) => row.kind), ['result-unknown']);
   assert.deepEqual(s.list(this.scene, ['--all']).rows.map((row) => row.kind), ['result-unknown', 'compare-missing']);
+});
+
+// 成否は <実装>.code の終了コードで決まる
+Given(literal('green の実行エラーを知らせた実行があり、1 回目のリランは失敗し、リランした実行をもう一度リランして成功した'), { timeout: 60000 }, async function () {
+  const scene = r.extend(a.create(this.root));
+  this.scene = scene;
+  scene.mode = 'off';
+  r.executable(r.sandbox(scene, r.IMPL), ['#!/bin/sh', 'exit "$(cat "$0.code")"']);
+  a.slot(scene, 'green', { files: done(1) });
+  s.addMark(scene, `${a.RUN_ID}.green`, 'EXEC_ERROR_NOTIFIED\n', s.hoursAgo(1));
+  let source = a.RUN_ID;
+  this.shown = [];
+  for (const code of [1, 0]) {
+    fs.writeFileSync(`${r.sandbox(scene, r.IMPL)}.code`, `${code}\n`);
+    await r.rerun(scene, source, 'green');
+    source = r.newRunId(scene);
+    r.finish(scene, source, 'green');
+    assert.equal(r.file(scene, source, 'green', 'exitcode.txt'), `${code}\n`);
+    this.shown.push(s.list(scene).rows);
+  }
+});
+
+When(literal('それぞれのリランが終わったあとに list-anomalies.sh を実行する'), function () {
+  assert.equal(this.shown.length, 2);
+});
+
+Then(literal('1 回目のあとは元の実行の行があり、2 回目のあとは無い(--all ではある)'), function () {
+  const [failed, succeeded] = this.shown;
+  assert.deepEqual(failed.map((row) => [row.kind, row.run_id, row.role]), [['background-exec-error', a.RUN_ID, 'green']]);
+  assert.deepEqual(succeeded, []);
+  assert.deepEqual(s.list(this.scene, ['--all']).rows.map((row) => row.run_id), [a.RUN_ID]);
 });

@@ -23,7 +23,7 @@ LIST_ANOMALIES_ORDER=()
 # 引数: artifact_root all(true|false)
 # 戻り値: 0 … すべて読めた / 1 … 不正な印がある(読めた分は載せた)
 list_anomalies_load() {
-  local root="$1" all="$2" index name file role aborted now result=0
+  local root="$1" all="$2" index name file role aborted rerun now result=0
   relay_gate_clock_now
   now="$RELAY_GATE_CLOCK_EPOCH"
   for index in ${NOTIFIED_MARK_NAMES[@]+"${!NOTIFIED_MARK_NAMES[@]}"}; do
@@ -46,8 +46,13 @@ list_anomalies_load() {
       && slot_artifact_repo_is_aborted "$root/facade/$ANOMALY_MARK_RUN_ID/$role"; then
       aborted=true
     fi
+    rerun=false
+    if [ "$all" = false ] && ! anomaly_is_production "$ANOMALY_MARK_KIND" \
+      && slot_artifact_repo_rerun_succeeded "$root/facade" "$ANOMALY_MARK_RUN_ID" "$role"; then
+      rerun=true
+    fi
     if [ "$all" = false ] && anomaly_is_closed "$ANOMALY_MARK_KIND" "$((now - NOTIFIED_MARK_TIMES[index]))" \
-      "$ANOMALY_MARK_COMPLETED" "$ANOMALY_MARK_SETTLED_CODE" "$aborted"; then
+      "$ANOMALY_MARK_COMPLETED" "$ANOMALY_MARK_SETTLED_CODE" "$aborted" "$rerun"; then
       continue
     fi
     LIST_ANOMALIES_KINDS+=("$ANOMALY_MARK_KIND")

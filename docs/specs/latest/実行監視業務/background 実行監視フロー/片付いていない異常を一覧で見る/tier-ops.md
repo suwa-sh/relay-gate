@@ -56,7 +56,7 @@
 - **exit_code の決め方**: outcome.txt の無い exitcode.txt、impl-exitcode.txt、SETTLED の印の値、SSH 先の記録の exitcode の順に見る。中止した実行(aborted.txt があり、outcome.txt の無い exitcode.txt が無い)は、止めたときの終了コード(143 など)が記録にあっても `-` とする。SSH 先の分は、process を確かめる同じ 1 回の接続で読む
 - **待ち時間**: 確かめるのは出力する行だけ。SSH は接続先ごとに 1 回で、その接続先の実行をまとめて調べる。接続先どうしは同時に 8 まで調べ、`BatchMode=yes`、`ConnectTimeout=5`、全体 10 秒で打ち切る(値は仮置き)。つながらない・打ち切った行は process も exit_code も unknown とする
 - **foreground の role**: 本番に関わる異常の role は、running.lock の中身、無ければ execution-spec.json の mode=foreground の slot で決める。どちらも分からなければ `-` とし、process と exit_code は unknown とする
-- **リランの成功**: 「その slot のリランが成功したとき」に外す処理は、background-rerun.sh を作る段で加える(リラン先の run を、すべての run を走査せずに見つける方法をまだ決めていないため)。それまでは、検証側の異常は中止・印の COMPLETED・ハウスキープでだけ外れる
+- **リランの成功**: 異常を知らせた slot の `rerun-run-id.txt`(background-rerun.sh が、リラン先の run_id を書く)から、リラン先の同じ slot の結果を見る。exitcode.txt が 0 で outcome.txt が無ければ成功とする。失敗か、まだ終わっていなければ、そのリラン先の `rerun-run-id.txt` を続けてたどる(100 回まで)。見るのは blue / green の検証側の異常だけで、rapid-crosscheck-error は対象にしない(一覧は管理 DB に接続しないため、依頼を作り直した結果が分からない。比較の抜けと違い、差分を確かめるまで残すほうを選ぶ)
 - **変えないもの**: 結果が分かっても、続報の印や成果物を書かない(書くのは見回り)。シグナルを送らない。接続先の記録も消さない
 - **next の決め方**: result-unknown / run-vanished は実装の実行先(SSH 先のホスト名。手元なら `localhost`、分からなければ `-`)、stop-unconfirmed は `abort-<role>.sh`、receiver-lost は実行中なら `wait`(終了を待つ)、それ以外は確かめる成果物のディレクトリ、hang-suspected と、結果不明・停止未確認のままの background-exec-error は `abort-<role>.sh`、ほかの background-exec-error と rapid-crosscheck-error は `background-rerun.sh`、verification-not-started は設定の確認(`validate-config.sh`)、compare-missing は `background-rerun.sh`(comparison-skipped.txt がある run は補えないので `-`)、management-db-unavailable は `management-db`(管理 DB の確認)
 - **冪等性**: 読み取りだけ。何度実行しても、成果物とプロセスの状態が同じなら同じ一覧になる
@@ -70,7 +70,7 @@ RDB テーブルは触らない(`tables: []`)。
 |---|---|---|
 | `hang-detector-notified/<run_id>.<role>` / `<run_id>.foreground.<kind>` / `<run_id>.<role>.verification-not-started` / `<run_id>.run.compare-missing` / `management-db` | 参照 | 知らせた異常 |
 | `hang-detector-last-run.txt` | 参照 | 最後に見回った日時(ローカル時刻の `YYYY-MM-DDThh:mm:ss` 1 行。この形で読めなければ、一度も見回っていないとみなす) |
-| `facade/<run_id>/` の `execution-spec.json` / `received.txt`、`<role>/` の `outcome.txt` / `exitcode.txt` / `aborted.txt` | 参照 | 片付いたかどうかの判定 |
+| `facade/<run_id>/` の `execution-spec.json` / `received.txt`、`<role>/` の `outcome.txt` / `exitcode.txt` / `aborted.txt` / `rerun-run-id.txt` | 参照 | 片付いたかどうかの判定 |
 | `facade/<run_id>/running.lock`、`<role>/` の `impl-process.txt` / `impl-exitcode.txt`、SSH 先の `.relay-gate/<run_id>/<role>/` の `pid` / `exitcode` | 参照 | 業務処理が動いているかと終了コードの確認。running.lock は待たずに共有ロックを試してすぐに放す |
 
 ## ビジネスルール

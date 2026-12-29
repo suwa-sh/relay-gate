@@ -290,8 +290,10 @@ const THEN = [
   // その後のリラン
   [/その後 `(background-rerun\.sh) ([^`]+)` が事前検証\(元状態 ABORTED\)を通過する/, (scene, m) => {
     const command = path.resolve(__dirname, '../../../bin', m[1]);
+    // 事前検証より先に見る起動先の設定を足す。起動するのは、すぐに終わるだけのコマンド
+    fs.appendFileSync(path.join(scene.configDir, 'feature-flag.env'), ['BLUE_RUNNER', 'GREEN_RUNNER', 'RAPID_CROSSCHECK_RUNNER'].map((key) => `${key}=/bin/true\n`).join(''));
     const proc = spawnSync(command, m[2].split(' '), { encoding: 'utf8', env: a.commandEnv(scene) });
-    assert.ok(!/not rerunnable|source .*not/.test(proc.stderr) && proc.status !== 3, proc.stderr);
+    assert.match(a.log(scene, m[1]), / INFO precheck passed .* status=ABORTED$/m, proc.stderr);
   }],
   // 管理 DB の行
   [/slot_executions の同行と parallel_runs の同 run_id の status が ([A-Z]+)/, (scene, m) => {

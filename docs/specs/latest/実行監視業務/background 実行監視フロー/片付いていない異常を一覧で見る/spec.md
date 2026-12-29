@@ -166,6 +166,11 @@ Feature: 片付いていない異常を一覧で見る
     Given kind=compare-missing の印が 25 時間前に作られ、kind=result-unknown の印も 25 時間前に作られて、結果は分からず、中止もされていない
     When list-anomalies.sh を実行する
     Then compare-missing の行は無く、result-unknown の行はある(--all では両方ある)
+
+  Scenario: 検証側の異常は、その slot のリランが成功すると一覧から外れる
+    Given green の実行エラーを知らせた実行があり、1 回目のリランは失敗し、リランした実行をもう一度リランして成功した
+    When それぞれのリランが終わったあとに list-anomalies.sh を実行する
+    Then 1 回目のあとは元の実行の行があり、2 回目のあとは無い(--all ではある)
 ```
 
 ## ティア別仕様

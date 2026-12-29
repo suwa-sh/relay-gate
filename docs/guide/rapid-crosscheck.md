@@ -85,7 +85,7 @@ rapid-crosscheck-result.sh --run-id <run_id> --show-output
 
 | kind | 意味 | すること |
 |---|---|---|
-| `rapid-crosscheck-error` | 差分があった、または比較できなかった | `rapid-crosscheck-result.sh` で出力を見る |
+| `rapid-crosscheck-error` | 差分があった、または比較できなかった | `rapid-crosscheck-result.sh` で出力を見る。直したら[比較だけをやり直す](recovery.md#速報比較だけをやり直す) |
 | `hang-suspected`(role が `rapid-crosscheck`) | 比較が長く終わらない(既定は 60 分) | worker と比較ツールの様子を見る |
 | `compare-missing` | 両方が成功したのに、依頼が無い | 完了通知を手で送り直す(下記) |
 
@@ -95,4 +95,4 @@ rapid-crosscheck-result.sh --run-id <run_id> --show-output
 rapid-crosscheck-runner.sh green-completed --run-id <run_id> --job-id <JOB_ID> --exit-code 0
 ```
 
-worker が比較の途中で強制終了されると、その依頼は `RUNNING` のまま残ります。自動では再実行しません。中止とやり直しのコマンドは、まだ実装していません。
+worker が比較の途中で強制終了されると、その依頼は `RUNNING` のまま残ります。自動では再実行しません。`abort-rapid-crosscheck.sh` で中止してから、`background-rerun.sh --role rapid-crosscheck` でやり直します([異常の片付け方](recovery.md))。

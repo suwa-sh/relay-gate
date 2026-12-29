@@ -28,7 +28,7 @@ function register(cucumber, featureFiles, { tables, placeholders, sceneOf, excep
   const seen = new Set();
   const holes = new RegExp(`<(?:${placeholders.join('|')})>`);
   const escape = (text) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
-  const texts = featureFiles.flatMap(({ file }) => [...fs.readFileSync(file, 'utf8').matchAll(/^ +(?:Given|When|Then|And) (.*)$/gm)].map((m) => m[1]));
+  const texts = textsOf(...featureFiles.map(({ file }) => file));
   for (const featureFile of featureFiles) {
     let keyword = 'Given';
     const lines = fs.readFileSync(featureFile.file, 'utf8').split('\n');
@@ -48,19 +48,24 @@ function register(cucumber, featureFiles, { tables, placeholders, sceneOf, excep
       const others = holes.test(text) ? texts.filter((other) => !holes.test(other) && new RegExp(`^${body}$`).test(other)) : [];
       const pattern = `${others.map((other) => `(?!${escape(other)}$)`).join('')}${body}`;
       const current = keyword;
-      const run = async (world, rows) => {
+      const run = async (world, rows, table) => {
         const scene = sceneOf(world);
         prepare(scene, current, featureFile);
-        await apply(tables[current], scene, world.stepText, rows);
+        await apply(tables[current], scene, world.stepText, rows, table);
         world.result = resultOf(scene);
       };
-      // 表がある step だけ、引数を 1 つ受け取る(cucumber は引数の数を確かめる)
+      // 表がある step だけ、引数を 1 つ受け取る(cucumber は引数の数を確かめる)。動きには、1 列目の値の並びと、表そのものを渡す
       const step = /^ +\|/.test(lines[index + 1] || '')
-        ? function (table) { return run(this, table.raw().map((row) => row[0]).filter((row) => row !== '行')); }
+        ? function (table) { return run(this, table.raw().map((row) => row[0]).filter((row) => row !== '行'), table); }
         : function () { return run(this); };
       cucumber[keyword](new RegExp(`^${pattern}$`), { timeout: 60000 }, step);
     }
   }
 }
 
-module.exports = { register };
+// feature の step の文(ほかの step 定義が受け持つ文を、except で除くときに使う)
+function textsOf(...files) {
+  return files.flatMap((file) => [...fs.readFileSync(file, 'utf8').matchAll(/^ +(?:Given|When|Then|And) (.*)$/gm)].map((m) => m[1]));
+}
+
+module.exports = { register, textsOf };

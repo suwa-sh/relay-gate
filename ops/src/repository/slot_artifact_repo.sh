@@ -78,6 +78,31 @@ slot_artifact_repo_is_aborted() {
   [ -e "$1/aborted.txt" ]
 }
 
+# リランした先の run_id を、元の slot の成果物ディレクトリに残す(何度もリランしたら最後のもの)。
+# 片付いていない異常の一覧が、すべての run を調べずにリランの結果を見るため
+SLOT_ARTIFACT_RERUN_FILE=rerun-run-id.txt
+
+# リランの系譜を元の slot から順にたどる上限(記録が輪になっていても終わる)
+SLOT_ARTIFACT_RERUN_DEPTH=100
+
+# slot のリラン(リランのリランを含む)が成功しているか。見るのは記録だけで、終わっていなければ成功としない
+# 引数: facade_root run_id role
+slot_artifact_repo_rerun_succeeded() {
+  local depth dir="$1/$2/$3"
+  for ((depth = 0; depth < SLOT_ARTIFACT_RERUN_DEPTH; depth++)); do
+    slot_artifact_repo_read_line "$dir/$SLOT_ARTIFACT_RERUN_FILE"
+    if [[ ! "$SLOT_ARTIFACT_LINE" =~ ^[0-9]{8}T[0-9]{6}-[A-Za-z0-9_-]+-[0-9a-f]{8}$ ]]; then
+      return 1
+    fi
+    dir="$1/$SLOT_ARTIFACT_LINE/$3"
+    slot_artifact_repo_read_result "$dir"
+    if [ "$SLOT_ARTIFACT_EXIT_CODE" = 0 ] && [ -z "$SLOT_ARTIFACT_OUTCOME" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # 終わった記録を読む。outcome.txt は exitcode.txt より先に公開されるため、exitcode.txt を先に読む
 # (relay-gate が付けた 6 を、実装の終了コードと取り違えない)
 # 引数: role_dir

@@ -45,7 +45,12 @@ case "$1" in
     exec "\${command[@]}"
     ;;
   inspect)
-    if kill -0 "$(cat "$state/\${!#}")" 2>/dev/null; then echo true; else echo false; fi
+    pid="$(cat "$state/\${!#}" 2>/dev/null)"
+    kill -0 "$pid" 2>/dev/null || pid=0
+    case "$*" in
+      *State.Pid*) [ "$pid" != 0 ] || exit 1; echo "$pid" ;;
+      *) if [ "$pid" != 0 ]; then echo true; else echo false; fi ;;
+    esac
     ;;
 esac
 `;
@@ -54,9 +59,14 @@ function binDir(world) {
   return path.join(world.root, 'container-bin');
 }
 
+// podman のスタブを dir に置く
+function installPodman(dir, layout = h.REPO_ROOT) {
+  h.writeExecutable(path.join(dir, 'podman'), PODMAN_STUB.replace('@LAYOUT@', layout));
+}
+
 // relay-gate.env をコンテナの設定にし、podman のスタブを PATH の先頭に置く
 function useContainers(world, layout = h.REPO_ROOT) {
-  h.writeExecutable(path.join(binDir(world), 'podman'), PODMAN_STUB.replace('@LAYOUT@', layout));
+  installPodman(binDir(world), layout);
   fs.mkdirSync(path.join(world.root, 'launcher'), { recursive: true });
   fs.writeFileSync(path.join(world.root, 'launcher', 'relay-gate.env'),
     'LAUNCH_WITH=podman\nRELAY_GATE_IMAGE=relay-gate:1\nJOB_IMAGE=job:1\nVERIFICATION=on\n');
@@ -191,6 +201,6 @@ function assertOriginalPath(world) {
 }
 
 module.exports = {
-  BLUE_ONLY, PARALLEL, binDir, useContainers, env, startRelayGate, startEntrypoint, finish, roleFile, defineJob, startWaitingBlue,
+  BLUE_ONLY, PARALLEL, binDir, installPodman, useContainers, env, startRelayGate, startEntrypoint, finish, roleFile, defineJob, startWaitingBlue,
   killFacade, killRunner, killContainer, assertInterrupted, assertAborted, checkLine, commandList, runCheck, bundledLayout, assertOriginalPath,
 };

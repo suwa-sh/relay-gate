@@ -71,7 +71,7 @@ assert_mark() {
 	[ "$ANOMALY_JOB_ID" = - ]
 }
 
-# 引数: 期待(closed|open) kind age completed settled aborted
+# 引数: 期待(closed|open) kind age completed settled aborted rerun_succeeded
 assert_closed() {
 	local expected="$1" actual=open
 	shift
@@ -86,19 +86,21 @@ assert_closed() {
 
 @test "片付いた判定_種類ごとの条件の場合_契約のとおりであること" {
 	local week=$((7 * DAY))
-	assert_closed open receiver-lost $((week - 1)) false "" false
-	assert_closed closed receiver-lost "$week" false "" false
-	assert_closed open result-unknown $((90 * DAY)) false "" false
-	assert_closed open result-unknown $((week - 1)) false 0 false
-	assert_closed closed run-vanished "$week" false 0 false
-	assert_closed closed stop-unconfirmed 0 false "" true
-	assert_closed open compare-missing $((DAY - 1)) false "" false
-	assert_closed closed compare-missing "$DAY" false "" false
-	assert_closed closed verification-not-started "$DAY" false "" false
-	assert_closed open hang-suspected $((90 * DAY)) false "" false
-	assert_closed closed hang-suspected 0 true "" false
-	assert_closed closed background-exec-error 0 false "" true
-	assert_closed open management-db-unavailable $((90 * DAY)) false "" false
+	assert_closed open receiver-lost $((week - 1)) false "" false false
+	assert_closed closed receiver-lost "$week" false "" false false
+	assert_closed open result-unknown $((90 * DAY)) false "" false false
+	assert_closed open result-unknown $((week - 1)) false 0 false false
+	assert_closed closed run-vanished "$week" false 0 false false
+	assert_closed closed stop-unconfirmed 0 false "" true false
+	assert_closed open compare-missing $((DAY - 1)) false "" false false
+	assert_closed closed compare-missing "$DAY" false "" false false
+	assert_closed closed verification-not-started "$DAY" false "" false false
+	assert_closed open hang-suspected $((90 * DAY)) false "" false false
+	assert_closed closed hang-suspected 0 true "" false false
+	assert_closed closed background-exec-error 0 false "" true false
+	assert_closed open management-db-unavailable $((90 * DAY)) false "" false false
+	assert_closed closed background-exec-error 0 false "" false true
+	assert_closed closed hang-suspected 0 false "" false true
 }
 
 # 引数: 期待(process exit_code) exit outcome aborted impl settled

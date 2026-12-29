@@ -210,6 +210,12 @@ Feature: 元の execution-spec.json から復元して新しい run_id で起動
     And green runner が `--execution-spec /var/relay-gate/facade/{新 run_id}/execution-spec.json --mode background` 付きで、環境変数 RAPID_CROSSCHECK_MODE=background と RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh を受け取って起動され(GREEN_IMPL は渡されない)、background-rerun.sh はその完了を待たずに終了している
     And その後 green runner が exitcode.txt を公開すると parallel_runs の run_id={新 run_id} の status が COMPLETED になる(他 UC「実装スクリプトを実行して Runner Result を出力する」)
 
+  Scenario: リランした green が成功すると blue の成功と合わせて速報比較依頼が作られる(SPEC-005-02)
+    Given RAPID_CROSSCHECK_MODE=background で、R1 の blue は成功(rapid_runs の blue_status が SUCCEEDED)、green は失敗(exitcode.txt が 1)で終わっている
+    When R1 の green をリランし、新しい run の green が成功する
+    Then 新しい run の rapid_runs は、リランした時点で blue_status が SUCCEEDED、completion_status が ONE_COMPLETED である
+    And 新しい run_id の速報比較依頼が REQUESTED で 1 件作られ、R1 の依頼は作られない
+
   Scenario: ジョブマップ変更後でも元の設定で起動する(SPEC-009-02)
     Given R1 の execution-spec.json の green の script が /opt/app/v1/batch.sh、map_version が v1 である
     And R1 の実行後に green slot ジョブマップの JOB001 行の script を /opt/app/v2/batch.sh、map_version を v2 に変更した

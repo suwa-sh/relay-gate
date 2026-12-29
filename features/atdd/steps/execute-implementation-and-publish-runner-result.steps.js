@@ -1,7 +1,7 @@
 // ATDD(①)step definition。uc_id=5ebe8db7 / branch_slug=execute-implementation-and-publish-runner-result(S7 atdd で実装)。
-// 対象は uc-map の atdd_scenarios の 12 件だけ(@atdd_SPEC-... タグの完全一致で選んで実行する)。このうち step をここに置くのは 8 件:
-//   SPEC-003-01-1 / -2 / -3、SPEC-003-03-1、SPEC-003-04-1、SPEC-005-02-9、SPEC-005-04-1、SPEC-011-06-3
-// 残りの 4 件(SPEC-003-02-1 / SPEC-004-02-1 / SPEC-004-04-3 は resolve-execution-target-from-job-map.steps.js、SPEC-005-06-4 は
+// 対象は uc-map の atdd_scenarios の 12 件だけ(@atdd_SPEC-... タグの完全一致で選んで実行する)。このうち step をここに置くのは 6 件:
+//   SPEC-003-01-1 / -2 / -3、SPEC-003-03-1、SPEC-003-04-1、SPEC-005-04-1
+// 残りの 6 件(SPEC-005-02-9 / SPEC-011-06-3 は rerun.steps.js、SPEC-003-02-1 / SPEC-004-02-1 / SPEC-004-04-3 は resolve-execution-target-from-job-map.steps.js、SPEC-005-06-4 は
 // select-slot-mode-and-launch-runners.steps.js)は前の機能が step を実装済みで、ここでは再定義しない。
 // feature 本文(features/atdd/SPEC-*.feature)は bootstrap P7 の生成物で、変更しない。
 // World と Before / After は configure-feature-flags.steps.js のもの、後始末(After / AfterAll)は select-slot-mode-and-launch-runners.steps.js のものを使う。
@@ -21,7 +21,6 @@
 //   - 「起動時」「書き込み中」は、テストの合図(<script>.release)まで終わらない実装スクリプトへ読み替える
 //     (同 issue の 5。時間を測る step、大きい入力を作る step は書かない)
 //   - 管理 DB は initdb + pg_ctl の一時 PostgreSQL(常設のサービスには接続しない)
-// 他の機能の責務を Given / Then に含む Scenario(SPEC-011-06-3、SPEC-005-02-9)の扱いは、それぞれの step のコメントと同 issue の 4 を参照。
 // リポジトリの中にはファイルを書かない。書くのは World の root(Scenario ごとの一時ディレクトリ)の中だけ。
 'use strict';
 const { Given, When, Then } = require('@cucumber/cucumber');
@@ -37,7 +36,6 @@ const { literal } = h;
 
 // 仕様の例示の run_id(元の run と、リランで発行された新しい run)
 const RUN_ID = '20260830T113000-JOB001-3f9a1c2e';
-const RERUN_RUN_ID = '20260830T150000-JOB001-9b8c7d6e';
 const HEADER_7 = 'job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes';
 const HEADER_LOCAL_5 = 'job_id,work_dir,script,fixed_params,hang_detect_limit_minutes';
 // 仕様の例示のパス(green は SSH 実行、blue はローカル実行)
@@ -50,7 +48,6 @@ const REMOTE_PATHS = [SPEC_WORK_DIR, path.dirname(SPEC_SCRIPT)];
 const RESULT_FILES = ['stdout.log', 'stderr.log', 'exitcode.txt'];
 const IMPL_VERSIONS = { blue: 'v1', green: 'v2' };
 const SLOT_MODES = { blue: 'foreground', green: 'background' };
-const SPEC_NOTICE_RUNNER = '/opt/relay-gate/rapid-crosscheck-runner.sh';
 
 // ---- 実装スクリプト ----
 
@@ -232,85 +229,6 @@ function runRelayGateToEnd(world) {
   }
 }
 
-// 完了通知の送信先の代わり: 起動引数を <script>.invoked に記録して終了コード 0 で終わる
-// (RAPID_CROSSCHECK_MODE が off 以外では、送信先が実行できる実体でないと runner は実装を起動しない。
-//  docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 3 の末尾)
-function writeNoticeRunner(world) {
-  world.eirNoticeRunner = h.writeExecutable(world.sandbox(SPEC_NOTICE_RUNNER), '#!/usr/bin/env bash\nprintf "%s\\n" "$*" >>"$0.invoked"\nexit 0\n');
-  return world.eirNoticeRunner;
-}
-
-// ---- リラン由来の run(テストが代行する他機能の動き) ----
-
-// 新しい run_id のディレクトリに、run_id / parent_run_id を書き換え済みの execution-spec.json を置く(roles に挙げた slot の節だけ)。
-// green は SSH 実行(仕様の例示の値)、blue はローカル実行(host / user は null。パスは一時ディレクトリの下)
-function writeRerunSpec(world, roles) {
-  const slots = {
-    blue: { host: null, user: null, script: ensureBlueImpl(world), work_dir: world.sandbox(SPEC_BLUE_WORK_DIR), hang_detect_limit_minutes: 0 },
-    green: { host: 'host-green-01', user: 'batch', script: SPEC_SCRIPT, work_dir: SPEC_WORK_DIR, hang_detect_limit_minutes: 60 },
-  };
-  const spec = {
-    schema_version: '1',
-    run_id: RERUN_RUN_ID,
-    parent_run_id: RUN_ID,
-    job_id: 'JOB001',
-    params: [],
-    rapid_crosscheck_mode: 'background',
-    slots: {},
-  };
-  for (const role of roles) {
-    spec.slots[role] = {
-      mode: SLOT_MODES[role],
-      ...slots[role],
-      fixed_params: [],
-      credential_ref: null,
-      map_version: null,
-      impl_version: IMPL_VERSIONS[role],
-      finalized_at: '2026-08-30T11:30:00Z',
-    };
-  }
-  const file = path.join(runDir(world, RERUN_RUN_ID), 'execution-spec.json');
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(spec, null, 2)}\n`);
-  return file;
-}
-
-function insertParallelRun(world, runId, parent, status, completedAt) {
-  h.dbRows(
-    world,
-    `INSERT INTO parallel_runs (run_id, parent_run_id, job_id, parameters, execution_spec_uri, status, requested_at, completed_at)
-     VALUES ('${runId}', ${parent}, 'JOB001', '[]', '${path.join(runDir(world, runId), 'execution-spec.json')}', '${status}', '2026-08-30 11:30:00', ${completedAt})`,
-  );
-}
-
-function insertSlotExecution(world, runId, role, status, completedAt) {
-  h.dbRows(
-    world,
-    `INSERT INTO slot_executions (run_id, slot, mode, pid, artifact_dir, status, exit_code, started_at, completed_at)
-     VALUES ('${runId}', '${role}', '${SLOT_MODES[role]}', NULL, '${path.join(runDir(world, runId), role)}', '${status}', NULL, '2026-08-30 11:30:00', ${completedAt})`,
-  );
-}
-
-// 暫定注入・契約確定後に削除: 新しい run_id の発行、parallel_runs / slot_executions の行の作成、execution-spec.json の複製と書き換え、
-// runner へ渡す環境変数は「元の execution-spec.json から復元して新しい run_id で起動する」機能(background-rerun.sh。9aedf7cc)の担当で、
-// まだ無い。step が代行する。parent_run_id の参照先(元の run)は中止済みの行として補う
-// (根拠: docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 1 の表と 2 の #11、4 の表)。
-// 参照名の結び付け(PGSERVICEFILE)は features/uc/steps/support/facade-harness.js と同じ
-// (前提 A-001。docs/impl/latest/09730858/stages/attempt-3/S4_tier-impl.tier-facade.assumptions.yaml)
-function arrangeRerun(world, roles) {
-  h.startManagementDb(world);
-  ensureImpl(world);
-  h.installSsh(world, 'remote', { paths: REMOTE_PATHS });
-  insertParallelRun(world, RUN_ID, 'NULL', 'ABORTED', "'2026-08-30 12:00:00'");
-  insertParallelRun(world, RERUN_RUN_ID, `'${RUN_ID}'`, 'RUNNING', 'NULL');
-  for (const role of roles) {
-    insertSlotExecution(world, RERUN_RUN_ID, role, 'RUNNING', 'NULL');
-  }
-  world.eirRerunRoles = roles;
-  world.eirRerunSpec = writeRerunSpec(world, roles);
-  world.eirEnv = { RAPID_CROSSCHECK_MODE: 'background', RAPID_CROSSCHECK_RUNNER: writeNoticeRunner(world), PGSERVICEFILE: world.pgServiceFile };
-}
-
 // ---- 確かめる ----
 
 function logEntries(world, runId) {
@@ -339,10 +257,6 @@ function assertResultFiles(world, role) {
     assert.ok(fs.existsSync(path.join(dir, name)) && fs.statSync(path.join(dir, name)).isFile(), `${role}/${name} should exist\n${dump(world)}`);
   }
   assert.deepEqual(fs.readdirSync(dir).filter((name) => name.endsWith('.tmp')), [], `no .tmp file should remain\n${dump(world)}`);
-}
-
-function slotRows(world, runId) {
-  return h.dbRows(world, `SELECT slot, status, exit_code, completed_at IS NOT NULL FROM slot_executions WHERE run_id = '${runId}' ORDER BY slot`);
 }
 
 // ---- SPEC-003-01-1(@atdd_SPEC-003-01-1) ----
@@ -503,84 +417,6 @@ Then(literal('速報管理 DB の接続設定なしで実行でき、DB へ何�
   assert.equal(h.psqlCalled(this), false, 'the RDB client should not be invoked');
   // 実行ログに、管理 DB の更新の行が無い
   assert.deepEqual(logEntries(this).filter((entry) => /management db|parallel_run status/.test(entry)), [], dump(this));
-});
-
-// ---- SPEC-011-06-3(@atdd_SPEC-011-06-3) ----
-
-// 行と execution-spec.json は step が用意する(arrangeRerun の暫定注入)。Then はこの機能で判定できる
-Given(literal('--role green でリランした parallel_run'), function () {
-  arrangeRerun(this, ['green']);
-  assert.deepEqual(h.dbRows(this, `SELECT status, parent_run_id FROM parallel_runs WHERE run_id = '${RERUN_RUN_ID}'`), [`RUNNING|${RUN_ID}`]);
-});
-
-When(literal('background green slot が終端する'), function () {
-  launchDirect(this, { runId: RERUN_RUN_ID, role: 'green', spec: this.eirRerunSpec });
-  assert.notEqual(resultText(this, 'green', 'exitcode.txt'), null, `exitcode.txt should be published\n${dump(this)}`);
-});
-
-Then(literal('parallel_run は COMPLETED になる'), function () {
-  assert.equal(this.eirRun.status, 0, `exit code\n${dump(this)}`);
-  assert.deepEqual(h.dbRows(this, `SELECT status, completed_at IS NOT NULL FROM parallel_runs WHERE run_id = '${RERUN_RUN_ID}'`), ['COMPLETED|t'], dump(this));
-  assert.ok(logEntries(this).includes(`INFO parallel_run status changed from=RUNNING to=COMPLETED run_id=${RERUN_RUN_ID}`), dump(this));
-  // slot の終端の更新も行われている。元の run の行には触れていない
-  assert.deepEqual(slotRows(this, RERUN_RUN_ID), ['green|SUCCEEDED|0|t'], dump(this));
-  assert.deepEqual(h.dbRows(this, `SELECT status FROM parallel_runs WHERE run_id = '${RUN_ID}'`), ['ABORTED']);
-});
-
-// ---- SPEC-005-02-9(@atdd_SPEC-005-02-9) ----
-// Given(中止 = d0977c60、リラン = 9aedf7cc)、When の完了通知(71e88789)、Then の依頼の作成(fe00211d)はどれも他の機能の担当。
-// 確定済みの判断(docs/impl/latest/5ebe8db7/review/review-notes.md の 2、
-// docs/impl/latest/5ebe8db7/issues/20261215_150000_cross-uc-scenarios.md の 6 の問い 2 の案 A)に従い、この機能の担当部分
-// (新しい run の slot 実行が成功、元の run は中止のまま)を判定してから、依頼の作成だけ保留にする。
-
-// 暫定注入・契約確定後に削除: 元の run の中止(aborted.txt の公開、slot_executions / parallel_runs の ABORTED)は「実行を ABORTED へ
-// 遷移させる」機能(abort-blue.sh / abort-green.sh。d0977c60)の担当で、まだ無い。step が代行する(同 issue の 2 の #14 と同じ書き方)。
-// リランの側(新しい run の行と execution-spec.json)は arrangeRerun の暫定注入
-Given(literal('中止した run を background-rerun でリランした'), function () {
-  arrangeRerun(this, ['blue', 'green']);
-  for (const role of ['blue', 'green']) {
-    const dir = roleDir(this, role, RUN_ID);
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'aborted.txt'), '2026-08-30T11:40:00Z\n');
-    insertSlotExecution(this, RUN_ID, role, 'ABORTED', "'2026-08-30 11:40:00'");
-  }
-  this.eirOriginalRows = slotRows(this, RUN_ID);
-  assert.deepEqual(this.eirOriginalRows, ['blue|ABORTED||t', 'green|ABORTED||t']);
-});
-
-// 新しい run の両 slot の runner を復元起動(--execution-spec)で実行し、どちらも実装が終了コード 0 で終わる
-When(literal('新しい run の両系が成功する'), function () {
-  this.eirRerunStatuses = {};
-  for (const role of this.eirRerunRoles) {
-    this.eirRerunStatuses[role] = launchDirect(this, { runId: RERUN_RUN_ID, role, spec: this.eirRerunSpec });
-  }
-  assert.deepEqual(this.eirRerunStatuses, { blue: 0, green: 0 }, dump(this));
-  for (const role of this.eirRerunRoles) {
-    assertResultFiles(this, role);
-    assert.equal(resultText(this, role, 'exitcode.txt'), '0\n', dump(this));
-  }
-});
-
-// 前半(この機能の担当)はここで判定する。後半の「速報比較依頼が作成される」は「両系成功時に速報比較依頼を作成する」機能(fe00211d)の
-// 担当で、この機能では作らない。依頼の行がまだ無い間だけ cucumber の skipped を返す(合格にしない)。
-// 保留の解除は fe00211d: 依頼の作成ができると、同じ step がそのまま「新しい run_id の依頼だけがある」を判定する
-Then(literal('新しい run_id で速報比較依頼が作成される'), function () {
-  // 新しい run の slot 実行は、runner の終端の更新で両方 SUCCEEDED になっている(依頼を作るかどうかの判定材料)
-  assert.deepEqual(slotRows(this, RERUN_RUN_ID), ['blue|SUCCEEDED|0|t', 'green|SUCCEEDED|0|t'], dump(this));
-  // 元の run は中止のまま(行も成果物も変わっていない)
-  assert.deepEqual(slotRows(this, RUN_ID), this.eirOriginalRows, dump(this));
-  assert.deepEqual(h.dbRows(this, `SELECT status FROM parallel_runs WHERE run_id = '${RUN_ID}'`), ['ABORTED']);
-  for (const role of ['blue', 'green']) {
-    assert.deepEqual(fs.readdirSync(roleDir(this, role, RUN_ID)), ['aborted.txt'], `the original ${role} artifacts should not be touched`);
-  }
-  // 一時 PostgreSQL のスキーマは、実装済みの機能が使う表だけを持つ。依頼の表(rapid_crosscheck_requests)がまだ無い間も「依頼が無い」に含める
-  const tableExists = h.dbRows(this, "SELECT to_regclass('rapid_crosscheck_requests') IS NOT NULL")[0] === 't';
-  const requests = tableExists ? h.dbRows(this, 'SELECT run_id FROM rapid_crosscheck_requests ORDER BY run_id') : [];
-  if (requests.length === 0) {
-    return 'skipped';
-  }
-  assert.deepEqual(requests, [RERUN_RUN_ID], 'the request should be created only for the new run_id');
-  return undefined;
 });
 
 // ---- SPEC-003-01-5(@atdd_SPEC-003-01-5) ----

@@ -120,6 +120,10 @@ shared_rules:
     scope: "その run が起動したプロセスグループだけを対象にする(別のセッションや別のコンテナで動く background の処理は、stop-requested.txt を通して止める)。foreground を止めるときは、同じ run の background slot にも stop-requested.txt を書く。facade と番人の終了コードは、foreground の停止だけで決める。background の停止を確かめられないときは、background の outcome.txt に stop-unconfirmed を書き、見回りが知らせる。中止コマンドは、止めたすべての role の停止を待つ"
     management_db: "TERM / INT で止めたときは、検証の受け持ちが foreground の aborted.txt を見つけて、slot_executions と parallel_runs を ABORTED にし、完了通知を送らない(COMPLETION_NOTICE_LIMIT_SEC で打ち切る。終了コードには影響しない)。検証の受け持ちがいなければ RUNNING のまま残り、abort-<role>.sh の再適用で合わせる"
     later_abort: "停止未確認・結果不明の slot を後から中止できたら aborted.txt を書く。outcome.txt は消さない。どの読み手も、aborted.txt、outcome.txt の順に見る"
+    runner_absent: "止める側が runner はいないと判断してよいのは、その role の outcome.txt があるとき、foreground で running.lock を取れるとき、または実装の記録をこのホストで確かめられるのに runner の処理が見えないとき。どれにも当たらなければ runner がいるものとして STOP_TIMEOUT_SEC + 30 秒まで待つ"
+    db_unavailable: "中止のコマンドは、管理 DB を読めなくても処理の停止を続ける(現在状態の pid は `-`、実行ログに WARN)。止めて aborted.txt を書いたあとで管理 DB を更新できなければ、6 と hint(もう一度実行すると管理 DB だけを合わせる)。管理 DB の 1 回の処理は 30 秒で打ち切る(仮置き)"
+    artifact_errors: "execution-spec.json を読めない・解析できない: `error: execution-spec is not readable run_id=... path: ...`(6)。止めたのに aborted.txt を書けない: `error: aborted.txt is not saved run_id=... role=... path: ...`(6)。途中までの出力を stdout.log / stderr.log へ移せなくても、aborted.txt は書く"
+    not_started_background: "foreground を中止したとき、まだ始まっていない background の slot には stop-requested.txt を置いて、始めさせない"
     container: "起動スクリプトは、コンテナの停止の待ち時間を STOP_TIMEOUT_SEC + 60 秒以上にする(止める側が runner を STOP_TIMEOUT_SEC + 30 秒まで待ち、そのあと結果を残す時間を取るため)"
   overlap:
     rule: "同じ JOB_ID と同じ引数の実行の重なりは、relay-gate では確かめず、止めない。ジョブスケジューラの多重起動の制御に任せる(2026-12-29 利用者決定)"
@@ -1037,7 +1041,7 @@ commands:
         description: "info を stderr に出す"
     stdin: "なし"
     stdout: "TSV(ヘッダー行あり): job_id, role, run_count, hang_suspected_count, completed_after_alert_count, max_elapsed_minutes_at_alert, last_elapsed_minutes_at_alert, current_limit_minutes(列定義は data-visualization.md 2. が正。current_limit_minutes は job_id × role で集計期間内の `judged_at` が最大の監視記録行の hang_detect_limit_minutes。started_at では選ばない)"
-    stderr: "error: unknown option option=... / error: invalid value option=--role|--since|--limit|--job-id value=... / error: config file not found path: ...(2。feature-flag.env / rapid-crosscheck.env 不在)/ error: option required option=RAPID_DB_CONN_REF path: ...(2)/ error: management db is not configured (RAPID_CROSSCHECK_MODE=off)(3)/ error: management db query failed ... / warn: output truncated limit=N / info:(--verbose)"
+    stderr: "error: unknown option option=... / error: invalid value option=--role|--since|--limit|--job-id value=... / error: config file not found path: ...(2。feature-flag.env / rapid-crosscheck.env 不在)/ error: option required option=RAPID_DB_CONN_REF path: ...(2)/ error: management db is not configured (RAPID_CROSSCHECK_MODE=off)(3)/ error: management db connection failed conn_ref=...(6)/ error: management db query failed ... / warn: output truncated limit=N / info:(--verbose)"
     exit_codes:
       - code: 0
         meaning: "集計して出力した(0 行でも 0)"
@@ -1050,7 +1054,7 @@ commands:
         condition: "RAPID_CROSSCHECK_MODE=off(management db is not configured)"
       - code: 6
         meaning: "実行エラー"
-        condition: "管理 DB 接続・SQL 失敗(management db query failed)"
+        condition: "管理 DB の接続の失敗(management db connection failed)、SQL の失敗・30 秒(仮置き)での打ち切り(management db query failed)"
     idempotency: "参照のみ(monitor_records を集計。parallel_runs と JOIN しない)"
 
   - name: "housekeep.sh"
@@ -1127,7 +1131,7 @@ commands:
     synopsis: "background-rerun.sh --source-run-id <RUN_ID> --role blue|green|rapid-crosscheck [--verbose] [--help]"
     invoked_by: "ジョブスケジューラ(background リラン専用ジョブ。hang-detector の alert 行 kind=background-exec-error を受けたときの推奨対処)/ 運用者(直接起動)"
     defined_in_uc: "実行復旧業務/background 側リランフロー/リラン対象を検証する"
-    container_launch: "relay-gate.sh と同じ relay-gate.env を読む(場所は background-rerun.sh と同じディレクトリ。無ければ LAUNCH_WITH=host として扱う)。LAUNCH_WITH=host では、runner を手元で起動する(これまでどおり)。LAUNCH_WITH=podman / docker では、background-rerun.sh はホストで動き、runner だけを検証用のコンテナの中で起動する。コンテナの作りは relay-gate.sh の手順 3 と同じにする(業務処理のイメージ JOB_IMAGE、slot ごとの指定があればそれに、RELAY_GATE_IMAGE を /opt/relay-gate へ読み取り専用で重ね、設定・成果物・実行ログの場所をホストと同じパスでマウントし、CONTAINER_ARGS_FILE の引数を足す。runner を最初のプロセスにし、終われば消す)。コンテナを作るコマンドは切り離して起動し、stdout の pid にはそのコマンドのプロセス番号を出す。コンテナを作れない・runner を実行できない(コンテナの操作コマンドが 125〜127 で終わる)ときは、起動の失敗(6)として、手元の起動の失敗と同じ成果物を残す。引数の検査、事前検証、新しい run_id の発行、execution-spec.json の復元、管理 DB の記録は、どの設定でもホストで行う。コンテナを使うときの background-rerun.sh の置き場は relay-gate.sh と同じディレクトリとする(仮置き)。この動きは仕様の案で、実機では確かめていない"
+    container_launch: "relay-gate.sh と同じ relay-gate.env を読む(場所は background-rerun.sh と同じディレクトリ。無ければ LAUNCH_WITH=host として扱う)。LAUNCH_WITH=host では、runner を手元で起動する(これまでどおり)。LAUNCH_WITH=podman / docker では、background-rerun.sh はホストで動き、runner だけを検証用のコンテナの中で起動する。コンテナの作りは relay-gate.sh の手順 3 と同じにする(業務処理のイメージ JOB_IMAGE、slot ごとの指定があればそれに、RELAY_GATE_IMAGE を /opt/relay-gate へ読み取り専用で重ね、設定・成果物・実行ログの場所をホストと同じパスでマウントし、CONTAINER_ARGS_FILE の引数を足す。終われば消す)。名前は `relay-gate-<新 run_id>-verification`。最初のプロセスは /bin/sh で、relay-gate の同梱コマンドの場所を PATH に足してから runner に置き換わる。コンテナは切り離して起動し(--detach)、stdout の pid と slot_executions.pid には、ホストから見たコンテナの最初のプロセスの番号を出す(コンテナの操作コマンドの inspect で調べる。分からなければ stdout は `-`、管理 DB は NULL)。started-at.txt か exitcode.txt ができるか、10 秒たってもコンテナが動いていれば、起動したとみなす(10 秒は仮置き)。コンテナを作れない・runner が始まらないままコンテナが終わったときは、起動の失敗(6)として、手元の起動の失敗と同じ成果物を残す。引数の検査、事前検証、新しい run_id の発行、execution-spec.json の復元、管理 DB の記録は、どの設定でもホストで行う。コンテナを使うときは、relay-gate.sh が使うものと同じ内容の relay-gate.env を、background-rerun.sh のあるディレクトリ(RELAY_GATE_HOME を設定していればそのディレクトリ)に置くか、リンクする。設定・成果物・実行ログの場所は、relay-gate.env に書かれていれば環境変数より優先する(relay-gate.sh と同じ場所を使うため)。relay-gate.env の誤りは 2: `error: invalid value key=LAUNCH_WITH value=...` / `error: missing key key=... path: ...` / CONTAINER_ARGS_FILE が指すファイルの `error: config file not found path: ...`・`error: config file is not readable path: ...`"
     used_by_ucs:
       - "実行復旧業務/background 側リランフロー/元の execution-spec.json から復元して新しい run_id で起動する"
       - "実行復旧業務/background 側リランフロー/速報比較依頼だけを新規作成する"
@@ -1166,10 +1170,11 @@ commands:
       - `error: source request not found run_id=... role=rapid-crosscheck` + `hint: rapid crosscheck request is created only when both slots succeeded`(3。RAPID_CROSSCHECK_MODE が off 以外のときのみ)
       - `error: management db is not configured (RAPID_CROSSCHECK_MODE=off) run_id=... role=rapid-crosscheck`(3。off 時の --role rapid-crosscheck は管理 DB 接続前にこの 1 行で終了。abort 系と同じ文言)
       - `error: execution-spec not found run_id=... path: ...`(3。--role blue|green のみ。--role rapid-crosscheck は execution-spec.json を読まない)
-      - `error: execution-spec is not readable run_id=... path: ...`(6。存在するが読めない / JSON 不正 / 必須キー欠落は末尾に ` missing=...`)
+      - `error: execution-spec is not readable run_id=... path: ...`(6。存在するが読めない / JSON 不正 / 必須キー欠落は末尾に ` missing=...`。2 つ以上はカンマで区切る)
       - `error: management db connection failed run_id=... role=... conn_ref=...`(6。RAPID_CROSSCHECK_MODE が off 以外での接続失敗。ui-design.md の管理 DB 障害の定型文)
       - `error: management db query failed run_id=...`(6。RAPID_CROSSCHECK_MODE が off 以外での SELECT 失敗。--role rapid-crosscheck の依頼・rapid_runs の参照)
       復元起動(UC「元の execution-spec.json から復元して新しい run_id で起動する」):
+      - `error: run_id is not issued source_run_id=...`(6。新しい run_id を 3 回作っても既存のものと重なる、または作れない。依頼再作成も同じ)
       - `error: runner failed to start run_id=... role=... runner=...`(6。runner= は config_files.feature-flag.env.runner_path_resolution で解決した後のパス。runner の実体が無い・実行できない場合を含む。起動の前に実体を検査しないため、この行で知らせる。残すものは feature_flag_reading.launch_failure。facade.sh の exit 6 と同じ扱い)
       - `error: artifact dir is not writable path: ...`(6)
       - `error: management db insert failed table=... run_id=...`(6)
@@ -1203,10 +1208,14 @@ commands:
       - code: 6
         meaning: "実行エラー"
         condition: "execution-spec.json 読み取り失敗(JSON 不正・必須キー欠落を含む)、成果物ディレクトリ作成・spec 保存失敗、runner 起動失敗(runner の実体が無い・実行できない場合を含む。feature_flag_reading.launch_failure)、run_id 発行の再試行上限(3 回)超過、runner 起動前の管理 DB 接続・INSERT・COMMIT 失敗(起動後の slot_executions.pid UPDATE と parallel_runs STARTED→RUNNING UPDATE の失敗は runner 起動済みのため終了コードに反映せず実行ログ ERROR のみ)"
-    idempotency: "起動のたびに新 run_id を発行する(同じ元 run_id から複数回リランすれば系譜が伸びる)。blue / green は新 run ディレクトリへ元 execution-spec.json をコピーし run_id / parent_run_id / restored_at を書き換える。RAPID_CROSSCHECK_MODE が off 以外のとき新 run の parallel_runs(status=STARTED)と slot_executions を facade.sh と同じく runner 起動前に pid=NULL / status=RUNNING で INSERT し、起動後に pid を UPDATE してから parallel_runs を STARTED → RUNNING に条件付き UPDATE する(runner の終端 UPDATE より先に行が存在することを保証する。起動失敗時は slot_executions を status=FAILED にベストエフォートで UPDATE。起動後の pid UPDATE / STARTED→RUNNING UPDATE の失敗は runner 起動済みのため終了コードに反映せず実行ログ ERROR のみ。shared_rules.state_codes.parallel_run_transitions)。この run の parallel_runs は background slot の終端時に slot runner が RUNNING → COMPLETED にする(shared_rules.state_codes.parallel_run_transitions)。rapid-crosscheck は execution-spec.json を必須とせず(元実行は rapid_crosscheck_requests / rapid_runs / parallel_runs から特定)、新 run の parallel_runs(execution_spec_uri は元 run の値を引き継ぐ)・rapid_runs と依頼を INSERT する(canonical C3)。rapid-crosscheck リランで作られた run(execution-spec.json を持たない)を再び --source-run-id に指定できる(数珠つなぎ可。SPEC-009-01)"
+    idempotency: "起動のたびに新 run_id を発行する(同じ元 run_id から複数回リランすれば系譜が伸びる)。blue / green は新 run ディレクトリへ元 execution-spec.json をコピーし run_id / parent_run_id / restored_at を書き換える。RAPID_CROSSCHECK_MODE が off 以外のとき新 run の parallel_runs(status=STARTED)と rapid_runs(リランしない側の slot の結果を、元 run の rapid_runs から引き継ぐ。notes)、slot_executions を facade.sh と同じく runner 起動前に pid=NULL / status=RUNNING で INSERT し、起動後に pid を UPDATE してから parallel_runs を STARTED → RUNNING に条件付き UPDATE する(runner の終端 UPDATE より先に行が存在することを保証する。起動失敗時は slot_executions を status=FAILED にベストエフォートで UPDATE。起動後の pid UPDATE / STARTED→RUNNING UPDATE の失敗は runner 起動済みのため終了コードに反映せず実行ログ ERROR のみ。shared_rules.state_codes.parallel_run_transitions)。この run の parallel_runs は background slot の終端時に slot runner が RUNNING → COMPLETED にする(shared_rules.state_codes.parallel_run_transitions)。rapid-crosscheck は execution-spec.json を必須とせず(元実行は rapid_crosscheck_requests / rapid_runs / parallel_runs から特定)、新 run の parallel_runs(execution_spec_uri は元 run の値を引き継ぐ)・rapid_runs と依頼を INSERT する(canonical C3)。rapid-crosscheck リランで作られた run(execution-spec.json を持たない)を再び --source-run-id に指定できる(数珠つなぎ可。SPEC-009-01)"
     notes:
       - "--role rapid-crosscheck の事前検証順(feature-flag.env の読み取りと検査は feature_flag_reading のとおり事前検証の前に済んでいる): feature-flag.env の RAPID_CROSSCHECK_MODE(off なら 3)→ rapid_crosscheck_requests(run_id)の存在と status。新しい依頼には元の依頼の job_id / parameters / blue_exit_code / green_exit_code を引き継ぐ(成果物 URI は使わない)。ファイルシステム(facade/<source_run_id>/)は読まない"
       - "--role blue|green の事前検証順: facade/<source_run_id>/execution-spec.json の存在・可読 → slots.{role} 節の有無(無し = mode off で 3)→ mode → 元状態(off でも off 以外でも成果物ファイルから導出: started-at.txt なし=未起動(status=-、3)/ exitcode.txt あり 0=SUCCEEDED / 非 0=FAILED / exitcode.txt なし・aborted.txt あり=ABORTED / どちらも無し=RUNNING(3))。slot_executions は事前検証に使わない(管理 DB は新 run の INSERT にだけ使う)"
+      - "復元起動の rapid_runs(RAPID_CROSSCHECK_MODE が off 以外): parallel_runs と同じトランザクションで作る。リランしない側の slot の status と completed_at は元 run の rapid_runs の値を写し、completion_status は SUCCEEDED なら ONE_COMPLETED、FAILED なら ANY_FAILED、値も行も無ければ PENDING とする。写した側が成功していれば、リランした slot が成功した時点で両系成功になり、新しい run_id で速報比較依頼が作られる(SPEC-005-02)"
+      - "元の run の行が管理 DB に無いとき(管理 DB を使わずに動いた run、保存期間を過ぎた run)は、parallel_runs.parent_run_id を NULL にして続け、実行ログに WARN を残す(execution-spec.json の parent_run_id には元の run_id を書く)"
+      - "復元起動では、元の run の <role>/rerun-run-id.txt に新しい run_id を 1 行で書く(もう一度リランしたら置き換える)。list-anomalies.sh が、すべての run を走査せずにリランの結果を見るため。書けなければ実行ログに WARN を残して続ける"
+      - "管理 DB の行を作るごとに、実行ログに `INFO management db inserted table=... run_id=...` を残す。新しい execution-spec.json の権限は 0640"
       - "復元起動で runner へ引き継ぐ環境変数は facade.sh の notes と同じ(4 つ + RAPID_CROSSCHECK_MODE が off 以外なら RAPID_CROSSCHECK_RUNNER + 設定時の RELAY_GATE_NOW)。impl_version は元 execution-spec.json の値を使うため BLUE_IMPL / GREEN_IMPL は渡さない。復元起動の runner はジョブマップを読まない(元の execution-spec.json から復元し、ジョブマップを再解決しない)ため、ジョブマップの場所(BLUE_JOB_MAP_CSV / GREEN_JOB_MAP_CSV)は feature-flag.env から読まず、runner へも渡さない"
       - "rapid-crosscheck リランで作られた run の parallel_runs は、依頼の終端時に rapid-crosscheck-worker.sh が RUNNING → COMPLETED にする(shared_rules.state_codes.parallel_run_transitions)"
       - "成果物ルートは shared_rules.artifact_root_entries に従い facade/<run_id>/ だけを読み書きする(通知済みの印の置き場・削除待ちの置き場は読まず、run として扱わない)。ハウスキープで成果物が消えて管理 DB の行だけ残った期限切れの実行は、--role blue|green では既存の execution-spec not found(3)になり、--role rapid-crosscheck は execution-spec.json を読まないため行が残っている間は成功する(shared_rules.housekeep_rules.race)"

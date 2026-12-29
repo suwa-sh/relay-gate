@@ -33,6 +33,12 @@ function create(root, options = {}) {
     slots: {},
     rows: {},
     runStatus: null,
+    params: [],
+    // 元の run の execution-spec.json の slot の節に足す値(リランの Scenario)
+    slotSpec: {},
+    // 出力の中の一時ディレクトリのパスを、仕様の例示のパスへ戻す組(前 → 後)
+    paths: [],
+    connRef: CONN_REF,
     request: null,
     final: null,
     finalEnv: [`FINAL_DB_CONN_REF=${CONN_REF}`],
@@ -89,11 +95,12 @@ function buildRun(scene) {
     return;
   }
   const slots = Object.fromEntries(Object.entries(scene.slots).map(([role, s]) => [role, {
-    mode: s.mode, hang_detect_limit_minutes: 60, host: s.host || null, user: s.host ? 'batch' : null, script: '/opt/app/job.sh', work_dir: '/opt/app', fixed_params: [],
+    mode: s.mode, hang_detect_limit_minutes: 60, host: s.host || null, user: s.host ? 'batch' : null, script: '/opt/app/job.sh', work_dir: '/opt/app', fixed_params: [], impl_version: 'v1',
+    ...scene.slotSpec, ...s.spec,
   }]));
   const dir = anomaly.runDir(scene, scene.runId);
-  anomaly.write(path.join(dir, 'execution-spec.json'),
-    JSON.stringify({ run_id: scene.runId, job_id: scene.runId.slice(16, -9), params: [], rapid_crosscheck_mode: scene.mode, slots }));
+  const document = { run_id: scene.runId, parent_run_id: null, job_id: scene.runId.slice(16, -9), params: scene.params, rapid_crosscheck_mode: scene.mode, slots };
+  anomaly.write(path.join(dir, 'execution-spec.json'), scene.specText || JSON.stringify(document, null, 2));
   for (const [role, s] of Object.entries(scene.slots)) {
     fs.mkdirSync(path.join(dir, role), { recursive: true });
     for (const [name, text] of Object.entries(s.files)) {
@@ -130,10 +137,11 @@ function rowOf(scene, role) {
 function buildDatabase(scene) {
   scene.db = scene.db || pg.createDatabase();
   const jobId = scene.runId.slice(16, -9);
+  const parameters = JSON.stringify(scene.params);
   // 中止した slot がある run は、管理 DB の並行稼働実行も中止になっている(slot 実行の行を RUNNING と決めた Scenario を除く)
   scene.runStatus = scene.runStatus || (['blue', 'green'].some((role) => rowOf(scene, role).status === 'ABORTED') ? 'ABORTED' : 'RUNNING');
   const statements = [`INSERT INTO parallel_runs (run_id, job_id, parameters, execution_spec_uri, status, requested_at)
-    VALUES ('${scene.runId}', '${jobId}', '[]', '', '${scene.runStatus}', '2026-08-30T11:30:00')`];
+    VALUES ('${scene.runId}', '${jobId}', '${parameters}', '${path.join(anomaly.runDir(scene, scene.runId), 'execution-spec.json')}', '${scene.runStatus}', '2026-08-30T11:30:00')`];
   for (const role of ['blue', 'green']) {
     const s = scene.slots[role];
     const row = rowOf(scene, role);
@@ -148,8 +156,8 @@ function buildDatabase(scene) {
   }
   if (scene.request) {
     const r = scene.request;
-    statements.push(`INSERT INTO rapid_crosscheck_requests (run_id, job_id, parameters, blue_exit_code, green_exit_code, status, worker_id, lease_until, requested_at, started_at, completed_at)
-      VALUES ('${scene.runId}', '${jobId}', '[]', 0, 0, '${r.status}', ${literal(r.workerId)}, ${literal(r.leaseUntil)}, '2026-08-30T11:45:00', ${literal(r.startedAt)}, ${literal(r.completedAt)})`);
+    statements.push(`INSERT INTO rapid_crosscheck_requests (run_id, job_id, parameters, blue_exit_code, green_exit_code, status, worker_id, lease_until, requested_at, started_at, completed_at, exit_code)
+      VALUES ('${scene.runId}', '${jobId}', '${parameters}', 0, 0, '${r.status}', ${literal(r.workerId)}, ${literal(r.leaseUntil)}, '2026-08-30T11:45:00', ${literal(r.startedAt)}, ${literal(r.completedAt)}, ${literal(r.exitCode)})`);
   }
   if (scene.final) {
     const f = scene.final;
@@ -195,7 +203,7 @@ function writeConfig(scene) {
   file('feature-flag.env', [`RAPID_CROSSCHECK_MODE=${scene.mode}`]);
   file('job-runtime.env', ['STOP_TIMEOUT_SEC=1']);
   if (scene.mode !== 'off') {
-    file('rapid-crosscheck.env', [`RAPID_DB_CONN_REF=${CONN_REF}`]);
+    file('rapid-crosscheck.env', [`RAPID_DB_CONN_REF=${scene.connRef}`]);
   }
   if (scene.finalEnv) {
     file('final-crosscheck.env', scene.finalEnv);
@@ -211,8 +219,12 @@ function build(scene) {
     return;
   }
   writeConfig(scene);
-  buildDatabase(scene);
+  // seed … 管理 DB の行を自分で作る Scenario(参照系のコマンド)
+  (scene.seed || buildDatabase)(scene);
   buildRun(scene);
+  if (scene.onBuilt) {
+    scene.onBuilt();
+  }
 }
 
 function commandEnv(scene) {
@@ -226,7 +238,7 @@ function commandEnv(scene) {
   }
   if (scene.db && !scene.keepConfig) {
     env.PGSERVICEFILE = path.join(scene.root, 'abort-pg-service.conf');
-    pg.writeServiceFile(env.PGSERVICEFILE, CONN_REF, scene.dbStopped ? { host: path.join(scene.root, 'no-such-socket'), port: 5432, user: 'nobody', dbname: 'none' } : scene.db);
+    pg.writeServiceFile(env.PGSERVICEFILE, scene.connRef, scene.dbStopped ? { host: path.join(scene.root, 'no-such-socket'), port: 5432, user: 'nobody', dbname: 'none' } : scene.db);
   }
   return env;
 }
@@ -236,7 +248,7 @@ let count = 0;
 // コマンドを 1 回起動する。
 // tty: true なら端末から起動し、プロンプトが出たら beforeAnswer を行ってから answer を入力する。
 // tty: false なら標準入力は /dev/null(stdin: 'pipe' ならパイプ)
-async function run(scene, name, args, { tty = false, answer = 'no', beforeAnswer = null, stdin = 'ignore' } = {}) {
+async function run(scene, name, args, { tty = false, answer = 'no', beforeAnswer = null, stdin = 'ignore', cwd = undefined } = {}) {
   build(scene);
   count += 1;
   const base = path.join(scene.root, `abort-${count}`);
@@ -246,8 +258,8 @@ async function run(scene, name, args, { tty = false, answer = 'no', beforeAnswer
   const quoted = [command, ...args].map((arg) => `'${arg}'`).join(' ');
   const shell = `${quoted} >"$ABORT_OUT" 2>"$ABORT_ERR"`;
   const child = tty
-    ? spawn('script', ['-qec', shell, '/dev/null'], { env, stdio: ['pipe', 'ignore', 'ignore'] })
-    : spawn('sh', ['-c', shell], { env, stdio: [stdin, 'ignore', 'ignore'] });
+    ? spawn('script', ['-qec', shell, '/dev/null'], { cwd, env, stdio: ['pipe', 'ignore', 'ignore'] })
+    : spawn('sh', ['-c', shell], { cwd, env, stdio: [stdin, 'ignore', 'ignore'] });
   const done = new Promise((resolve) => child.on('close', resolve));
   if (stdin === 'pipe' && !tty) {
     child.stdin.end('yes\n');
@@ -269,7 +281,8 @@ async function run(scene, name, args, { tty = false, answer = 'no', beforeAnswer
   if (tty) {
     child.stdin.destroy();
   }
-  const unsandbox = (text) => text.split(scene.artifactRoot).join('/var/relay-gate').split(scene.configDir).join('/etc/relay-gate');
+  const unsandbox = (text) => [[scene.artifactRoot, '/var/relay-gate'], [scene.configDir, '/etc/relay-gate'], ...scene.paths]
+    .reduce((rest, [from, to]) => rest.split(from).join(to), text);
   const result = { name, status, stdout: unsandbox(read(`${base}.out`)), stderr: unsandbox(read(`${base}.err`)) };
   result.lines = result.stdout.split('\n').slice(0, -1);
   result.errors = result.stderr.split('\n').filter((line) => line.length > 0);

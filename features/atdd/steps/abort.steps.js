@@ -106,7 +106,7 @@ Then(literal('aborted.txt が書かれ、background-rerun で同じ run をリ�
   const command = path.resolve(__dirname, '../../../ops/bin/background-rerun.sh');
   const proc = spawnSync(command, ['--source-run-id', this.runId, '--role', 'blue'], { encoding: 'utf8', env: a.commandEnv(this.scene) });
   assert.equal(proc.status, 0, proc.stderr);
-  assert.equal(live.starts(this, 'blue').length, 2);
+  live.waitStarted(this, 'blue', 2);
 });
 
 Given(literal('exitcode.txt が無く aborted.txt がある slot'), function () {

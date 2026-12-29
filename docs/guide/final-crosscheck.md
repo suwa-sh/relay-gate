@@ -80,4 +80,4 @@ final-crosscheck-runner.sh
 
 やり直すときは、ジョブスケジューラから確報のジョブをもう一度動かします。新しい依頼が作られます。
 
-ジョブを止めても、登録済みの依頼は残り、worker が処理します。worker が比較の途中で強制終了されると、その依頼は `RUNNING` のまま残ります。依頼を中止するコマンドは、まだ実装していません。
+ジョブを止めても、登録済みの依頼は残り、worker が処理します。worker が比較の途中で強制終了されると、その依頼は `RUNNING` のまま残ります。残った依頼は、`abort-final-crosscheck.sh --run-id <final_crosscheck_id>` で中止します([異常の片付け方](recovery.md))。
