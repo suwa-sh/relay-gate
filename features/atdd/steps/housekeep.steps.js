@@ -1,5 +1,5 @@
 // ATDD(①)step definition。UC「保持日数を過ぎた終了済みの実行と確報比較依頼を判定する」「成果物と管理 DB の履歴を削除する」。
-//   SPEC-014-01〜08。次は対象外: SPEC-014-05-4(リランのコマンドが要る)、SPEC-014-07-1・2(DB ロールの作成はインフラ構築の責務)
+//   SPEC-014-01〜08。次は別のファイル: SPEC-014-05-4(rerun.steps.js)、SPEC-014-07-1・2(business-job.steps.js)
 // 実行と依頼は ops/features/steps/support/housekeep-scene.js で置く。
 // World と Before / After、後始末は、ほかの ATDD の step と同じ(list-unsettled-anomalies.steps.js の冒頭)。
 'use strict';

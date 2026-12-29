@@ -27,7 +27,22 @@ PostgreSQL にデータベースを作り、表を作る SQL を 1 回流しま�
 psql -X -v ON_ERROR_STOP=1 -f ops/migrations/0001_create_tables.sql "service=<表を作る利用者の接続サービス名>"
 ```
 
-relay-gate が使う利用者には、6 つの表の `SELECT` / `INSERT` / `UPDATE` だけを与えます。`DELETE` は、古い記録を消す `housekeep.sh` 専用の利用者に `SELECT` と一緒に与えます。
+続けて、relay-gate が使う利用者(ロール)に、要る権限だけを与えます。`DELETE` を持つのは、古い記録を消す `housekeep.sh` 専用の `housekeep_del` だけです。
+
+```sql
+CREATE ROLE app_rw LOGIN;
+CREATE ROLE ops_ro LOGIN;
+CREATE ROLE housekeep_del LOGIN;
+GRANT SELECT, INSERT, UPDATE ON parallel_runs, slot_executions, rapid_runs, rapid_crosscheck_requests, final_crosscheck_requests, monitor_records TO app_rw;
+GRANT SELECT ON parallel_runs, slot_executions, rapid_runs, rapid_crosscheck_requests, final_crosscheck_requests, monitor_records TO ops_ro;
+GRANT SELECT, DELETE ON parallel_runs, slot_executions, rapid_runs, rapid_crosscheck_requests, final_crosscheck_requests, monitor_records TO housekeep_del;
+```
+
+| ロール | 使うところ | 接続の名前を書くキー |
+|---|---|---|
+| `app_rw` | 業務ジョブ、比較、見回り、中止、やり直し | `RAPID_DB_CONN_REF`、`FINAL_DB_CONN_REF`、`HANG_DB_CONN_REF` |
+| `ops_ro` | 運用者の調査 | なし |
+| `housekeep_del` | `housekeep.sh` | `HOUSEKEEP_DB_CONN_REF` |
 
 ## 設定
 
