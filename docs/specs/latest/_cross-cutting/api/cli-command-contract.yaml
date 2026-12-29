@@ -420,7 +420,9 @@ commands:
       - "停止: TERM / INT を facade へ渡す。facade がいなければ、foreground と background の stop-requested.txt を書いて、同じように待つ(runner が見て止める。runner もいなければ、手元の実装のプロセスグループへ TERM を送り、STOP_TIMEOUT_SEC を過ぎたら KILL を送る)。HUP は無視する"
       - "facade が先に消えたときの出力は、呼び出し元へ返らず、成果物の置き場に残る。終了コードは本当の値を返す。起動スクリプト(relay-gate.sh)も消えたときは received.txt が無いので、見回りが receiver-lost として知らせる"
       - "foreground の結果を返す番人は、検証側の終了を待たない。このため --only が無いときは、facade に --only foreground を付けて起動し、環境変数 RELAY_GATE_VERIFICATION=single-container を渡す。facade はこれを見て <bg_role>/skipped.txt に reason=single-container を書く(書くのは facade だけ。見回りが知らせる)。検証も動かすときは、起動スクリプトが --only background のコンテナを別に作る。--only background の番人は、検証の受け持ちと background の runner が終わるまで待ち、その終了コードは業務結果として使わない"
-      - "コマンドを同梱した構成では、PATH の先頭に同梱先を足し、元の値を RELAY_GATE_JOB_PATH に残す。ローカル実行の runner は、実装を起動する直前に PATH を元へ戻す"
+      - "コマンドを同梱した構成では、PATH の先頭に同梱先(/opt/relay-gate/tools/bin。あれば同梱した構成とみなす)を足し、元の値を RELAY_GATE_JOB_PATH に残す。ローカル実行の runner は、実装を起動する直前に PATH を元へ戻し、RELAY_GATE_JOB_PATH を消す。番人の入口は、業務処理のイメージに bash が無くても動くように POSIX シェルで書く"
+      - "本番を起動する前の facade が TERM で終わったとき(終了コード 143 で、running.lock が無い)は、中断(status=aborted)とし、`error: relay interrupted; ...` を出さない"
+      - "番人が実装を直接止めたときは、aborted.txt も outcome.txt も書かず、確かめた結果(aborted / stop-unconfirmed)を状態行に出して 6 で終わる。止めた実装の impl-exitcode.txt の値は返さない"
   - name: "relay-gate.sh"
     tier: "tier-facade"
     synopsis: "relay-gate.sh JOB_ID [PARAM...]"
@@ -430,11 +432,11 @@ commands:
     placement: "relay-gate.sh と relay-gate.env は同じディレクトリに置く。コンテナを使わないときは relay-gate の配置ディレクトリ(facade.sh と同じ場所)、コンテナを使うときは実行ホストの任意の場所とする。relay-gate.sh は小さく保つ"
     steps:
       - "1. relay-gate.env を読み、設定・成果物・実行ログの場所を環境変数で本体に渡す。run_id を発行し(shared_rules.run_id)、run ディレクトリを作って receiver.lock を持つ。作れなければ、ロックなしで続ける"
-      - "2. 本番を起動する。host では facade.sh --run-id <run_id> --only foreground を呼ぶ。コンテナでは業務処理のイメージ(JOB_IMAGE。slot ごとの指定があればそれ)に relay-gate のイメージ(RELAY_GATE_IMAGE)を /opt/relay-gate へ読み取り専用で重ね、設定・成果物・実行ログの場所をホストと同じパスでマウントし、entrypoint.sh --run-id <run_id> --only foreground を最初のプロセスにする(停止の待ち時間は STOP_TIMEOUT_SEC + 60 秒)。どちらも RELAY_GATE_LAUNCHER=1 を渡し、VERIFICATION=on なら RELAY_GATE_VERIFICATION=separate も渡す(facade が background の role のディレクトリを作り、検証が始まらなければ見回りが気づける)"
+      - "2. 本番を起動する。host では facade.sh --run-id <run_id> --only foreground を呼ぶ。コンテナでは業務処理のイメージ(JOB_IMAGE。slot ごとの指定があればそれ)に relay-gate のイメージ(RELAY_GATE_IMAGE)を /opt/relay-gate へ読み取り専用で重ね、設定・成果物・実行ログの場所をホストと同じパスでマウントし、/opt/relay-gate/facade/bin/entrypoint.sh --run-id <run_id> --only foreground を最初のプロセスにする(停止の待ち時間は STOP_TIMEOUT_SEC + 60 秒。終わったら消す `--rm`、起動時にイメージを取りに行かない `--pull=never` を付け、名前は relay-gate-<run_id>、検証用は relay-gate-<run_id>-verification とする)。コンテナでは、作る前に JOB_ID の形と設定のディレクトリの有無を確かめ(どちらも 2)、成果物・実行ログの場所を用意できなければ `warn: directory is not available; records are not kept path: ...` を出し、マウントせずに本番を動かす。どちらも RELAY_GATE_LAUNCHER=1 を渡し、VERIFICATION=on なら RELAY_GATE_VERIFICATION=separate も渡す(facade が background の role のディレクトリを作り、検証が始まらなければ見回りが気づける)"
       - "3. VERIFICATION=on なら、本番の終了を待たずに、同じ run_id で --only background を別のプロセス(コンテナでは別のコンテナ)として切り離して起動する。こちらにも RELAY_GATE_LAUNCHER=1 を渡す。起動に失敗しても本番の結果を変えない"
-      - "4. 本番の終了を待ち、received.txt を書いて、本番の標準出力・標準エラー・終了コードをそのまま返す。受け取った値が 125 以上で、foreground の exitcode.txt がまだ無ければ(facade の強制終了 137 など、コンテナの操作コマンドの失敗 125〜127)、本番がまだ動いていることがあるので、番人と同じく running.lock が外れるのを待つ(上限は設けない。run ディレクトリか running.lock が無ければ待たない)。返す値は、foreground の exitcode.txt に終了コードがあればその値、無くて impl-exitcode.txt にあればその値とする。ただし、exitcode.txt が無くて aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値(止めた実装の終了コード)を使わない。返す値が決まらず、受け取った値が 125 以上なら 6 を返し、状態行を出す(outcome.txt があればその status、aborted.txt があれば status=aborted、どちらも無ければ status=error)。facade が先に消えたときの出力は返さず、成果物の置き場に残し、番人と同じ `error: relay interrupted; output is kept ...` の 1 行を状態行の前に出す。どの role にも started-at.txt も exitcode.txt も無いまま終わった(設定の誤りなど)ときは、中継のあとで run ディレクトリを消す(検証の受け持ちは、run ディレクトリが無くなっていれば何も書かずに終わる。--only background の facade も、RELAY_GATE_LAUNCHER=1 で run ディレクトリが無ければ、作らずに 0 で終わる)。TERM / INT は本番へ渡して終わりを待つ。facade がもういなければ、番人と同じく foreground と background の stop-requested.txt を書いて待つ(entrypoint.sh の停止と同じ)。HUP は無視して続ける"
+      - "4. 本番の終了を待ち、received.txt を書いて、本番の標準出力・標準エラー・終了コードをそのまま返す。受け取った値が 125 以上で、foreground の exitcode.txt がまだ無ければ(facade の強制終了 137 など、コンテナの操作コマンドの失敗 125〜127)、本番がまだ動いていることがあるので、番人と同じく running.lock が外れるのを待つ(上限は設けない。run ディレクトリか running.lock が無ければ待たない)。返す値は、foreground の exitcode.txt に終了コードがあればその値、無くて impl-exitcode.txt にあればその値とする。ただし、exitcode.txt が無くて aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値(止めた実装の終了コード)を使わない。返す値が決まらず、受け取った値が 125 以上なら 6 を返し、状態行を出す(outcome.txt があればその status、aborted.txt があれば status=aborted、どちらも無ければ status=error)。facade が先に消えたときの出力は返さず、成果物の置き場に残し、番人と同じ `error: relay interrupted; output is kept ...` の 1 行を状態行の前に出す(どの role にも started-at.txt も exitcode.txt も無ければ、残る出力が無いので出さない)。コンテナでは、操作コマンドだけが先に消えることがあるので、本番のコンテナが動いているあいだも待つ。待つあいだに停止を求められたら、コンテナへも TERM を送り、STOP_TIMEOUT_SEC + 30 秒を過ぎても終わらなければ KILL を送る。コンテナの起動の直後は番人がまだ TERM を受けられないので、停止の要求は 2 秒おきに 3 回まで送り直す。run ディレクトリが無くても、操作コマンドが 125 で終わったら 6 とする。どの role にも started-at.txt も exitcode.txt も無いまま終わった(設定の誤りなど)ときは、中継のあとで run ディレクトリを消す(コンテナでは、作られただけで始まらなかったコンテナも消す。検証の受け持ちは、run ディレクトリが無くなっていれば何も書かずに終わる。--only background の facade も、RELAY_GATE_LAUNCHER=1 で run ディレクトリが無ければ、作らずに 0 で終わる)。TERM / INT は本番へ渡して終わりを待つ。facade がもういなければ、番人と同じく foreground と background の stop-requested.txt を書いて待つ(entrypoint.sh の停止と同じ)。HUP は無視して続ける"
     stdout: "本番の標準出力そのまま"
-    stderr: "本番の標準エラーそのまま。relay-gate.sh 自身が出すのは、JOB_ID が無いときの `error: JOB_ID required`(2)、設定の不備の `error: invalid value key=... value=...`(2)と、手順 4 の `error: relay interrupted; output is kept ...` と状態行だけ"
+    stderr: "本番の標準エラーそのまま。relay-gate.sh 自身が出すのは、JOB_ID が無いときの `error: JOB_ID required`(2)、設定の不備の `error: invalid value key=... value=...` / `error: missing key key=... path: ...`(コンテナで RELAY_GATE_IMAGE か JOB_IMAGE が無い)など(2)と、手順 4 の `error: relay interrupted; output is kept ...` と状態行だけ"
     exit_codes:
       - code: "本番の終了コード"
         meaning: "業務結果、または relay-gate の都合の 6"
@@ -1672,7 +1674,7 @@ config_files:
       - name: "RELAY_GATE_IMAGE"
         type: "string"
         required: "LAUNCH_WITH が podman / docker のとき Yes"
-        description: "relay-gate のイメージの名前とタグ。コンテナを使わないときは読まず、relay-gate の配置ディレクトリ(RELAY_GATE_HOME。無ければ relay-gate.sh のあるディレクトリ)の facade.sh を起動する"
+        description: "relay-gate のイメージの名前とタグ。中身は、ルートの直下に facade/(任意で、同梱したコマンドの tools/)を置く。none なら重ねない(業務処理のイメージの /opt/relay-gate に合成してあるとき。仮置き)。コンテナを使わないときは読まず、relay-gate の配置ディレクトリ(RELAY_GATE_HOME。無ければ relay-gate.sh のあるディレクトリ)の facade.sh を起動する"
       - name: "RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR"
         type: "string"
         required: false
@@ -1684,11 +1686,11 @@ config_files:
       - name: "JOB_IMAGE_BLUE / JOB_IMAGE_GREEN"
         type: "string"
         required: false
-        description: "新旧の業務処理が別のイメージにあるときの、slot ごとの指定。あれば JOB_IMAGE より優先する(仮置き)"
+        description: "新旧の業務処理が別のイメージにあるときの、slot ごとの指定。あれば JOB_IMAGE より優先する(仮置き)。本番のコンテナは feature-flag.env の MODE が foreground の slot、検証用のコンテナは background の slot の値を使い、決まらなければ JOB_IMAGE を使う"
       - name: "CONTAINER_ARGS_FILE"
         type: "string"
         required: false
-        description: "コンテナを作るコマンドに足す引数のファイル。1 行に 1 引数(マウント、ネットワークなど。仮置き)。シェルとしては解釈しない"
+        description: "コンテナを作るコマンドに足す引数のファイル。1 行に 1 引数(マウント、ネットワークなど。仮置き)。空行と # で始まる行は飛ばす。シェルとしては解釈しない。本番と検証の両方のコンテナに、relay-gate.sh が付ける引数の後に足す。ファイルが無ければ `error: config file not found path: ...`(2)、読めなければ `error: config file is not readable path: ...`(2)"
       - name: "VERIFICATION"
         type: "enum"
         enum: ["on", "off"]

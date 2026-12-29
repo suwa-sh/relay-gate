@@ -21,12 +21,15 @@ IMPLEMENTATION_PROCESS_EXIT_CODE=""
 # fd 7 = 終わりを知らせるパイプ(閉じる)、fd 9 = running.lock(包むシェルだけが持ち、実装には閉じて渡す)。
 # 実装がシグナルで終わったときにシェル自身が出す知らせを、実装の標準エラーに混ぜない(fd 8 に本来の標準エラーを受け取る。
 # 自分の標準エラーは、setsid が出す知らせも含めて捨てる)。
-# 記録は「番号 開始時刻 ホスト名 boot_id PID 名前空間 番人が最初のプロセスか」の 1 行(番人は、コンテナの構成を作る段で書く)
+# 記録は「番号 開始時刻 ホスト名 boot_id PID 名前空間 番人が最初のプロセスか(yes / no)」の 1 行。
+# 記録のコマンドは relay-gate の PATH で動かし、実装にはコマンドを同梱する前の PATH(RELAY_GATE_JOB_PATH)を渡す
 # shellcheck disable=SC2016  # 包むシェルで展開する
 IMPLEMENTATION_PROCESS_WRAPPER='trap : HUP INT TERM
 exec 7>&-
-(umask 077; echo "$$ $(cut -d" " -f22 /proc/$$/stat) $(cat /proc/sys/kernel/hostname) $(cat /proc/sys/kernel/random/boot_id) $(readlink /proc/$$/ns/pid) no" >"$0/impl-process.txt.tmp") && mv "$0/impl-process.txt.tmp" "$0/impl-process.txt"
-(exec "$@" 2>&8 8>&- 9>&-)
+case "$(tr "\0" " " </proc/1/cmdline)" in *"/src/presentation/entrypoint.sh "*) guard=yes ;; *) guard=no ;; esac
+(umask 077; echo "$$ $(cut -d" " -f22 /proc/$$/stat) $(cat /proc/sys/kernel/hostname) $(cat /proc/sys/kernel/random/boot_id) $(readlink /proc/$$/ns/pid) $guard" >"$0/impl-process.txt.tmp") && mv "$0/impl-process.txt.tmp" "$0/impl-process.txt"
+(if [ -n "${RELAY_GATE_JOB_PATH+x}" ]; then PATH="$RELAY_GATE_JOB_PATH"; export PATH; unset RELAY_GATE_JOB_PATH; fi
+exec "$@" 2>&8 8>&- 9>&-)
 rc=$?
 (umask 077; echo "$rc" >"$0/impl-exitcode.txt.tmp") && mv "$0/impl-exitcode.txt.tmp" "$0/impl-exitcode.txt"
 exit "$rc"'
@@ -62,7 +65,14 @@ implementation_process_exec() {
   # 記録なし: 包むシェルと同じ役目(ロックを持ち、実装の終わりを待つ)を、このシェルがそのまま務める
   trap : HUP INT TERM
   exec 8>&2 2>/dev/null
-  (exec "$@" 2>&8 7>&- 8>&- 9>&-)
+  (
+    if [ -n "${RELAY_GATE_JOB_PATH+x}" ]; then
+      PATH="$RELAY_GATE_JOB_PATH"
+      export PATH
+      unset RELAY_GATE_JOB_PATH
+    fi
+    exec "$@" 2>&8 7>&- 8>&- 9>&-
+  )
 }
 
 # 実装を起動する(待たない)

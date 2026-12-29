@@ -150,3 +150,16 @@ runner_process_adapter_is_alive() {
 runner_process_adapter_signal_group() {
   kill "-$1" -- "-$2" 2>/dev/null || true
 }
+
+# その run の role の runner が、このホスト(コンテナ)で動いているか(自分が起動していない runner を、runner IF の引数で見分ける)
+# 引数: run_id role
+runner_process_adapter_run_is_active() {
+  local stat args table
+  table="$(ps -e -ww -o stat= -o args= 2>/dev/null)" || return 1
+  while read -r stat args; do
+    if [[ "$stat" != Z* && "$args" == *" --run-id $1 --job-id "*" --role $2 --mode "* ]]; then
+      return 0
+    fi
+  done <<<"$table"
+  return 1
+}

@@ -12,6 +12,10 @@ ENV_FILE_ERRORS=()
 # 出力に使うパス
 ENV_FILE_SHOWN=""
 
+# UTF-8 として正しい 1 文字(RFC 3629 の範囲。過長形式・サロゲートを含まない)
+ENV_FILE_UTF8='[\x00-\x7f]|[\xc2-\xdf][\x80-\xbf]|\xe0[\xa0-\xbf][\x80-\xbf]|[\xe1-\xec\xee\xef][\x80-\xbf]{2}|\xed[\x80-\x9f][\x80-\xbf]'
+ENV_FILE_UTF8+='|\xf0[\x90-\xbf][\x80-\xbf]{2}|[\xf1-\xf3][\x80-\xbf]{3}|\xf4[\x80-\x8f][\x80-\xbf]{2}'
+
 # 行ごとの違反を ENV_FILE_ERRORS に足す
 # 引数: 文言 行番号...
 env_file_add_errors() {
@@ -44,10 +48,12 @@ env_file_load() {
   mapfile -t nul < <(grep -naP '\x00' "$1" | cut -d: -f1)
   env_file_add_errors "nul byte is not allowed" ${nul[@]+"${nul[@]}"}
   [ "${#ENV_FILE_ERRORS[@]}" -eq 0 ] || return 1
+  mapfile -t encoding < <(grep -navxP "(?:$ENV_FILE_UTF8)*+" "$1" | cut -d: -f1)
+  env_file_add_errors "encoding is not utf-8" ${encoding[@]+"${encoding[@]}"}
+  [ "${#ENV_FILE_ERRORS[@]}" -eq 0 ] || return 1
   text="$(<"$1")"
   while IFS= read -r line; do
     number=$((number + 1))
-    iconv -f UTF-8 -t UTF-8 <<<"$line" >/dev/null 2>&1 || encoding+=("$number")
     if [[ "$line" == *$'\r'* ]]; then
       carriage+=("$number")
     fi
@@ -71,8 +77,6 @@ env_file_load() {
     value="${value#[\"\']}"
     ENV_FILE_VALUES["k$key"]="${value%[\"\']}"
   done <<<"$text"
-  env_file_add_errors "encoding is not utf-8" ${encoding[@]+"${encoding[@]}"}
-  [ "${#ENV_FILE_ERRORS[@]}" -eq 0 ] || return 1
   if [[ "$text" == $'\xef\xbb\xbf'* ]]; then
     env_file_add_errors "byte order mark is not allowed" 1
     return 1

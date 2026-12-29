@@ -38,7 +38,9 @@
 - **受け取りの印**: 番人は `received.txt` を書かない。起動スクリプト(relay-gate.sh)も消えたときは、見回りが receiver-lost として知らせ、出力が届いていないことに気づける
 - **実行中の印**: `running.lock` は持たない(facade が作り、runner へ引き継ぐ)。`--only background` の番人は、`running.lock`・`receiver.lock`・`received.txt` のどれにも触れない
 - **停止の要求**: TERM / INT を facade へ渡す。facade がいなければ、foreground と background の stop-requested.txt を書いて待つ。止めるのは runner で、runner もいなければ、手元の実装のプロセスグループへ TERM を送り、`STOP_TIMEOUT_SEC` を過ぎたら KILL を送る(契約 `shared_rules.stop_processing`)。HUP は無視して実行を続ける
-- **PATH の復元**: コマンドを同梱した構成だけ、PATH の先頭に同梱先を足し、元の値を `RELAY_GATE_JOB_PATH` に残す。ローカル実行の runner は、実装を起動する直前に元へ戻す
+- **本番の起動前の停止**: facade が本番を起動する前に TERM で終わったとき(終了コード 143 で、running.lock が無い)は、中断(status=aborted)として 6 で終わる
+- **runner の有無**: 待っているあいだに停止を求められたら、その run の runner のプロセスが残っているかを調べ、いなければすぐに実装を直接止める。いれば `STOP_TIMEOUT_SEC` + 30 秒まで任せる。直接止めたときは aborted.txt も outcome.txt も書かず、状態行だけで知らせる
+- **PATH の復元**: コマンドを同梱した構成(`/opt/relay-gate/tools/bin` がある)だけ、PATH の先頭に同梱先を足し、元の値を `RELAY_GATE_JOB_PATH` に残す。ローカル実行の runner は、実装を起動する直前に元へ戻す
 - **確認プロンプト**: なし
 - **冪等性**: 起動のたびに新しい run になる。同じジョブの重なりは確かめない(契約 `shared_rules.overlap`)
 - **クラッシュ耐性**: 番人が消えるとコンテナも終わり、中の実装も止まる。実装の結果は成果物の置き場(マウント)に残ったところまでが残り、見回りが知らせる

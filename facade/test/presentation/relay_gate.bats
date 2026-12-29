@@ -132,16 +132,149 @@ wait_file() {
 	[ "$output" = done ]
 }
 
-@test "relay_gate_LAUNCH_WITHがpodmanの場合_未実装として6で終わり何も起動しないこと" {
+# podman のスタブ。渡された引数を 1 行ずつ残し、run では本番の番なら body を行う(run_id は $run)
+write_podman() {
+	mkdir -p "$BATS_TEST_TMPDIR/bin"
+	cat >"$BATS_TEST_TMPDIR/bin/podman" <<EOF
+#!/usr/bin/env bash
+mode=foreground
+case " \$* " in *" --only background "*) mode=background ;; esac
+printf '%s\n' "\$@" >"\$CALLS/podman.\$mode.tmp" && mv "\$CALLS/podman.\$mode.tmp" "\$CALLS/podman.\$mode"
+[ "\$mode" = foreground ] || exit 0
+name="\$3"
+blue="\$RELAY_GATE_ARTIFACT_ROOT/facade/\${name#relay-gate-}/blue"
+$1
+EOF
+	chmod +x "$BATS_TEST_TMPDIR/bin/podman"
+	PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+}
+
+write_container_env() {
+	printf '%s\n' LAUNCH_WITH=podman RELAY_GATE_IMAGE=rg:1 JOB_IMAGE=job:1 "$@" >"$LAUNCHER_DIR/relay-gate.env"
+}
+
+@test "relay_gate_LAUNCH_WITHがpodmanの場合_番人を最初のプロセスにした2つのコンテナを起動し本番の結果を返すこと" {
 	# Arrange
-	write_facade 'exit 0'
-	printf 'LAUNCH_WITH=podman\n' >"$LAUNCHER_DIR/relay-gate.env"
+	write_podman "$STARTED; echo out; echo err >&2; exit 7"
+	printf '# 業務データ\n\n--volume=/srv/a b:/data\n--env=X=$HOME' >"$LAUNCHER_DIR/args"
+	write_container_env "CONTAINER_ARGS_FILE=$LAUNCHER_DIR/args"
+	printf 'STOP_TIMEOUT_SEC=5\n' >"$RELAY_GATE_CONFIG_DIR/job-runtime.env"
+	# Act
+	run --separate-stderr "$LAUNCHER_DIR/relay-gate.sh" JOB001 "b c"
+	# Assert
+	[ "$status" -eq 7 ]
+	[ "$output" = out ]
+	[ "$stderr" = err ]
+	local run_id
+	run_id="$(ls "$RELAY_GATE_ARTIFACT_ROOT/facade")"
+	diff - "$CALLS/podman.foreground" <<EOF
+run
+--name
+relay-gate-$run_id
+--rm
+--pull=never
+--stop-timeout=65
+--mount=type=bind,source=$RELAY_GATE_CONFIG_DIR,destination=$RELAY_GATE_CONFIG_DIR,readonly
+--mount=type=bind,source=$RELAY_GATE_ARTIFACT_ROOT,destination=$RELAY_GATE_ARTIFACT_ROOT
+--mount=type=bind,source=$RELAY_GATE_LOG_DIR,destination=$RELAY_GATE_LOG_DIR
+--mount=type=image,source=rg:1,destination=/opt/relay-gate
+--env=RELAY_GATE_CONFIG_DIR=$RELAY_GATE_CONFIG_DIR
+--env=RELAY_GATE_ARTIFACT_ROOT=$RELAY_GATE_ARTIFACT_ROOT
+--env=RELAY_GATE_LOG_DIR=$RELAY_GATE_LOG_DIR
+--env=RELAY_GATE_LAUNCHER=1
+--env=RELAY_GATE_VERIFICATION=separate
+--volume=/srv/a b:/data
+--env=X=\$HOME
+--entrypoint=/opt/relay-gate/facade/bin/entrypoint.sh
+job:1
+--run-id
+$run_id
+--only
+foreground
+JOB001
+b c
+EOF
+	wait_file "$CALLS/podman.background"
+	[ "$(sed -n 2,4p "$CALLS/podman.background" | tr '\n' ' ')" = "--detach --name relay-gate-$run_id-verification " ]
+	! grep -q RELAY_GATE_VERIFICATION "$CALLS/podman.background"
+}
+
+@test "relay_gate_slotごとのイメージがある場合_本番と検証のslotのイメージを使うこと" {
+	# Arrange
+	write_podman "$STARTED"
+	write_container_env JOB_IMAGE_BLUE=blue:2 JOB_IMAGE_GREEN=green:3
+	printf 'BLUE_MODE=background\nGREEN_MODE = "foreground"\n' >"$RELAY_GATE_CONFIG_DIR/feature-flag.env"
 	# Act
 	run "$LAUNCHER_DIR/relay-gate.sh" JOB001
 	# Assert
+	[ "$status" -eq 0 ]
+	grep -qx green:3 "$CALLS/podman.foreground"
+	wait_file "$CALLS/podman.background"
+	grep -qx blue:2 "$CALLS/podman.background"
+}
+
+@test "relay_gate_RELAY_GATE_IMAGEがnoneの場合_イメージを重ねないこと" {
+	# Arrange
+	write_podman "$STARTED"
+	write_container_env
+	sed -i 's/^RELAY_GATE_IMAGE=.*/RELAY_GATE_IMAGE=none/' "$LAUNCHER_DIR/relay-gate.env"
+	# Act
+	run "$LAUNCHER_DIR/relay-gate.sh" JOB001
+	# Assert
+	[ "$status" -eq 0 ]
+	! grep -q type=image "$CALLS/podman.foreground"
+}
+
+@test "relay_gate_コンテナを作れない場合_状態行を出して6で終わりrunディレクトリを残さないこと" {
+	# Arrange
+	write_podman '[ "$1" = run ] || exit 0; echo "Error: no such image" >&2; exit 125'
+	write_container_env
+	# Act
+	run --separate-stderr "$LAUNCHER_DIR/relay-gate.sh" JOB001
+	# Assert
 	[ "$status" -eq 6 ]
-	[ "$output" = "error: container launch is not implemented launch_with=podman" ]
-	[ ! -e "$CALLS/foreground.args" ]
+	[ "${#stderr_lines[@]}" -eq 2 ]
+	[ "${stderr_lines[0]}" = "Error: no such image" ]
+	[[ "${stderr_lines[1]}" == "relay-gate: status=error rerun=check run_id="* ]]
+	[ -z "$(ls "$RELAY_GATE_ARTIFACT_ROOT/facade")" ]
+}
+
+@test "relay_gate_コンテナの設定に不備がある場合_終了コード2で何も起動しないこと" {
+	# Arrange
+	write_podman 'exit 0'
+	local case expected
+	while IFS='|' read -r case expected; do
+		write_container_env "$case"
+		if [ "$case" = missing ]; then
+			printf 'LAUNCH_WITH=podman\nRELAY_GATE_IMAGE=rg:1\n' >"$LAUNCHER_DIR/relay-gate.env"
+		fi
+		# Act
+		run "$LAUNCHER_DIR/relay-gate.sh" JOB001
+		# Assert
+		[ "$status" -eq 2 ]
+		[ "$output" = "$expected" ]
+	done <<EOF
+missing|error: missing key key=JOB_IMAGE path: $LAUNCHER_DIR/relay-gate.env
+CONTAINER_ARGS_FILE=/nope|error: config file not found path: /nope
+CONTAINER_ARGS_FILE=$CALLS|error: config file is not readable path: $CALLS
+RELAY_GATE_CONFIG_DIR=/nope|error: config file not found path: /nope/feature-flag.env
+EOF
+	write_container_env
+	run "$LAUNCHER_DIR/relay-gate.sh" ../x
+	[ "$status" -eq 2 ]
+	[ "$output" = "error: invalid value key=JOB_ID value=../x" ]
+	[ ! -e "$CALLS/podman.foreground" ]
+}
+
+@test "relay_gate_relay_gate_envに不正なUTF8の行がある場合_終了コード2で行番号を出すこと" {
+	# Arrange
+	printf '# 日本語\nLAUNCH_WITH=host\nX=\xff\nY=\xed\xa0\x80\n' >"$LAUNCHER_DIR/relay-gate.env"
+	# Act
+	run "$LAUNCHER_DIR/relay-gate.sh" JOB001
+	# Assert
+	[ "$status" -eq 2 ]
+	[ "$output" = "error: encoding is not utf-8 line=3 path: $LAUNCHER_DIR/relay-gate.env
+error: encoding is not utf-8 line=4 path: $LAUNCHER_DIR/relay-gate.env" ]
 }
 
 @test "relay_gate_relay_gate_envに置き場がある場合_環境変数より優先して渡すこと" {

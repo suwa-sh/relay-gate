@@ -9,6 +9,7 @@
 #   段 11: ハング検知ジョブの異常終了確認・上限調整・復元起動・依頼再作成・運用モード実行(復旧系の消費者)
 #   段 12: 系譜追跡(リランが作る parent_run_id を読む最終消費者)
 #   段 13: ハウスキープ 2 件(全テーブル・成果物・通知済みの印を読んで判定し削除する最終消費者)
+#   コンテナで業務ジョブを見届ける UC は、前提の段 1〜6 と検知・片づけの後に行った(コンテナは選べる構成のため)
 # 同一段の UC は依存が無いため BUC のフロー順を保った。uc_id は state-schema.md の生成式(NFC + canonical JSON + sha256 先頭 8 桁)。
 # 2026-11-10 の追従(events/20261110_071000_config_confirmed_bootstrap_p2_mail_removal_housekeeping): メール受信 UC を削除し、
 #   その位置(段 11 の先頭)に「ハング検知ジョブの異常終了を確認する」を置き、ハウスキープ 2 UC を末尾(段 13)に追加した。
@@ -635,4 +636,25 @@ use_cases:
   - SPEC-014-07-1
   - SPEC-014-07-2
   - SPEC-014-07-3
+  atdd_confirmed: true
+- uc_id: d42b45bb
+  business: 実装切替業務
+  buc: 実装切替ジョブ実行フロー
+  uc: コンテナで業務ジョブを見届ける
+  uc_english_name: Watch a business job in a container
+  branch_slug: watch-container-job
+  path: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける
+  tiers:
+  - tier-facade
+  atdd_scenarios:
+  - SPEC-015-01-1
+  - SPEC-015-01-2
+  - SPEC-015-01-3
+  - SPEC-015-01-4
+  - SPEC-015-01-5
+  - SPEC-015-02-1
+  - SPEC-015-02-2
+  - SPEC-015-02-3
+  - SPEC-015-03-1
+  - SPEC-015-03-2
   atdd_confirmed: true

@@ -64,10 +64,10 @@ function install(binDir, base, kind, options = {}) {
   }
   const lines = [
     '#!/usr/bin/env bash',
-    // 同時に呼ばれても記録が混ざらないよう、1 回で書く
+    // 同時に呼ばれても記録が混ざらないよう、ロックを取って書く(bash の printf は、複数行の値を行ごとに分けて書く)
     'record=call',
     'for arg in "$@"; do record+=$\'\\n\'"arg=$arg"; done',
-    `printf '%s\\n' "$record" >>'${base}'`,
+    `{ flock 9; printf '%s\\n' "$record" >&9; } 9>>'${base}'`,
     'cmd="${@: -1}"',
     'target="${@: -2:1}"',
     ...bodyOf(base, kind, options),

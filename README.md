@@ -7,7 +7,7 @@ A strangler-facade execution gateway for running a legacy (blue) and a new (gree
 
 [日本語 README](README.ja.md) — Internal documentation (`docs/`, code comments) is written in Japanese.
 
-> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests, records for dropped SSH connections), the configuration check, the patrol that finds anomalies (`hang-detector.sh`, except the checks on rapid cross-check requests and the monitoring records), the anomaly list (`list-anomalies.sh`), and the cleanup of old records (`housekeep.sh`) are implemented. Cross-checks, the abort and rerun commands, and optional containers are specified but not implemented yet.
+> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests, records for dropped SSH connections), the configuration check, the patrol that finds anomalies (`hang-detector.sh`, except the checks on rapid cross-check requests and the monitoring records), the anomaly list (`list-anomalies.sh`), the cleanup of old records (`housekeep.sh`), and optional containers are implemented. Cross-checks and the abort and rerun commands are specified but not implemented yet.
 
 ## Overview
 
@@ -62,13 +62,14 @@ less docs/README.md
 
 Start reading the specs at [`docs/README.md`](docs/README.md).
 
-RelayGate needs `bash`, `flock`, `setsid`, and common core utilities on the server (plus `ssh` for remote targets and `psql` for the management database). The full list and a one-line check are in the CLI command contract.
+RelayGate needs `bash`, `flock`, `setsid`, and common core utilities on the server (plus `ssh` for remote targets and `psql` for the management database). The full list and a one-line check are in the [user guide](docs/guide/container-images.md) (Japanese).
 
 ## Documentation
 
 | Document | Summary |
 |---|---|
 | [`docs/README.md`](docs/README.md) | Auto-generated navigation over all specification artifacts (USDM / RDRA / NFR / architecture / infra / specs) |
+| [`docs/guide/container-images.md`](docs/guide/container-images.md) | User manual (Japanese): checking the required commands, building images for running in containers, and what to verify at every installation and update |
 | [`docs/specs/latest/`](docs/specs/latest/) | The implementation source of truth: use-case specs, CLI command contract, RDB schema |
 | [`docs/development/README.md`](docs/development/README.md) | Developer manual: environment setup, test layers, and the spec-driven workflow |
 | [`docs/todo.md`](docs/todo.md) | Deferred decisions (adopted conservative defaults; revisit when real operational values are known) |

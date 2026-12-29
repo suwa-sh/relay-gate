@@ -4,7 +4,8 @@
 # 行うのは、run_id の発行、本番(facade.sh --only foreground)と検証(--only background)の別々の起動、本番の終わりの待ち、
 # 停止の要求の受け渡し、終了コードの返却だけ。facade が先に消えても、本番の終わりを待って本当の終了コードを返す。
 # relay-gate のほかのファイルが壊れていても待ちと返却を続けられるように、ほかのファイルを読み込まない(source しない)。
-# 今の版が起動できるのは LAUNCH_WITH=host だけ(podman / docker は、コンテナの番人 entrypoint.sh を作る段で加える)。
+# LAUNCH_WITH=podman / docker のときは、業務処理のイメージに relay-gate のイメージを重ねたコンテナの中で、番人 entrypoint.sh を動かす。
+# このスクリプトだけは実行ホストの任意の場所に置けるように、relay-gate のほかのファイルに頼らない。
 # 途中のコマンドの失敗では終わらない(本番の結果を返し損ねないため、errexit を使わない)
 set -uo pipefail
 
@@ -12,9 +13,16 @@ LAUNCHER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 6
 LAUNCHER_ENV="$LAUNCHER_DIR/relay-gate.env"
 launch_with=host
 verification=on
+relay_gate_image=""
+job_image=""
+declare -A slot_images=()
+container_args_file=""
+container_args=()
 run_id=""
 run_dir=""
 facade_pid=""
+container=""
+resender=""
 stopping=false
 
 fail() {
@@ -38,17 +46,19 @@ reject_lines() {
 
 # relay-gate.env を読む。値はシェルとして解釈しない(契約 config_input_rules.env_files。検査の順は byte_checks)
 load_env() {
-  local text line key value number=0 file invalid="" bad_encoding="" carriage=""
+  local text line key value number=0 file invalid="" carriage="" utf8
   local -a order=() warnings=()
   local -A lines=() values=()
   file="$(shown "$LAUNCHER_ENV")"
   [ -e "$LAUNCHER_ENV" ] || fail 2 "config file not found path: $file"
   { [ -f "$LAUNCHER_ENV" ] && [ -r "$LAUNCHER_ENV" ]; } || fail 2 "config file is not readable path: $file"
   reject_lines "nul byte is not allowed" "$file" "$(LC_ALL=C grep -naP '\x00' "$LAUNCHER_ENV" | cut -d: -f1)"
+  utf8='[\x00-\x7f]|[\xc2-\xdf][\x80-\xbf]|\xe0[\xa0-\xbf][\x80-\xbf]|[\xe1-\xec\xee\xef][\x80-\xbf]{2}|\xed[\x80-\x9f][\x80-\xbf]'
+  utf8+='|\xf0[\x90-\xbf][\x80-\xbf]{2}|[\xf1-\xf3][\x80-\xbf]{3}|\xf4[\x80-\x8f][\x80-\xbf]{2}'
+  reject_lines "encoding is not utf-8" "$file" "$(LC_ALL=C grep -navxP "(?:$utf8)*+" "$LAUNCHER_ENV" | cut -d: -f1)"
   text="$(<"$LAUNCHER_ENV")"
   while IFS= read -r line; do
     number=$((number + 1))
-    iconv -f UTF-8 -t UTF-8 <<<"$line" >/dev/null 2>&1 || bad_encoding+="${bad_encoding:+$'\n'}$number"
     [[ "$line" != *$'\r'* ]] || carriage+="${carriage:+$'\n'}$number"
     [[ -n "$line" && ! "$line" =~ ^[$' \t']*# ]] || continue
     key="${line%%=*}"
@@ -66,7 +76,6 @@ load_env() {
     value="${value#[\"\']}"
     values["k$key"]="${value%[\"\']}"
   done <<<"$text"
-  reject_lines "encoding is not utf-8" "$file" "$bad_encoding"
   [[ "$text" != $'\xef\xbb\xbf'* ]] || fail 2 "byte order mark is not allowed line=1 path: $file"
   if [ -n "$carriage" ]; then
     (reject_lines "carriage return is not allowed" "$file" "$carriage") || true
@@ -97,13 +106,105 @@ load_env() {
         # 空の値は、キーが無いのと同じに扱う
         [ -z "$value" ] || export "$key=$value"
         ;;
-      RELAY_GATE_IMAGE | JOB_IMAGE | JOB_IMAGE_BLUE | JOB_IMAGE_GREEN | CONTAINER_ARGS_FILE) ;;
+      RELAY_GATE_IMAGE) relay_gate_image="$value" ;;
+      JOB_IMAGE) job_image="$value" ;;
+      JOB_IMAGE_BLUE) slot_images[blue]="$value" ;;
+      JOB_IMAGE_GREEN) slot_images[green]="$value" ;;
+      CONTAINER_ARGS_FILE) container_args_file="$value" ;;
       *) warnings+=("$(shown "$key")") ;;
     esac
   done
   for key in ${warnings[@]+"${warnings[@]}"}; do
     printf 'warn: unknown key key=%s path: %s\n' "$key" "$file" >&2
   done
+}
+
+# コンテナで動かすときの設定を確かめて、引数のファイルを読む(1 行 1 引数。シェルとして解釈しない。空行と # で始まる行は飛ばす)
+load_container_settings() {
+  local name line
+  for name in relay_gate_image job_image; do
+    [ -n "${!name}" ] || fail 2 "missing key key=${name^^} path: $(shown "$LAUNCHER_ENV")"
+  done
+  if [ -n "$container_args_file" ]; then
+    [ -e "$container_args_file" ] || fail 2 "config file not found path: $(shown "$container_args_file")"
+    { [ -f "$container_args_file" ] && [ -r "$container_args_file" ]; } \
+      || fail 2 "config file is not readable path: $(shown "$container_args_file")"
+    while IFS= read -r line || [ -n "$line" ]; do
+      [[ -z "$line" || "$line" == '#'* ]] || container_args+=("$line")
+    done <"$container_args_file"
+  fi
+  # マウントには絶対パスが要る
+  for name in RELAY_GATE_CONFIG_DIR RELAY_GATE_ARTIFACT_ROOT RELAY_GATE_LOG_DIR; do
+    [[ "${!name}" == /* ]] || export "$name=$PWD/${!name}"
+  done
+  [ -d "$RELAY_GATE_CONFIG_DIR" ] || fail 2 "config file not found path: $(shown "$RELAY_GATE_CONFIG_DIR/feature-flag.env")"
+}
+
+# 停止を待つ秒数(job-runtime.env の STOP_TIMEOUT_SEC)
+stop_timeout() {
+  local value
+  value="$(sed -n 's/^[[:blank:]]*STOP_TIMEOUT_SEC[[:blank:]]*=[[:blank:]]*["'\'']\{0,1\}\([1-9][0-9]\{0,8\}\)["'\'']\{0,1\}[[:blank:]]*$/\1/p' \
+    "$RELAY_GATE_CONFIG_DIR/job-runtime.env" 2>/dev/null | head -n 1)" || value=""
+  printf '%s' "${value:-60}"
+}
+
+# mode の slot の業務処理のイメージ(slot ごとの指定が無ければ JOB_IMAGE)
+# 引数: mode(foreground | background)
+image_of() {
+  local slot
+  for slot in blue green; do
+    if [ -n "${slot_images[$slot]:-}" ] && grep -Eq "^[[:blank:]]*${slot^^}_MODE[[:blank:]]*=[[:blank:]]*[\"']?$1[\"']?[[:blank:]]*\$" \
+      "$RELAY_GATE_CONFIG_DIR/feature-flag.env" 2>/dev/null; then
+      printf '%s' "${slot_images[$slot]}"
+      return 0
+    fi
+  done
+  printf '%s' "$job_image"
+}
+
+# 起動のコマンドを組み立てる(結果は launch。続けて entrypoint.sh / facade.sh の引数を付ける)
+# 引数: mode(foreground | background)
+build_launch() {
+  local dir name
+  if [ "$launch_with" = host ]; then
+    launch=("$facade")
+    [ "$1" = foreground ] || launch=(setsid "$facade")
+    return 0
+  fi
+  name="relay-gate-$run_id"
+  if [ "$1" = foreground ]; then
+    launch=("$launch_with" run --name "$name")
+  else
+    launch=(setsid "$launch_with" run --detach --name "$name-verification")
+  fi
+  launch+=(--rm --pull=never "--stop-timeout=$(($(stop_timeout) + 60))")
+  launch+=("--mount=type=bind,source=$RELAY_GATE_CONFIG_DIR,destination=$RELAY_GATE_CONFIG_DIR,readonly")
+  for dir in "$RELAY_GATE_ARTIFACT_ROOT" "$RELAY_GATE_LOG_DIR"; do
+    # 用意できない置き場はマウントせずに、本番を動かす(記録は残らない)
+    if mkdir -p -- "$dir" 2>/dev/null; then
+      launch+=("--mount=type=bind,source=$dir,destination=$dir")
+    elif [ "$1" = foreground ]; then
+      printf 'warn: directory is not available; records are not kept path: %s\n' "$(shown "$dir")" >&2
+    fi
+  done
+  # none は、業務処理のイメージに relay-gate を合成してあるとき(重ねない)
+  [ "$relay_gate_image" = none ] \
+    || launch+=("--mount=type=image,source=$relay_gate_image,destination=/opt/relay-gate")
+  for name in RELAY_GATE_CONFIG_DIR RELAY_GATE_ARTIFACT_ROOT RELAY_GATE_LOG_DIR; do
+    launch+=("--env=$name=${!name}")
+  done
+  launch+=(--env=RELAY_GATE_LAUNCHER=1)
+  [ "$1" = background ] || [ "$verification" = off ] || launch+=(--env=RELAY_GATE_VERIFICATION=separate)
+  launch+=(${container_args[@]+"${container_args[@]}"}
+    --entrypoint=/opt/relay-gate/facade/bin/entrypoint.sh "$(image_of "$1")")
+}
+
+# 本番がまだ続いているか(running.lock が保持されている、または本番のコンテナが動いている)
+foreground_is_running() {
+  if [ -e "$run_dir/running.lock" ] && ! flock -n -s "$run_dir/running.lock" true 2>/dev/null; then
+    return 0
+  fi
+  [ -n "$container" ] && [ "$("$launch_with" inspect --format '{{.State.Running}}' "$container" 2>/dev/null)" = true ]
 }
 
 # run_id を発行し、run ディレクトリを作って receiver.lock を持つ(fd 9。子には閉じて渡す)。作れなければロックなしで続ける
@@ -151,30 +252,35 @@ request_stop() {
 }
 
 # runner もいないときの最後の手段: 実装の記録(impl-process.txt)の番号が、今のホストの同じプロセスなら、グループへシグナルを送る
+# コンテナの中の処理は番号で確かめられないので、コンテナへ送る(TERM は番人が受け、KILL はコンテナごと止める)
 # 引数: signal role
 signal_implementation() {
-  local pid="" start="" host="" boot="" stat now_start
-  { read -r pid start host boot _ <"$run_dir/$2/impl-process.txt"; } 2>/dev/null || return 0
+  local pid="" start="" host="" boot="" namespace="" stat now_start
+  if [ -n "$container" ]; then
+    "$launch_with" kill "--signal=$1" "$container" >/dev/null 2>&1 || true
+    return 0
+  fi
+  { read -r pid start host boot namespace _ <"$run_dir/$2/impl-process.txt"; } 2>/dev/null || return 0
   [[ "$pid" =~ ^[1-9][0-9]+$ ]] && [ "$boot" = "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)" ] \
-    && [ "$host" = "$(cat /proc/sys/kernel/hostname 2>/dev/null)" ] || return 0
+    && [ "$host" = "$(cat /proc/sys/kernel/hostname 2>/dev/null)" ] \
+    && [ "$namespace" = "$(readlink /proc/self/ns/pid 2>/dev/null)" ] || return 0
   { IFS= read -r stat <"/proc/$pid/stat"; } 2>/dev/null || return 0
   # comm(2 番目)は空白を含みうるため、最後の `)` より後ろで数える(開始時刻は全体の 22 番目)
   now_start="$(cut -d' ' -f20 <<<"${stat##*) }")"
   [ "$now_start" != "$start" ] || kill "-$1" -- "-$pid" 2>/dev/null || true
 }
 
-# facade が消えたあと、本番の終わり(running.lock が外れる)を待つ。上限は設けない
+# facade(コンテナでは、操作コマンド)が消えたあと、本番の終わりを待つ。上限は設けない
 wait_foreground() {
   local timeout deadline="" signal=TERM role
-  timeout="$(sed -n 's/^[[:blank:]]*STOP_TIMEOUT_SEC[[:blank:]]*=[[:blank:]]*["'\'']\{0,1\}\([1-9][0-9]\{0,8\}\)["'\'']\{0,1\}[[:blank:]]*$/\1/p' \
-    "$RELAY_GATE_CONFIG_DIR/job-runtime.env" 2>/dev/null | head -n 1)" || timeout=""
-  timeout="${timeout:-60}"
-  while [ -e "$run_dir/running.lock" ] && ! flock -n -s "$run_dir/running.lock" true 2>/dev/null; do
+  timeout="$(stop_timeout)"
+  while foreground_is_running; do
     if [ "$stopping" = true ]; then
       if [ -z "$deadline" ]; then
         request_stop
+        [ -z "$container" ] || signal_implementation TERM ""
         deadline=$((SECONDS + timeout + 30))
-      elif [ "$SECONDS" -ge "$deadline" ] && role="$(foreground_role)"; then
+      elif [ "$SECONDS" -ge "$deadline" ] && { role="$(foreground_role)" || [ -n "$container" ]; }; then
         signal_implementation "$signal" "$role"
         signal=KILL
         deadline=$((SECONDS + timeout))
@@ -216,7 +322,7 @@ settle() {
     reason=aborted
     rerun=yes
     next="rerun the scheduler job"
-  else
+  elif role_file started-at.txt || role_file exitcode.txt; then
     printf 'error: relay interrupted; output is kept run_id=%s path: %s\n' "$run_id" "$(shown "$dir")" >&2
   fi
   if [ -n "$reason" ]; then
@@ -233,33 +339,52 @@ load_env
 export RELAY_GATE_CONFIG_DIR="${RELAY_GATE_CONFIG_DIR:-$LAUNCHER_DIR/config}"
 export RELAY_GATE_ARTIFACT_ROOT="${RELAY_GATE_ARTIFACT_ROOT:-$LAUNCHER_DIR/var}"
 export RELAY_GATE_LOG_DIR="${RELAY_GATE_LOG_DIR:-$LAUNCHER_DIR/log}"
-if [ "$launch_with" != host ]; then
-  fail 6 "container launch is not implemented launch_with=$launch_with"
-fi
+[ "$launch_with" = host ] || load_container_settings
 facade="${RELAY_GATE_HOME:-$LAUNCHER_DIR}/facade.sh"
 if [[ ! "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]]; then
-  # JOB_ID として使えない値は、置き場のパスに使わず、facade の引数の検査に任せる
+  # JOB_ID として使えない値は、置き場のパスに使わず、facade の引数の検査に任せる(コンテナでは、作る前に同じ形で断る)
+  [ "$launch_with" = host ] || fail 2 "invalid value key=JOB_ID value=$(shown "$1")"
   exec "$facade" --only foreground "$@"
   exit 6
 fi
 
 # TERM / INT は本番へ渡す。HUP では止めない(無視にすると子へ引き継がれるため、空の処理にする)
-trap 'stopping=true; [ -z "$facade_pid" ] || kill -TERM "$facade_pid" 2>/dev/null || true' TERM INT
+# 引数なし。コンテナでは、番人がシグナルを受ける準備を終える前に届いた TERM が無視されるため、少し後に送り直す
+stop_foreground() {
+  stopping=true
+  [ -n "$facade_pid" ] || return 0
+  kill -TERM "$facade_pid" 2>/dev/null || true
+  if [ -n "$container" ] && [ -z "$resender" ]; then
+    (
+      trap - TERM INT
+      for _ in 1 2 3; do
+        sleep 2
+        kill -TERM "$facade_pid" 2>/dev/null || exit 0
+      done
+    ) >/dev/null 2>&1 9>&- &
+    resender=$!
+  fi
+}
+trap stop_foreground TERM INT
 trap : HUP PIPE
 issue_run "$1"
+[ "$launch_with" = host ] || container="relay-gate-$run_id"
+launch=()
+build_launch foreground
 
 # ジョブ制御を有効にして起動する(別のプロセスグループになり、シグナルの受け方が既定のままになる)。
 # `$!` を控える前に停止を求められていたら、控えた直後に渡し直す
 set -m
 RELAY_GATE_LAUNCHER=1 RELAY_GATE_VERIFICATION="$([ "$verification" = off ] || echo separate)" \
-  "$facade" --run-id "$run_id" --only foreground "$@" 9>&- &
+  "${launch[@]}" --run-id "$run_id" --only foreground "$@" 9>&- &
 facade_pid=$!
 if [ "$verification" = on ]; then
-  RELAY_GATE_LAUNCHER=1 setsid "$facade" --run-id "$run_id" --only background "$@" </dev/null >/dev/null 2>&1 9>&- &
+  build_launch background
+  RELAY_GATE_LAUNCHER=1 "${launch[@]}" --run-id "$run_id" --only background "$@" </dev/null >/dev/null 2>&1 9>&- &
   disown "$!" 2>/dev/null || true
 fi
 set +m
-[ "$stopping" = false ] || kill -TERM "$facade_pid" 2>/dev/null || true
+[ "$stopping" = false ] || stop_foreground
 
 while :; do
   status=0
@@ -275,13 +400,17 @@ while :; do
   fi
 done
 facade_pid=""
-if [ "$status" -ge 125 ] && [ -d "$run_dir" ]; then
+[ -z "$resender" ] || kill "$resender" 2>/dev/null || true
+# 125 は、コンテナの操作コマンド自身の失敗(コンテナを作れない)でもある
+if [ "$status" -ge 125 ] && { [ -d "$run_dir" ] || { [ -n "$container" ] && [ "$status" -eq 125 ]; }; }; then
   settle "$status" && status=0 || status=$?
 fi
 
 if ! role_file started-at.txt && ! role_file exitcode.txt; then
   # 何も起動せずに終わった(設定の誤りなど)。空の run を残さない
   rm -rf -- "$run_dir" 2>/dev/null || true
+  # 作られただけで始まらなかったコンテナも残さない(動いているコンテナは消えない)
+  [ -z "$container" ] || "$launch_with" rm "$container" >/dev/null 2>&1 || true
 elif [ -d "$run_dir" ]; then
   { date -u +%Y-%m-%dT%H:%M:%SZ >"$run_dir/received.txt.tmp" && mv -f "$run_dir/received.txt.tmp" "$run_dir/received.txt"; } 2>/dev/null || true
 fi

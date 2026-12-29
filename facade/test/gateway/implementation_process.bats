@@ -137,3 +137,20 @@ wait_file() {
 		[ "$status" -eq 1 ]
 	done
 }
+
+@test "implementation_process_launch_RELAY_GATE_JOB_PATHがある場合_実装のPATHを元の値に戻すこと" {
+	# Arrange
+	local record
+	write_impl 'echo "$PATH ${RELAY_GATE_JOB_PATH-unset}"'
+	export RELAY_GATE_JOB_PATH="$PATH:/job/bin"
+	for record in "$DIR" ""; do
+		: >"$DIR/out"
+		# Act
+		launch "$record" ""
+		implementation_process_wait 10
+		# Assert
+		[ "$IMPLEMENTATION_PROCESS_EXIT_CODE" -eq 0 ]
+		[ "$(cat "$DIR/out")" = "$RELAY_GATE_JOB_PATH unset" ]
+	done
+	[[ "$(cat "$DIR/impl-process.txt")" == *" no" ]]
+}
