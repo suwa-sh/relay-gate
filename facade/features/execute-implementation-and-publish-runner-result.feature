@@ -1,14 +1,5 @@
 # source: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#ティア完了条件(BDD)
 # 転写: gherkin ブロックを意訳せず転写(S2 test-scaffold 初回生成。uc_id=5ebe8db7)
-# 写していない Scenario(仕様にあり、この段では未実装):
-#   - runner は起動後に SSH が切れたらつなぎ直さずに結果不明にする(SSH の接続の記録と切断の見分けを作る段で写す)
-#   - 標準の slot runner は SSH 実行の行をその host と user で SSH 実行し 3 ファイルを揃える(仕様の新しい文言: SSH の接続の記録と切断の見分けを作る段で写す。今は変更前の文言のまま)
-#   - 標準の slot runner は credential_ref を ssh の引数に使わず execution-spec.json へ転記する(仕様の新しい文言: SSH の接続の記録と切断の見分けを作る段で写す。今は変更前の文言のまま)
-#   - 実装の動く環境は直接起動したときと変わらない(SSH の接続の記録と切断の見分けを作る段で写す(ローカル実行の分は bats の implementation_process.bats で確かめる))
-#   - 実行中に接続先が再起動したら結果不明とする(SSH の接続の記録と切断の見分けを作る段で写す)
-#   - 記録を残せない接続先でも実装を 2 回起動しない(SSH の接続の記録と切断の見分けを作る段で写す)
-#   - 記録の置き場を確かめる接続に失敗したら起動前の失敗とする(SSH の接続の記録と切断の見分けを作る段で写す)
-#   - 同じ run の再起動で前の実装が動いていれば起動しない(SSH の接続の記録と切断の見分けを作る段で写す(ローカル実行の分は bats の standard_runner_stop.bats で確かめる))
 Feature: 実装スクリプトを実行して Runner Result を出力する - facade / slot runner ティア
 
   Scenario: runner は SSH 経由で実装を実行し 3 ファイルを exitcode.txt を最後に公開する
@@ -18,6 +9,11 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
     Then 終了コード 0 で終了し、green/ に started-at.txt stdout.log stderr.log exitcode.txt が揃う
     And stdout.log は "done"、exitcode.txt は "0" の 1 行、.tmp ファイルは残っていない
     And 実行ログの "ssh exec finished run_id=20260830T113000-JOB001-3f9a1c2e role=green exit_code=0" は "runner result published" より前に出る
+
+  Scenario: runner は起動後に SSH が切れたらつなぎ直さずに結果不明にする
+    Given PATH 上の ssh を、prepare_form には "relay-gate-record=yes" を出し、実装の起動では "part" を出して 255 で終わるスタブに置き換えている
+    When runner が foreground で実装を起動する
+    Then 終了コード 6 で終了し、outcome.txt は "result-unknown" の 1 行、stdout.log は "part" で、ssh の起動は prepare_form と実装の起動の 2 回だけである
 
   Scenario: runner は SSH 接続失敗で exitcode.txt=6 と原因入り stderr.log を出す
     Given host=127.0.0.1 user=<user> を解決するジョブマップがあり、その接続先への SSH 接続は失敗する(ssh が 255 で終わる)
@@ -111,17 +107,17 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
 
   Scenario: 標準の slot runner は SSH 実行の行をその host と user で SSH 実行し 3 ファイルを揃える
     Given RELAY_GATE_CONFIG_DIR/green-job-map.csv のヘッダーが "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes" で、行 "JOB001,host-green-01,batch,/var/app/work,/opt/app/bin/job001.sh,[],60" がある
-    And PATH 上の ssh を、起動引数を記録し stdout に "done" を出して終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している
+    And PATH 上の ssh を、起動引数を記録し、記録の置き場を確かめる接続(契約 prepare_form)には "relay-gate-record=yes"、実装の起動には "done" を stdout に出して終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している
     When 同じ実体を `<RELAY_GATE_HOME>/runners/standard-runner.sh --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background` で実行する
-    Then 終了コード 0 で終了し、ssh スタブは 1 回だけ呼ばれ、記録した起動引数は先頭から順に "-n"、"-o"、"BatchMode=yes"、"batch@host-green-01" で、その次の引数に "cd /var/app/work && /opt/app/bin/job001.sh" が含まれる("-n" と "-o BatchMode=yes" のほかにオプションは無い)
+    Then 終了コード 0 で終了し、実装の起動の ssh は 1 回だけで、その前に prepare_form の ssh が 1 回あり、どちらも記録した起動引数は先頭から順に "-n"、"-o"、"BatchMode=yes"、"-o"、"ConnectTimeout=30"、"-o"、"ServerAliveInterval=15"、"-o"、"ServerAliveCountMax=4"、"batch@host-green-01" で、実装の起動の ssh の次の引数に "/var/app/work" と "/opt/app/bin/job001.sh" が含まれる(ほかにオプションは無い。記録の片づけの ssh は数えない)
     And green/ に started-at.txt stdout.log stderr.log exitcode.txt が揃い、stdout.log は "done"、exitcode.txt は "0" の 1 行である
     And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の slots.green.host は "host-green-01"、slots.green.user は "batch" である
 
   Scenario: 標準の slot runner は credential_ref を ssh の引数に使わず execution-spec.json へ転記する
     Given RELAY_GATE_CONFIG_DIR/green-job-map.csv のヘッダーが "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes,credential_ref" で、行 "JOB001,host-green-01,batch,/var/app/work,/opt/app/bin/job001.sh,[],60,prod-key" がある
-    And PATH 上の ssh を、起動引数を記録し終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している
+    And PATH 上の ssh を、起動引数を記録し、prepare_form には "relay-gate-record=yes" を出して、どれも終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している
     When `<RELAY_GATE_HOME>/runners/standard-runner.sh --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background` を実行する
-    Then 終了コード 0 で終了し、ssh スタブは 1 回だけ呼ばれ、記録した起動引数の接続先は "batch@host-green-01" である
+    Then 終了コード 0 で終了し、実装の起動の ssh は 1 回だけで、記録したすべての ssh の接続先は "batch@host-green-01" である
     And 記録した起動引数のどれにも "prod-key" は含まれず、"-i" の引数も無い
     And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の slots.green.credential_ref は "prod-key" である
 
@@ -150,7 +146,38 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
     When runner を --mode foreground で起動する
     Then runner の標準出力は "done"、標準エラーは "e1"、終了コードは 4 で、facade/ の下に何も作られない
 
+  Scenario Outline: 実装の動く環境は直接起動したときと変わらない
+    Given <実行方式> の実装が、自分の umask を標準出力へ書き、作業ディレクトリに made.txt を作る
+    When runner が foreground で実装を起動する
+    Then stdout.log の umask と made.txt の権限は、`cd work_dir && script` を同じ方法で直接実行したときと同じである
+    Examples:
+      | 実行方式 |
+      | SSH 実行 |
+      | ローカル実行 |
+
   Scenario: TERM を受けてから時間をかけて終わる実装の停止を待つ
     Given 実装は TERM を受けると 5 秒かけて片付けて終わり、STOP_TIMEOUT_SEC は 30 である
     When runner が停止の要求を受ける
     Then 実装のプロセスグループに 1 つも残らなくなるまで aborted.txt は無く、5 秒後に aborted.txt が公開され、KILL は送られない
+
+  Scenario: 実行中に接続先が再起動したら結果不明とする
+    Given SSH 先で実装が実行中である
+    When 接続先が再起動し、ssh が 255 で終わる
+    Then runner はつなぎ直さずに outcome.txt=result-unknown と exitcode.txt=6 を公開する
+
+  Scenario: 記録を残せない接続先でも実装を 2 回起動しない
+    Given 接続先に setsid が無く、実装は 127 で終わる
+    When runner が foreground で実装を起動する
+    Then 実装は記録なしの形で 1 回だけ起動され、exitcode.txt は 127 である
+    When 同じ接続先で実行中に ssh が 255 で終わる
+    Then exitcode.txt は 6 で、実装はもう一度起動されない
+
+  Scenario: 記録の置き場を確かめる接続に失敗したら起動前の失敗とする
+    Given foreground の接続先へ ssh がつながらない
+    When runner が foreground で実装を起動しようとする
+    Then exitcode.txt は 6 で、started-at.txt は無く、検証の受け持ちは green を起動せずに skipped.txt へ "reason=foreground-not-started" を残す
+
+  Scenario: 同じ run の再起動で前の実装が動いていれば起動しない
+    Given runner が消え、SSH 先の記録に pid があって実装は動き続けており、exitcode.txt は無い
+    When 同じ run_id / role で runner を通常起動する
+    Then 実装は新しく起動されず、runner は待たずに outcome.txt=result-unknown と exitcode.txt=6 を公開し、SSH 先の実装は動き続けて接続先の記録に終了コードを残す

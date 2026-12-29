@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const sshStub = require('../../../../facade/features/steps/support/ssh-stub');
 const { waitUntil } = require('../../../../facade/features/steps/support/verification');
 
 const JOB_MAP_HEADER = 'job_id,work_dir,script,fixed_params,hang_detect_limit_minutes';
@@ -15,12 +16,13 @@ function implOf(world, slot) {
   return path.join(world.root, 'live', `${slot}-impl.sh`);
 }
 
-// slot の実装とジョブマップの行を置く
-function writeImpl(world, slot, body) {
+// slot の実装とジョブマップの行を置く。remote({ host, user })を渡すと SSH 実行の行にする(接続先の代わりは ssh のスタブ)
+function writeImpl(world, slot, body, remote = null) {
   const script = implOf(world, slot);
   fs.mkdirSync(path.dirname(script), { recursive: true });
   fs.writeFileSync(script, ['#!/usr/bin/env bash', 'echo "$$" >>"$0.started"', ...body, ''].join('\n'), { mode: 0o755 });
-  fs.writeFileSync(path.join(world.configDir, `${slot}-job-map.csv`), `${JOB_MAP_HEADER}\nJOB001,${path.dirname(script)},${script},[],60\n`);
+  const [header, target] = remote ? [`host,user,${JOB_MAP_HEADER}`, `${remote.host},${remote.user},`] : [JOB_MAP_HEADER, ''];
+  fs.writeFileSync(path.join(world.configDir, `${slot}-job-map.csv`), `${header}\n${target}JOB001,${path.dirname(script)},${script},[],60\n`);
   return script;
 }
 
@@ -73,13 +75,13 @@ function pidsOf(pattern) {
   return proc.stdout.split('\n').filter((line) => line.length > 0).map(Number);
 }
 
+// プロセスグループに、終了していないプロセスが残っているか(回収を待つだけのゾンビは数えない)
 function groupAlive(pid) {
-  try {
-    process.kill(-pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+  const proc = spawnSync('ps', ['-e', '-o', 'pgid=', '-o', 'stat='], { encoding: 'utf8' });
+  return proc.stdout.split('\n').some((line) => {
+    const [group, stat] = line.trim().split(/\s+/);
+    return Number(group) === pid && !stat.startsWith('Z');
+  });
 }
 
 // 実装の記録(impl-process.txt)にあるプロセスグループの番号
@@ -115,6 +117,38 @@ function startOverlappingJob(h, world) {
   writeImpl(world, 'blue', ['mkdir "$0.first" 2>/dev/null || exit 5', WAIT_FOR_GO, 'exit 3']);
   world.firstRun = h.startRelayGate(world, ['JOB001', '20260830']);
   waitStarted(world, 'blue');
+}
+
+// blue(foreground)の実装を SSH 先で動かし始め、接続先の記録に番号が残るまで待つ
+function startRemoteBlue(h, world, body) {
+  setStandardFlags(h, world, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off');
+  writeImpl(world, 'blue', body, { host: 'host-blue-01', user: 'batch' });
+  h.installSsh(world, 'remote');
+  world.firstRun = h.startRelayGate(world, ['JOB001', '20260830']);
+  waitStarted(world, 'blue');
+  [world.remoteRunId] = runIds(world);
+  waitUntil(() => fs.existsSync(remoteRecord(h, world, 'pid')), 'the remote pid record');
+}
+
+function remoteRecord(h, world, name) {
+  return sshStub.recordFile(h.sshRecordFile(world), world.remoteRunId, 'blue', name);
+}
+
+function remoteBlueFile(world, name) {
+  const file = path.join(world.artifactRoot, 'facade', world.remoteRunId, 'blue', name);
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+}
+
+async function cutRemote(h, world) {
+  sshStub.cut(h.sshRecordFile(world));
+  world.firstResult = await world.firstRun.done;
+}
+
+function assertResultUnknown(world) {
+  assert.equal(world.firstResult.status, 6, world.firstResult.stderr);
+  assert.equal(remoteBlueFile(world, 'outcome.txt'), 'result-unknown\n');
+  assert.equal(remoteBlueFile(world, 'exitcode.txt'), '6\n');
+  assert.match(world.firstResult.stderr.trimEnd().split('\n').at(-1), /^relay-gate: status=result-unknown rerun=check /);
 }
 
 function usesArtifactRoot(pid, artifactRoot) {
@@ -181,5 +215,10 @@ module.exports = {
   startSilentDatabase,
   lockArtifactRoot,
   startOverlappingJob,
+  startRemoteBlue,
+  remoteRecord,
+  remoteBlueFile,
+  cutRemote,
+  assertResultUnknown,
   cleanup,
 };

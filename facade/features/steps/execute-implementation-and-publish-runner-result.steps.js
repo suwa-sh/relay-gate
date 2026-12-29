@@ -37,6 +37,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const pg = require('./support/temp-postgres');
 const stubs = require('./support/runner-stubs');
+const sshStub = require('./support/ssh-stub');
 const { waitUntil } = require('./support/verification');
 
 const FACADE_HOME = path.resolve(__dirname, '../..');
@@ -120,7 +121,7 @@ function csvCell(text) {
 
 // host=localhost の SSH 実行の行(ssh のスタブが接続先のシェルの代わりに実装を起動する)
 function writeLocalhostSshMap(world, fixedParams) {
-  stubs.installSsh(world, 'exec');
+  stubs.installSsh(world, 'remote');
   writeMap(world, 'green', HEADER_7, `JOB001,localhost,${currentUser()},${implWorkDir(world)},${world.implScript},${csvCell(fixedParams)},60`);
 }
 
@@ -370,7 +371,7 @@ Given(
   literal('facade/20260830T150000-JOB001-9b8c7d6e/execution-spec.json の slots.green が host=localhost script=<スクリプト> を持ち run 単位の params が ["x"] である'),
   function () {
     const script = writeImpl(this, ['printf "arg=[%s]\\n" "$@"']);
-    stubs.installSsh(this, 'exec');
+    stubs.installSsh(this, 'remote');
     this.restoredSpec = writeSpec(
       this,
       RESTORE_RUN_ID,
@@ -431,7 +432,7 @@ Given(literal('PATH 上の ssh を呼び出し記録用スタブに置き換え�
 });
 
 Given(
-  literal('PATH 上の ssh を、起動引数を記録し stdout に "done" を出して終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している'),
+  literal('PATH 上の ssh を、起動引数を記録し、記録の置き場を確かめる接続(契約 prepare_form)には "relay-gate-record=yes"、実装の起動には "done" を stdout に出して終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している'),
   function () {
     stubs.installSsh(this, 'done');
     overrides(this).RAPID_CROSSCHECK_MODE = 'off';
@@ -440,7 +441,7 @@ Given(
 );
 
 Given(
-  literal('PATH 上の ssh を、起動引数を記録し終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している'),
+  literal('PATH 上の ssh を、起動引数を記録し、prepare_form には "relay-gate-record=yes" を出して、どれも終了コード 0 で終わるスタブに置き換え、環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=v2 を設定している'),
   function () {
     stubs.installSsh(this, 'record');
     overrides(this).RAPID_CROSSCHECK_MODE = 'off';
@@ -504,7 +505,7 @@ Given(
 
 Given(literal('facade/20260830T150000-JOB001-9b8c7d6e/execution-spec.json の parent_run_id が非 null で slots.green.mode が background である'), function () {
   const script = writeImpl(this, ['echo done', 'exit 0']);
-  stubs.installSsh(this, 'exec');
+  stubs.installSsh(this, 'remote');
   this.restoredSpec = writeSpec(
     this,
     RESTORE_RUN_ID,
@@ -658,8 +659,10 @@ Then(literal('終了コード 6 で終了し、exitcode.txt は "6"、stderr.log
   assertExit(this, 6);
   assert.equal(resultText(this, 'exitcode.txt'), '6\n');
   assertStderrLogLine(this, `error: ssh failed host=127.0.0.1 user=${this.sshUser} exit_code=6`);
-  assertResultFiles(this);
-  assert.equal(stubs.sshCalls(this).length, 1, 'ssh should be invoked once');
+  assert.equal(resultText(this, 'started-at.txt'), null);
+  assert.equal(resultText(this, 'stdout.log'), '');
+  // 記録の置き場を確かめる接続の失敗なので、実装の起動へは進まない
+  assert.deepEqual([stubs.allSshCalls(this).length, stubs.sshCalls(this).length], [1, 0]);
 });
 
 Then(literal('stdout.log に "2" と "p2 p3" が含まれる'), function () {
@@ -753,27 +756,30 @@ Then(literal('green/ に started-at.txt stdout.log stderr.log exitcode.txt が�
 
 Then(
   literal(
-    '終了コード 0 で終了し、ssh スタブは 1 回だけ呼ばれ、記録した起動引数は先頭から順に "-n"、"-o"、"BatchMode=yes"、"batch@host-green-01" で、その次の引数に "cd /var/app/work && /opt/app/bin/job001.sh" が含まれる("-n" と "-o BatchMode=yes" のほかにオプションは無い)',
+    '終了コード 0 で終了し、実装の起動の ssh は 1 回だけで、その前に prepare_form の ssh が 1 回あり、どちらも記録した起動引数は先頭から順に "-n"、"-o"、"BatchMode=yes"、"-o"、"ConnectTimeout=30"、"-o"、"ServerAliveInterval=15"、"-o"、"ServerAliveCountMax=4"、"batch@host-green-01" で、実装の起動の ssh の次の引数に "/var/app/work" と "/opt/app/bin/job001.sh" が含まれる(ほかにオプションは無い。記録の片づけの ssh は数えない)',
   ),
   function () {
     assertExit(this, 0);
-    const calls = stubs.sshCalls(this);
-    assert.equal(calls.length, 1, `ssh should be invoked once\n${JSON.stringify(calls)}`);
-    assert.deepEqual(calls[0].slice(0, 4), ['-n', '-o', 'BatchMode=yes', 'batch@host-green-01']);
-    assert.equal(calls[0].length, 5, `no other option should be passed\n${JSON.stringify(calls[0])}`);
-    assert.ok(calls[0][4].includes('cd /var/app/work && /opt/app/bin/job001.sh'), calls[0][4]);
+    const calls = stubs.allSshCalls(this).filter((args) => sshStub.purposeOf(args) !== 'cleanup');
+    assert.deepEqual(calls.map(sshStub.purposeOf), ['prepare', 'launch']);
+    for (const args of calls) {
+      assert.deepEqual(args.slice(0, -1), [...sshStub.OPTIONS, 'batch@host-green-01']);
+    }
+    const command = calls[1].at(-1);
+    assert.ok(command.includes('/var/app/work') && command.includes('/opt/app/bin/job001.sh'), command);
   },
 );
 
-Then(literal('終了コード 0 で終了し、ssh スタブは 1 回だけ呼ばれ、記録した起動引数の接続先は "batch@host-green-01" である'), function () {
+Then(literal('終了コード 0 で終了し、実装の起動の ssh は 1 回だけで、記録したすべての ssh の接続先は "batch@host-green-01" である'), function () {
   assertExit(this, 0);
-  const calls = stubs.sshCalls(this);
-  assert.equal(calls.length, 1, `ssh should be invoked once\n${JSON.stringify(calls)}`);
-  assert.equal(calls[0][3], 'batch@host-green-01');
+  assert.equal(stubs.sshCalls(this).length, 1);
+  for (const args of stubs.allSshCalls(this)) {
+    assert.equal(args.at(-2), 'batch@host-green-01');
+  }
 });
 
 Then(literal('記録した起動引数のどれにも "prod-key" は含まれず、"-i" の引数も無い'), function () {
-  const args = stubs.sshCalls(this)[0];
+  const args = stubs.allSshCalls(this).flat();
   assert.deepEqual(
     args.filter((arg) => arg.includes('prod-key') || arg === '-i'),
     [],
@@ -1057,3 +1063,219 @@ Then(literal('実装のプロセスグループに 1 つも残らなくなるま
   assert.ok(fs.existsSync(blueFile(this, 'aborted.txt')), dump(this));
   assert.ok(fs.existsSync(`${this.implScript}.cleaned`), 'the implementation should finish its cleanup without KILL');
 });
+
+// ---- SSH の接続の記録と切断(接続先の代わりは ssh のスタブ) ----
+
+// blue(foreground)の行を SSH 実行にする
+function writeBlueSshMap(world) {
+  writeMap(world, 'blue', HEADER_7, `JOB001,host-blue-01,batch,${implWorkDir(world)},${world.implScript},[],60`);
+}
+
+// blue(foreground)の runner を起動し、終わるのを待たない
+function startBlueRunner(world, runId = RUN_ID, umask = '022') {
+  fs.mkdirSync(path.join(runDir(world, runId), 'blue'), { recursive: true });
+  world.lastInvocation = { args: [], runId, role: 'blue' };
+  const runner = spawn(
+    'bash',
+    ['-c', 'umask "$1"; shift; exec "$@"', 'launch', umask, STANDARD_RUNNER, '--run-id', runId, '--job-id', 'JOB001', '--role', 'blue', '--mode', 'foreground'],
+    { cwd: world.workDir, env: runnerEnv(world, 'blue', false), stdio: 'ignore', detached: true },
+  );
+  world.runner = runner;
+  world.runnerExited = new Promise((resolve) => runner.on('exit', (status) => resolve(status)));
+}
+
+async function runBlueRunner(world, runId, umask) {
+  startBlueRunner(world, runId, umask);
+  world.result = { status: await world.runnerExited, stdout: '', stderr: '' };
+}
+
+// 実装の起動の回数を <script>.starts に残す
+const COUNT_START = 'echo "$$" >>"$0.starts"';
+
+function implStarts(world) {
+  return fs.readFileSync(`${world.implScript}.starts`, 'utf8').trimEnd().split('\n').length;
+}
+
+function remoteRecord(world, name) {
+  return sshStub.recordFile(stubs.sshRecord(world), RUN_ID, 'blue', name);
+}
+
+// SSH 先で、合図まで続く実装を動かし始める
+function startRemoteImpl(world) {
+  writeImpl(world, [COUNT_START, 'until [ -e "$0.go" ]; do sleep 0.1; done', 'exit 0']);
+  stubs.installSsh(world, 'remote');
+  writeBlueSshMap(world);
+  startBlueRunner(world);
+  waitUntil(() => implExecuted(world) && fs.existsSync(remoteRecord(world, 'pid')), 'the remote implementation to start');
+  world.implPid = Number(fs.readFileSync(remoteRecord(world, 'pid'), 'utf8').split(' ')[0]);
+}
+
+When(literal('runner が foreground で実装を起動する'), async function () {
+  await runBlueRunner(this, RUN_ID, '027');
+});
+
+// ---- runner は起動後に SSH が切れたらつなぎ直さずに結果不明にする ----
+
+Given(
+  literal('PATH 上の ssh を、prepare_form には "relay-gate-record=yes" を出し、実装の起動では "part" を出して 255 で終わるスタブに置き換えている'),
+  function () {
+    writeImpl(this, ['exit 0']);
+    stubs.installSsh(this, 'body', { body: ['echo part', 'exit 255'] });
+    writeBlueSshMap(this);
+  },
+);
+
+Then(
+  literal('終了コード 6 で終了し、outcome.txt は "result-unknown" の 1 行、stdout.log は "part" で、ssh の起動は prepare_form と実装の起動の 2 回だけである'),
+  function () {
+    assertExit(this, 6);
+    assert.equal(resultText(this, 'outcome.txt'), 'result-unknown\n');
+    assert.equal(resultText(this, 'stdout.log'), 'part\n');
+    assert.deepEqual(stubs.allSshCalls(this).map(sshStub.purposeOf), ['prepare', 'launch']);
+  },
+);
+
+// ---- 実装の動く環境は直接起動したときと変わらない ----
+
+function givenUmaskImpl(world, remote) {
+  writeImpl(world, ['umask', ': >made.txt']);
+  stubs.installSsh(world, 'remote');
+  if (remote) {
+    writeBlueSshMap(world);
+  } else {
+    writeMap(world, 'blue', HEADER_7, `JOB001,,,${implWorkDir(world)},${world.implScript},[],60`);
+  }
+  world.remoteImpl = remote;
+}
+
+Given(literal('SSH 実行 の実装が、自分の umask を標準出力へ書き、作業ディレクトリに made.txt を作る'), function () {
+  givenUmaskImpl(this, true);
+});
+
+Given(literal('ローカル実行 の実装が、自分の umask を標準出力へ書き、作業ディレクトリに made.txt を作る'), function () {
+  givenUmaskImpl(this, false);
+});
+
+Then(literal('stdout.log の umask と made.txt の権限は、`cd work_dir && script` を同じ方法で直接実行したときと同じである'), function () {
+  assertExit(this, 0);
+  assert.equal(stubs.sshCalls(this).length, this.remoteImpl ? 1 : 0);
+  const made = path.join(implWorkDir(this), 'made.txt');
+  const mode = fs.statSync(made).mode;
+  fs.rmSync(made);
+  const direct = spawnSync('bash', ['-c', `umask 027; cd '${implWorkDir(this)}' && '${this.implScript}'`], { encoding: 'utf8' });
+  assert.equal(resultText(this, 'stdout.log'), direct.stdout);
+  assert.equal(mode, fs.statSync(made).mode);
+});
+
+// ---- 実行中に接続先が再起動したら結果不明とする ----
+
+Given(literal('SSH 先で実装が実行中である'), function () {
+  startRemoteImpl(this);
+});
+
+When(literal('接続先が再起動し、ssh が 255 で終わる'), async function () {
+  sshStub.cut(stubs.sshRecord(this));
+  this.result = { status: await this.runnerExited, stdout: '', stderr: '' };
+  process.kill(-this.implPid, 'SIGKILL');
+});
+
+Then(literal('runner はつなぎ直さずに outcome.txt=result-unknown と exitcode.txt=6 を公開する'), function () {
+  assertExit(this, 6);
+  assert.equal(resultText(this, 'outcome.txt'), 'result-unknown\n');
+  assert.equal(resultText(this, 'exitcode.txt'), '6\n');
+  assert.deepEqual(stubs.allSshCalls(this).map(sshStub.purposeOf), ['prepare', 'launch']);
+});
+
+// ---- 記録を残せない接続先でも実装を 2 回起動しない ----
+
+Given(literal('接続先に setsid が無く、実装は 127 で終わる'), function () {
+  writeImpl(this, [COUNT_START, 'exit 127']);
+  stubs.installSsh(this, 'remote', { noRecord: true });
+  writeBlueSshMap(this);
+});
+
+Then(literal('実装は記録なしの形で 1 回だけ起動され、exitcode.txt は 127 である'), function () {
+  assertExit(this, 127);
+  assert.equal(resultText(this, 'exitcode.txt'), '127\n');
+  assert.equal(implStarts(this), 1);
+  assert.equal(stubs.sshCalls(this)[0].at(-1), `cd ${implWorkDir(this)} && ${this.implScript}`);
+  assertLogged(this, `WARN remote implementation record is not available run_id=${RUN_ID} role=blue host=host-blue-01`);
+});
+
+When(literal('同じ接続先で実行中に ssh が 255 で終わる'), async function () {
+  // 2 回目の run(別の run_id)。実装は合図まで続く
+  writeImpl(this, [COUNT_START, 'echo "$$" >"$0.pid"', 'until [ -e "$0.go" ]; do sleep 0.1; done']);
+  fs.rmSync(`${this.implScript}.starts`);
+  startBlueRunner(this, RESTORE_RUN_ID);
+  waitUntil(() => fs.existsSync(`${this.implScript}.pid`), 'the implementation to start');
+  sshStub.cut(stubs.sshRecord(this));
+  this.result = { status: await this.runnerExited, stdout: '', stderr: '' };
+});
+
+Then(literal('exitcode.txt は 6 で、実装はもう一度起動されない'), function () {
+  letImplFinish(this);
+  assertExit(this, 6);
+  assert.equal(resultText(this, 'exitcode.txt'), '6\n');
+  assert.equal(resultText(this, 'outcome.txt'), 'result-unknown\n');
+  assert.equal(implStarts(this), 1);
+});
+
+// ---- 記録の置き場を確かめる接続に失敗したら起動前の失敗とする ----
+
+Given(literal('foreground の接続先へ ssh がつながらない'), function () {
+  writeImpl(this, ['exit 0']);
+  stubs.installSsh(this, 'refuse');
+  writeBlueSshMap(this);
+  writeMap(this, 'green', HEADER_7, `JOB001,,,${implWorkDir(this)},${this.implScript},[],60`);
+});
+
+When(literal('runner が foreground で実装を起動しようとする'), async function () {
+  await runBlueRunner(this);
+});
+
+Then(
+  literal('exitcode.txt は 6 で、started-at.txt は無く、検証の受け持ちは green を起動せずに skipped.txt へ "reason=foreground-not-started" を残す'),
+  function () {
+    assertExit(this, 6);
+    assert.equal(resultText(this, 'exitcode.txt'), '6\n');
+    assert.equal(resultText(this, 'started-at.txt'), null);
+    const flags = ['BLUE_MODE=foreground', 'BLUE_IMPL=v1', `BLUE_RUNNER=${STANDARD_RUNNER}`, 'GREEN_MODE=background', 'GREEN_IMPL=v2', `GREEN_RUNNER=${STANDARD_RUNNER}`, 'RAPID_CROSSCHECK_MODE=off'];
+    fs.writeFileSync(path.join(this.configDir, 'feature-flag.env'), `${flags.join('\n')}\n`);
+    const proc = spawnSync(path.join(FACADE_HOME, 'bin', 'facade.sh'), ['--run-id', RUN_ID, '--only', 'background', 'JOB001'], {
+      cwd: this.workDir, encoding: 'utf8', env: runnerEnv(this, 'blue', false),
+    });
+    assert.equal(proc.status, 0, proc.stderr);
+    assert.equal(fs.readFileSync(path.join(runDir(this, RUN_ID), 'green', 'skipped.txt'), 'utf8'), 'reason=foreground-not-started\n');
+    assert.equal(implExecuted(this), false);
+  },
+);
+
+// ---- 同じ run の再起動で前の実装が動いていれば起動しない ----
+
+Given(literal('runner が消え、SSH 先の記録に pid があって実装は動き続けており、exitcode.txt は無い'), async function () {
+  startRemoteImpl(this);
+  this.runner.kill('SIGKILL');
+  await this.runnerExited;
+  assert.ok(groupAlive(this.implPid));
+  assert.equal(resultText(this, 'exitcode.txt'), null);
+});
+
+When(literal('同じ run_id / role で runner を通常起動する'), async function () {
+  await runBlueRunner(this);
+});
+
+Then(
+  literal(
+    '実装は新しく起動されず、runner は待たずに outcome.txt=result-unknown と exitcode.txt=6 を公開し、SSH 先の実装は動き続けて接続先の記録に終了コードを残す',
+  ),
+  function () {
+    assertExit(this, 6);
+    assert.equal(resultText(this, 'outcome.txt'), 'result-unknown\n');
+    assert.equal(resultText(this, 'exitcode.txt'), '6\n');
+    assert.equal(implStarts(this), 1);
+    assert.ok(groupAlive(this.implPid));
+    letImplFinish(this);
+    waitUntil(() => fs.existsSync(remoteRecord(this, 'exitcode')), 'the remote exitcode record');
+    assert.equal(fs.readFileSync(remoteRecord(this, 'exitcode'), 'utf8'), '0\n');
+  },
+);

@@ -38,6 +38,8 @@ fi
 source "$RUNNER_RESULT_SRC_DIR/domain/execution_spec_reader.sh"
 # shellcheck source=../domain/slot_execution.sh
 source "$RUNNER_RESULT_SRC_DIR/domain/slot_execution.sh"
+# shellcheck source=../domain/remote_record.sh
+source "$RUNNER_RESULT_SRC_DIR/domain/remote_record.sh"
 # shellcheck source=../gateway/pause.sh
 source "$RUNNER_RESULT_SRC_DIR/gateway/pause.sh"
 # shellcheck source=../gateway/implementation_process.sh
@@ -69,6 +71,9 @@ source "$RUNNER_RESULT_SRC_DIR/usecase/runner_restore.sh"
 RUNNER_RESULT_RAPID_MODE_OFF="off"
 RUNNER_RESULT_RAPID_ENV_FILE="rapid-crosscheck.env"
 
+# SSH が切れたときに、stderr.log の末尾へ足す行
+RUNNER_RESULT_WARN_DISCONNECTED="warn: output may be incomplete after ssh disconnect"
+
 # runner が終える値(3 ファイルを公開したときは exitcode.txt と同じ値)
 RUNNER_RESULT_EXIT_CODE=""
 # TERM / INT を受けたか(標準の slot runner の trap が true にする。ライブラリは trap を設定しない)
@@ -97,6 +102,68 @@ runner_result_write_failed() {
   execution_log_write "$RUNNER_RESOLVE_LOG_RUN_ID" ERROR "runner result write failed run_id=$RUNNER_RESOLVE_LOG_RUN_ID role=$1 path: $CLI_FIELD_SAFE_TEXT"
   RUNNER_RESULT_EXIT_CODE="$RUNNER_RESOLVE_EXIT_EXECUTION_ERROR"
   return "$RUNNER_RESOLVE_EXIT_EXECUTION_ERROR"
+}
+
+# 接続先に実装の記録を残せるか(yes … 残す / no … 残せない / 空 … SSH でない、または確かめていない)
+RUNNER_RESULT_REMOTE_RECORD=""
+# 記録の片づけの接続を打ち切る秒数(仮置き)と、停止の接続に足す秒数(止める側は STOP_TIMEOUT_SEC + 30 秒で待つのをやめる)
+RUNNER_RESULT_REMOTE_CLEANUP_LIMIT_SEC=10
+RUNNER_RESULT_REMOTE_STOP_MARGIN_SEC=20
+
+# 実装を起動する前に、接続先が記録を残せるかを確かめる(契約 shared_rules.remote_record.steps の 1 と 2)
+# 引数: run_id role mode parent_run_id role_dir shown_host shown_user
+# 戻り値: 0 … 起動してよい(RUNNER_RESULT_REMOTE_RECORD)/ 非 0 … 起動しない(runner は RUNNER_RESULT_EXIT_CODE で終える)
+runner_result_prepare_remote() {
+  local run_id="$1" role="$2" mode="$3" parent_run_id="$4" role_dir="$5" shown_host="$6" shown_user="$7"
+  local log_run_id="$RUNNER_RESOLVE_LOG_RUN_ID" capture status=0 line
+  local -a lines=()
+  capture="$(mktemp "${TMPDIR:-/tmp}/relay-gate-ssh.XXXXXX" 2>/dev/null)" || capture=/dev/null
+  if ssh_adapter_is_available; then
+    remote_record_prepare_form "$run_id" "$role"
+    ssh_adapter_run 0 "$capture" "$EXECUTION_TARGET_USER" "$EXECUTION_TARGET_HOST" "$REMOTE_RECORD_COMMAND" || status=$?
+  else
+    status="$SLOT_EXECUTION_SSH_OWN_FAILURE"
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    lines+=("$line")
+  done <"$capture"
+  [ "$capture" = /dev/null ] || rm -f -- "$capture" 2>/dev/null || true
+  if slot_execution_is_ssh_failure "$status"; then
+    # 実装は起動していない(started-at.txt も書かない)。stderr.log は、ssh が出した原因、error 行の順
+    RUNNER_RESULT_EXIT_CODE="$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
+    line="ssh failed host=$shown_host user=$shown_user exit_code=$RUNNER_RESULT_EXIT_CODE"
+    execution_log_write "$log_run_id" ERROR "$line"
+    if ! filesystem_adapter_publish_failure "$role_dir" "$RUNNER_RESULT_EXIT_CODE" ${lines[@]+"${lines[@]}"} "error: $line"; then
+      runner_result_write_failed "$role" "$role_dir"
+      return
+    fi
+    execution_log_write "$log_run_id" INFO \
+      "runner result published run_id=$log_run_id role=$role exit_code=$RUNNER_RESULT_EXIT_CODE status=$SLOT_EXECUTION_STATUS_FAILED"
+    if [ "$RUNNER_RESULT_RAPID_ACTIVE" = true ]; then
+      runner_result_update_management_db "$run_id" "$role" "$mode" "$parent_run_id" "$SLOT_EXECUTION_STATUS_FAILED" "$RUNNER_RESULT_EXIT_CODE"
+    fi
+    return 1
+  fi
+  if ssh_adapter_output_has "$REMOTE_RECORD_LINE_EXISTS"; then
+    # 同じ run の再起動: 前の実装の終わりを待たず、起動もせずに結果不明とする
+    runner_result_settle_previous "$role" "$role_dir"
+    return
+  fi
+  RUNNER_RESULT_REMOTE_RECORD=no
+  if ssh_adapter_output_has "$REMOTE_RECORD_LINE_YES"; then
+    RUNNER_RESULT_REMOTE_RECORD=yes
+  else
+    execution_log_write "$log_run_id" WARN "remote implementation record is not available run_id=$log_run_id role=$role host=$shown_host"
+  fi
+}
+
+# 結果を受け取り終えた実装の記録を、接続先から消す(消せなくても結果は変えない)
+# 引数: run_id role
+runner_result_cleanup_remote() {
+  remote_record_cleanup_form "$1" "$2"
+  if ! ssh_adapter_run "$RUNNER_RESULT_REMOTE_CLEANUP_LIMIT_SEC" /dev/null "$EXECUTION_TARGET_USER" "$EXECUTION_TARGET_HOST" "$REMOTE_RECORD_COMMAND"; then
+    execution_log_write "$RUNNER_RESOLVE_LOG_RUN_ID" WARN "remote implementation record is not removed run_id=$RUNNER_RESOLVE_LOG_RUN_ID role=$2"
+  fi
 }
 
 # rapid-crosscheck.env の RAPID_DB_CONN_REF(管理 DB 接続の参照名)を読む。検査の順と文言は facade.sh と同じ
@@ -218,11 +285,12 @@ runner_result_stop_is_requested() {
   [ "$RUNNER_RESULT_STOP_SIGNALED" = true ] || { runner_resolve_records_are_enabled && run_state_repo_stop_is_requested "$1"; }
 }
 
-# 起動した実装を止める(契約 shared_rules.stop_processing.steps)。SSH 先の処理は、手元の ssh を止めるだけで、止まったことを確かめられない
-# 引数: role_dir recorded(true … 包むシェルの記録がある)
+# 起動した実装を止める(契約 shared_rules.stop_processing.steps)。SSH 先の実装は、記録があれば別の接続から止めて確かめる。
+# 記録が無ければ、手元の ssh を止めるだけで、止まったことを確かめられない
+# 引数: role_dir recorded(true … 手元の包むシェルの記録がある) run_id role
 # 戻り値: 0 … 止まったことを確かめた / 1 … 確かめられない
 runner_result_stop_implementation() {
-  local role_dir="$1" recorded="$2" group="$IMPLEMENTATION_PROCESS_PID" start="" tries
+  local role_dir="$1" recorded="$2" group="$IMPLEMENTATION_PROCESS_PID" start="" tries confirmed=1
   if [ "$recorded" = true ]; then
     # 起動の直後は、包むシェルがまだ番号を書いていないことがある
     for ((tries = 0; tries < 20; tries++)); do
@@ -237,8 +305,21 @@ runner_result_stop_implementation() {
     group="$IMPLEMENTATION_PROCESS_GROUP"
     start="$IMPLEMENTATION_PROCESS_START_TIME"
   fi
-  implementation_process_stop_group "$group" "$start" "$JOB_RUNTIME_STOP_TIMEOUT_SEC" || return 1
-  [ "$EXECUTION_TARGET_EXEC" != "$JOB_MAP_EXEC_SSH" ]
+  if [ "$EXECUTION_TARGET_EXEC" = "$JOB_MAP_EXEC_SSH" ]; then
+    if [ "$RUNNER_RESULT_REMOTE_RECORD" = yes ]; then
+      remote_record_stop_form "$3" "$4" "$JOB_RUNTIME_STOP_TIMEOUT_SEC"
+      ssh_adapter_run "$((JOB_RUNTIME_STOP_TIMEOUT_SEC + RUNNER_RESULT_REMOTE_STOP_MARGIN_SEC))" /dev/null \
+        "$EXECUTION_TARGET_USER" "$EXECUTION_TARGET_HOST" "$REMOTE_RECORD_COMMAND" || true
+      if ssh_adapter_output_has "$REMOTE_RECORD_LINE_STOPPED"; then
+        confirmed=0
+        # 止まるまでの出力が届き終わるのを、少しだけ待つ
+        implementation_process_wait 3 || true
+      fi
+    fi
+    implementation_process_stop_group "$group" "" 1 || true
+    return "$confirmed"
+  fi
+  implementation_process_stop_group "$group" "$start" "$JOB_RUNTIME_STOP_TIMEOUT_SEC"
 }
 
 # 停止の要求を受けた実装を止めて、結果を残す(停止を確かめた … aborted.txt、確かめられない … outcome.txt と exitcode.txt=6)
@@ -249,7 +330,7 @@ runner_result_stop() {
   local log_run_id="$RUNNER_RESOLVE_LOG_RUN_ID" status="$SLOT_EXECUTION_STATUS_ABORTED" outcome="$OPERATOR_STATUS_ABORTED" published=true
   RUNNER_RESULT_EXIT_CODE="$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
   execution_log_write "$log_run_id" WARN "stop requested run_id=$log_run_id role=$role"
-  if ! runner_result_stop_implementation "$role_dir" "$recorded"; then
+  if ! runner_result_stop_implementation "$role_dir" "$recorded" "$run_id" "$role"; then
     outcome="$OPERATOR_STATUS_STOP_UNCONFIRMED"
     status="$SLOT_EXECUTION_STATUS_FAILED"
   fi
@@ -324,9 +405,10 @@ runner_result_settle_previous() {
 execute_implementation() {
   local script="$1" run_id="$2" role="$3" mode="$4" parent_run_id="${5:-}"
   local role_dir log_run_id exit_code shown_host="" shown_user="" shown_work_dir shown_script record_dir="" work_dir="" kind=local
-  local stdout_file=- stderr_file=- lock_fd="${RELAY_GATE_RUNNING_LOCK_FD:-}" keep_records=true recorded=false warning
+  local stdout_file=- stderr_file=- lock_fd="${RELAY_GATE_RUNNING_LOCK_FD:-}" keep_records=true recorded=false warning outcome=""
   local -a command=()
   RUNNER_RESULT_EXIT_CODE=""
+  RUNNER_RESULT_REMOTE_RECORD=""
   IMPLEMENTATION_PROCESS_CLOSE_FDS=()
   runner_resolve_open_log "$script" "$run_id"
   log_run_id="$RUNNER_RESOLVE_LOG_RUN_ID"
@@ -343,11 +425,21 @@ execute_implementation() {
   shown_work_dir="$CLI_FIELD_SAFE_TEXT"
   cli_field_safe_text "$EXECUTION_TARGET_SCRIPT"
   shown_script="$CLI_FIELD_SAFE_TEXT"
+  if [ "$EXECUTION_TARGET_EXEC" = "$JOB_MAP_EXEC_SSH" ]; then
+    kind=ssh
+    cli_field_safe_text "$EXECUTION_TARGET_HOST"
+    shown_host="$CLI_FIELD_SAFE_TEXT"
+    cli_field_safe_text "$EXECUTION_TARGET_USER"
+    shown_user="$CLI_FIELD_SAFE_TEXT"
+  fi
 
   if [ "$keep_records" = true ]; then
     if [ -e "$role_dir/$IMPLEMENTATION_PROCESS_RECORD_FILE" ]; then
       runner_result_settle_previous "$role" "$role_dir"
       return
+    fi
+    if [ "$kind" = ssh ]; then
+      runner_result_prepare_remote "$run_id" "$role" "$mode" "$parent_run_id" "$role_dir" "$shown_host" "$shown_user" || return
     fi
     # 停止の要求が起動の前に届いていれば、実装を起動せずに中断とする
     if runner_result_stop_is_requested "$role_dir"; then
@@ -365,24 +457,20 @@ execute_implementation() {
     stderr_file="$RUNNER_RESULT_REPO_STDERR_TMP"
   fi
 
-  if [ "$EXECUTION_TARGET_EXEC" = "$JOB_MAP_EXEC_SSH" ]; then
-    kind=ssh
+  if [ "$kind" = ssh ]; then
     # SSH では runner だけが running.lock を持つ(手元の ssh には渡さない)
     if [ -n "$lock_fd" ]; then
       IMPLEMENTATION_PROCESS_CLOSE_FDS=("$lock_fd")
       lock_fd=""
     fi
-    cli_field_safe_text "$EXECUTION_TARGET_HOST"
-    shown_host="$CLI_FIELD_SAFE_TEXT"
-    cli_field_safe_text "$EXECUTION_TARGET_USER"
-    shown_user="$CLI_FIELD_SAFE_TEXT"
-    slot_execution_remote_command "$EXECUTION_TARGET_WORK_DIR" "$EXECUTION_TARGET_SCRIPT" ${ARGUMENT_LIST[@]+"${ARGUMENT_LIST[@]}"}
-    ssh_adapter_build_argv "$EXECUTION_TARGET_USER" "$EXECUTION_TARGET_HOST" "$SLOT_EXECUTION_REMOTE_COMMAND"
-    command=("${SSH_ADAPTER_ARGV[@]}")
-    if ! ssh_adapter_is_available; then
-      # ssh が PATH に無い: 何も出力せずに失敗するコマンドに替えて、下の SSH の失敗の扱いに合流させる
-      command=(sh -c 'exit 127')
+    if [ "$RUNNER_RESULT_REMOTE_RECORD" = yes ]; then
+      remote_record_launch_form "$run_id" "$role" "$EXECUTION_TARGET_WORK_DIR" "$EXECUTION_TARGET_SCRIPT" ${ARGUMENT_LIST[@]+"${ARGUMENT_LIST[@]}"}
+      ssh_adapter_build_argv "$EXECUTION_TARGET_USER" "$EXECUTION_TARGET_HOST" "$REMOTE_RECORD_COMMAND"
+    else
+      slot_execution_remote_command "$EXECUTION_TARGET_WORK_DIR" "$EXECUTION_TARGET_SCRIPT" ${ARGUMENT_LIST[@]+"${ARGUMENT_LIST[@]}"}
+      ssh_adapter_build_argv "$EXECUTION_TARGET_USER" "$EXECUTION_TARGET_HOST" "$SLOT_EXECUTION_REMOTE_COMMAND"
     fi
+    command=("${SSH_ADAPTER_ARGV[@]}")
     execution_log_write "$log_run_id" INFO \
       "ssh exec started run_id=$log_run_id role=$role host=$shown_host user=$shown_user work_dir=$shown_work_dir script=$shown_script"
   else
@@ -423,14 +511,17 @@ execute_implementation() {
       execution_log_write "$log_run_id" WARN "implementation record is not written run_id=$log_run_id role=$role"
     fi
   fi
-  # ssh を起動できない(PATH に無い)ときも SSH の失敗として扱う
-  if [ "$kind" = ssh ] && { slot_execution_is_ssh_failure "$exit_code" || ! ssh_adapter_is_available; }; then
-    # SSH の失敗は実行エラー 6(ssh 自身の 255 を読み替える)。原因の 1 行を stderr.log の末尾に足す。
-    # 起動の前の失敗と起動した後の切断の区別(結果不明)は、接続先に記録を残す段で行う
+  # 起動の ssh が 255 で終わったら、切断か実装自身の 255 かを区別できない。つなぎ直さずに結果不明とする
+  if [ "$kind" = ssh ] && slot_execution_is_ssh_failure "$exit_code"; then
+    outcome="$SLOT_EXECUTION_OUTCOME_RESULT_UNKNOWN"
     exit_code="$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
+    execution_log_write "$log_run_id" WARN "ssh disconnected; result unknown run_id=$log_run_id role=$role host=$shown_host user=$shown_user"
     if [ "$keep_records" = false ]; then
-      printf '%s\n' "error: ssh failed host=$shown_host user=$shown_user exit_code=$exit_code" >&2
-    elif ! runner_result_repo_append_stderr "$role_dir" "error: ssh failed host=$shown_host user=$shown_user exit_code=$exit_code"; then
+      printf '%s\n' "$RUNNER_RESULT_WARN_DISCONNECTED" >&2
+      operator_status_line "$outcome" "$log_run_id"
+      printf '%s\n' "$OPERATOR_STATUS_LINE" >&2
+    elif ! runner_result_repo_append_stderr "$role_dir" "$RUNNER_RESULT_WARN_DISCONNECTED" \
+      || ! run_state_repo_publish_outcome "$role_dir" "$outcome"; then
       runner_result_write_failed "$role" "$role_dir"
       return
     fi
@@ -442,7 +533,7 @@ execute_implementation() {
   fi
 
   # 3 ファイルを確定名へ公開する(stdout.log → stderr.log → exitcode.txt。exitcode.txt の存在が完備の合図)
-  if ! runner_result_repo_publish "$role_dir" "$exit_code"; then
+  if [ -z "$outcome" ] && ! runner_result_repo_publish "$role_dir" "$exit_code"; then
     runner_result_write_failed "$role" "$role_dir" || true
     # 本番は、記録を残せなくても実装の終了コードで終わる(契約 shared_rules.unwritable_artifact_root.during_run)
     if [ "$mode" = foreground ]; then
@@ -450,12 +541,15 @@ execute_implementation() {
     fi
     return 1
   fi
-  # 状態導出規則: 公開した exitcode.txt の値で決まる(中止後に終了した場合も exitcode.txt を優先する)
+  # 管理 DB には公開した exitcode.txt の値で決まる状態を書く(中止後に終了した場合も exitcode.txt を優先する。結果不明の 6 は FAILED)
   judge_slot_status true "$exit_code" false
   execution_log_write "$log_run_id" INFO "runner result published run_id=$log_run_id role=$role exit_code=$exit_code status=$SLOT_EXECUTION_STATUS"
 
   if [ "$RUNNER_RESULT_RAPID_ACTIVE" = true ]; then
     runner_result_update_management_db "$run_id" "$role" "$mode" "$parent_run_id" "$SLOT_EXECUTION_STATUS" "$exit_code"
+  fi
+  if [ "$RUNNER_RESULT_REMOTE_RECORD" = yes ] && [ -z "$outcome" ]; then
+    runner_result_cleanup_remote "$run_id" "$role"
   fi
   return 0
 }

@@ -38,6 +38,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const h = require('./support/facade-harness');
 const live = require('./support/live-run');
+const sshStub = require('../../../facade/features/steps/support/ssh-stub');
 
 const { literal } = h;
 
@@ -675,7 +676,8 @@ Then(literal('facade/<run_id>/green/ に stdout.log(空) stderr.log exitcode.txt
 Then(literal('exitcode.txt の内容は "6" であり runner の終了コードも 6 である'), function () {
   assert.equal(resultText(this, 'green', 'exitcode.txt'), '6\n', dump(this));
   assert.equal(this.eirRun.status, 6, `exit code\n${dump(this)}`);
-  assert.equal(h.sshCalls(this).length, 1, 'ssh should be invoked once');
+  // 記録の置き場を確かめる接続の失敗なので、実装の起動へは進まない
+  assert.deepEqual([h.allSshCalls(this).length, h.sshCalls(this).length], [1, 0]);
 });
 
 Then(literal('stderr.log に "error: ssh failed host=host-unreachable user=batch exit_code=6" が含まれる'), function () {
@@ -707,7 +709,7 @@ Then(literal('SSH 接続先は host-green-01 であり、実行ログに "job ma
   assert.equal(this.pesDirect.status, 0, `exit code\n${dump(this)}`);
   const calls = h.sshCalls(this);
   assert.equal(calls.length, 1, `ssh should be invoked once\n${dump(this)}`);
-  assert.equal(calls[0][3], 'batch@host-green-01');
+  assert.equal(calls[0].at(-2), 'batch@host-green-01');
   assert.deepEqual(logEntries(this, RESTORE_RUN_ID).filter((entry) => entry.includes('job map')), [], dump(this));
   assert.ok(implExecuted(this), 'the implementation should be executed');
   assertResultFiles(this, 'green');
@@ -748,7 +750,7 @@ Then(
     // ssh が呼ばれたのは green の 1 回だけ。blue はローカル実行(実行ログ)で、facade と同じホスト・作業ディレクトリで動いている
     const calls = h.sshCalls(this);
     assert.equal(calls.length, 1, `ssh should be invoked only for green\n${dump(this)}`);
-    assert.equal(calls[0][3], 'batch@host-green-01');
+    assert.equal(calls[0].at(-2), 'batch@host-green-01');
     assertLogged(this, `INFO local exec started run_id=${this.eirRunId} role=blue work_dir=${SPEC_WORK_DIR} script=${SPEC_SCRIPT}`);
     const lines = stdoutLines(this, 'blue');
     assert.equal(fs.realpathSync(lines[0]), fs.realpathSync(this.sandbox(SPEC_WORK_DIR)), dump(this));
@@ -770,9 +772,8 @@ Then(
     assert.equal(calls.length, 1, dump(this));
     // 起動引数は `-n -o BatchMode=yes <user>@<host> '<接続先のシェルへ渡す文字列>'` の 5 個。
     // 契約の起動形の残り(ServerAliveInterval など、切断に気づくための指定)は、SSH の切断を見分ける段で足す
-    assert.deepEqual(calls[0].slice(0, 4), ['-n', '-o', 'BatchMode=yes', 'batch@host-green-01']);
-    assert.equal(calls[0].length, 5, `no other option should be passed\n${JSON.stringify(calls[0])}`);
-    assert.equal(calls[0][4], `cd ${SPEC_WORK_DIR} && ${SPEC_SCRIPT}`);
+    assert.deepEqual(calls[0].slice(0, -1), [...sshStub.OPTIONS, 'batch@host-green-01']);
+    assert.ok(calls[0].at(-1).includes(`cd ${SPEC_WORK_DIR} && `) && calls[0].at(-1).endsWith(` ${SPEC_SCRIPT}`), calls[0].at(-1));
     assertResultFiles(this, 'green');
     assert.equal(resultText(this, 'green', 'exitcode.txt'), '0\n');
     // 接続先のホストの代わりで、実装が作業ディレクトリへ移ってから動いている
@@ -916,4 +917,80 @@ Then(
 Then(literal('run ディレクトリは作られず、green は起動されない'), function () {
   assert.deepEqual(fs.readdirSync(this.artifactRoot), []);
   assert.deepEqual(live.starts(this, 'green'), []);
+});
+
+// ---- SSH の接続の記録と切断(接続先の代わりは ssh のスタブ。仕様の秒数は、合図のファイルによる待ちへ読み替える) ----
+
+Given(literal('blue は foreground で、SSH 先の実装は 60 秒後に終了コード 0 で終わる'), function () {
+  live.startRemoteBlue(h, this, [live.WAIT_FOR_GO, 'exit 0']);
+});
+
+When(literal('起動の 10 秒後に接続が切れる'), async function () {
+  await live.cutRemote(h, this);
+});
+
+Then(
+  literal(
+    'runner はつなぎ直さずに終わり、exitcode.txt の内容は "6"、outcome.txt の内容は "result-unknown" で、stderr.log の末尾に "warn: output may be incomplete after ssh disconnect" がある',
+  ),
+  function () {
+    live.assertResultUnknown(this);
+    assert.ok(live.remoteBlueFile(this, 'stderr.log').endsWith('warn: output may be incomplete after ssh disconnect\n'));
+    assert.deepEqual(h.allSshCalls(this).map(sshStub.purposeOf), ['prepare', 'launch']);
+  },
+);
+
+Then(literal('SSH 先で実装は最後まで 1 回だけ動き、接続先の記録の exitcode は 0 である'), function () {
+  assert.equal(fs.existsSync(live.remoteRecord(h, this, 'exitcode')), false);
+  live.letFinish(this, 'blue');
+  live.waitUntil(() => fs.existsSync(live.remoteRecord(h, this, 'exitcode')), 'the remote exitcode record');
+  assert.equal(fs.readFileSync(live.remoteRecord(h, this, 'exitcode'), 'utf8'), '0\n');
+  assert.equal(live.starts(this, 'blue').length, 1);
+});
+
+Given(literal('JOB001 と引数 20260830 の前の foreground の実行が結果不明で終わり、SSH 先の実装はまだ動いている'), async function () {
+  // 1 つ目の実装は合図まで動き続け、2 つ目はすぐに終了コード 5 で終わる
+  live.startRemoteBlue(h, this, ['mkdir "$0.first" 2>/dev/null || exit 5', live.WAIT_FOR_GO, 'exit 3']);
+  await live.cutRemote(h, this);
+  live.assertResultUnknown(this);
+  sshStub.reconnect(h.sshRecordFile(this));
+});
+
+Then(literal('実装が起動され、終了コードは新しい実装の終了コードである'), function () {
+  assert.equal(fs.existsSync(live.remoteRecord(h, this, 'exitcode')), false, 'the first implementation should still be running');
+  assert.equal(live.starts(this, 'blue').length, 2);
+  assert.equal(this.secondResult.status, 5, this.secondResult.stderr);
+});
+
+Given(literal('blue は foreground で、SSH 先の実装は 10 分後に終わる'), function () {
+  live.startRemoteBlue(h, this, [live.WAIT_FOR_GO, 'exit 0']);
+});
+
+// 黙った途切れに気づくのは ssh 自身(ServerAliveInterval × ServerAliveCountMax)。スタブは、その時間が過ぎて 255 で終わった後を表す
+When(literal('起動の 10 秒後に、切断の知らせが届かないまま通信が途切れる'), async function () {
+  await live.cutRemote(h, this);
+});
+
+Then(literal('runner は約 60 秒で切断とみなし、outcome.txt の内容は "result-unknown"、終了コードは 6 である'), function () {
+  const value = (name) => Number(h.sshCalls(this)[0].find((arg) => arg.startsWith(`${name}=`)).split('=')[1]);
+  assert.equal(value('ServerAliveInterval') * value('ServerAliveCountMax'), 60);
+  live.assertResultUnknown(this);
+});
+
+Given(literal('blue は foreground で、SSH 先で実装とその子プロセスが実行中である'), function () {
+  live.startRemoteBlue(h, this, ['sleep 60 &', live.WAIT_FOR_GO]);
+  this.remoteGroup = Number(fs.readFileSync(live.remoteRecord(h, this, 'pid'), 'utf8').split(' ')[0]);
+  assert.ok(live.groupAlive(this.remoteGroup));
+});
+
+When(literal('relay-gate.sh に TERM を送る'), function () {
+  this.firstRun.child.kill('SIGTERM');
+});
+
+Then(literal('SSH 先の実装のプロセスグループが消え、aborted.txt が公開され、終了コードは 6 である'), async function () {
+  this.firstResult = await this.firstRun.done;
+  assert.equal(this.firstResult.status, 6, this.firstResult.stderr);
+  assert.equal(live.groupAlive(this.remoteGroup), false);
+  assert.notEqual(live.remoteBlueFile(this, 'aborted.txt'), null);
+  assert.equal(live.remoteBlueFile(this, 'exitcode.txt'), null);
 });

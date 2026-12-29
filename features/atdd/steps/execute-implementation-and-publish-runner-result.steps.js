@@ -31,6 +31,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const h = require('../../uc/steps/support/facade-harness');
 const live = require('../../uc/steps/support/live-run');
+const sshStub = require('../../../facade/features/steps/support/ssh-stub');
 
 const { literal } = h;
 
@@ -625,4 +626,51 @@ When(literal('facade が結果を確かめる'), { timeout: 60000 }, async funct
 
 Then(literal('終了コード 0 と実装の出力が返る'), function () {
   assert.deepEqual(this.result, { status: 0, stdout: 'first\nsecond\n', stderr: '' });
+});
+
+// ---- SPEC-003-02-2 / SPEC-003-02-5 / SPEC-017-01-2(接続先の代わりは ssh のスタブ。切断は合図のファイルで起こす) ----
+
+Given(literal('SSH 先で実装の実行中に接続が切れた'), function () {
+  live.startRemoteBlue(h, this, [live.WAIT_FOR_GO, 'exit 0']);
+});
+
+When(literal('runner が切断に気づく'), async function () {
+  await live.cutRemote(h, this);
+});
+
+Then(literal('つなぎ直さずに、終了コード 6 と結果不明を表す標準エラーの 1 行で終わり、実装は起動し直されていない'), function () {
+  live.assertResultUnknown(this);
+  assert.equal(h.allSshCalls(this).length, 2, 'only the record check and the launch should connect');
+  assert.equal(live.starts(this, 'blue').length, 1);
+});
+
+Given(literal('SSH の通信が黙って途切れた'), function () {
+  live.startRemoteBlue(h, this, [live.WAIT_FOR_GO, 'exit 0']);
+});
+
+// 気づくのは ssh 自身(ServerAliveInterval × ServerAliveCountMax)。スタブは、その時間が過ぎて 255 で終わった後を表す
+When(literal('一定の時間が過ぎる'), async function () {
+  await live.cutRemote(h, this);
+});
+
+Then(literal('切断とみなして結果不明で終わる'), function () {
+  const args = h.sshCalls(this)[0];
+  assert.ok(args.includes('ServerAliveInterval=15') && args.includes('ServerAliveCountMax=4'), JSON.stringify(args));
+  live.assertResultUnknown(this);
+});
+
+Given(literal('前回が結果不明で終わった'), async function () {
+  live.startRemoteBlue(h, this, ['mkdir "$0.first" 2>/dev/null || exit 5', live.WAIT_FOR_GO, 'exit 3']);
+  await live.cutRemote(h, this);
+  live.assertResultUnknown(this);
+  sshStub.reconnect(h.sshRecordFile(this));
+});
+
+When(literal('同じ JOB_ID と引数で起動する'), async function () {
+  this.secondResult = await h.startRelayGate(this, ['JOB001', '20260830']).done;
+});
+
+Then(literal('実装が起動される'), function () {
+  assert.equal(live.starts(this, 'blue').length, 2);
+  assert.equal(this.secondResult.status, 5, this.secondResult.stderr);
 });

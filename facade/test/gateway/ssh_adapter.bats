@@ -23,7 +23,7 @@ write_ssh_stub() {
 	chmod +x "$FAKE_BIN/ssh"
 }
 
-@test "ssh_adapter_build_argv_接続先とコマンドを渡した場合_-nと-o BatchMode=yesだけを付けてuser@hostとコマンドを1引数にすること" {
+@test "ssh_adapter_build_argv_接続先とコマンドを渡した場合_契約のオプションだけを付けてuser@hostとコマンドを1引数にすること" {
 	# Act
 	ssh_adapter_build_argv batch host-green-01 "cd /var/app/work && /opt/app/bin/job001.sh 'p2 p3'"
 
@@ -32,6 +32,12 @@ write_ssh_stub() {
 arg=-n
 arg=-o
 arg=BatchMode=yes
+arg=-o
+arg=ConnectTimeout=30
+arg=-o
+arg=ServerAliveInterval=15
+arg=-o
+arg=ServerAliveCountMax=4
 arg=batch@host-green-01
 arg=cd /var/app/work && /opt/app/bin/job001.sh 'p2 p3'" ]
 }
@@ -45,4 +51,28 @@ arg=cd /var/app/work && /opt/app/bin/job001.sh 'p2 p3'" ]
 	PATH="$empty" run ! ssh_adapter_is_available
 	write_ssh_stub 'exit 0'
 	PATH="$FAKE_BIN" run -0 ssh_adapter_is_available
+}
+
+@test "ssh_adapter_run_案内の行が混ざる場合_一致する行だけを見つけ終了コードを返すこと" {
+	# Arrange
+	write_ssh_stub 'echo "Welcome"' 'echo "relay-gate-record=yes"' 'echo cause >&2' 'exit 7'
+	PATH="$FAKE_BIN:$PATH"
+	local status=0
+
+	# Act
+	ssh_adapter_run 0 "$BATS_TEST_TMPDIR/err" batch host-green-01 true || status=$?
+
+	# Assert
+	[ "$status" -eq 7 ]
+	[ "$(cat "$BATS_TEST_TMPDIR/err")" = cause ]
+	ssh_adapter_output_has "relay-gate-record=yes"
+	run ! ssh_adapter_output_has "relay-gate-record"
+}
+
+@test "ssh_adapter_run_上限の秒数を過ぎた場合_打ち切って失敗すること" {
+	write_ssh_stub 'exec sleep 30'
+	PATH="$FAKE_BIN:$PATH"
+	local status=0
+	ssh_adapter_run 1 /dev/null batch host-green-01 true || status=$?
+	[ "$status" -eq 124 ]
 }

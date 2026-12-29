@@ -27,6 +27,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const pg = require('../../../../facade/features/steps/support/temp-postgres');
+const sshStub = require('../../../../facade/features/steps/support/ssh-stub');
 const verification = require('../../../../facade/features/steps/support/verification');
 const live = require('./live-run');
 
@@ -176,12 +177,9 @@ function assertNoInvocations(world) {
 }
 
 // ---- ssh のスタブ(実ホストへ接続しない) ----
-// スタブは呼び出しごとに「call」の行と起動引数(1 行 1 引数)を <root>/ssh-stub-calls に記録してから、種類ごとの動きをする。
-//   record … 何も出さず終了コード 0(既定)
-//   refuse … 接続拒否(ssh 自身の失敗の終了コード 255)
-//   remote … 接続先のホストの代わり。最後の引数(接続先のシェルへ渡す 1 つの文字列)を、接続先のシェルと同じく sh に解釈させて実行する。
-//            options.paths に挙げた仕様の例示の絶対パス(/var/app/work など)は、接続先のファイルシステムの代わりに World の root の下の
-//            同じ相対位置へ読み替える(ジョブマップ・execution-spec.json・実行ログには仕様の例示のパスがそのまま残る)
+// 種類(record / refuse / remote)と記録の形は facade/features/steps/support/ssh-stub.js(tier BDD と共有)。
+// remote の options.paths に挙げた仕様の例示の絶対パス(/var/app/work など)は、World の root の下の同じ相対位置へ読み替える
+// (ジョブマップ・execution-spec.json・実行ログには仕様の例示のパスがそのまま残る)
 function sshBinDir(world) {
   return path.join(world.root, 'ssh-stub-bin');
 }
@@ -191,18 +189,7 @@ function sshRecordFile(world) {
 }
 
 function installSsh(world, kind, options = {}) {
-  const bodies = {
-    record: ['exit 0'],
-    refuse: ['echo "ssh: connect to host ${4#*@} port 22: Connection refused" >&2', 'exit 255'],
-    remote: [
-      'cmd="${@: -1}"',
-      ...(options.paths || []).map((specPath) => `cmd="\${cmd//${specPath.replace(/\//g, '\\/')}/${world.sandbox(specPath)}}"`),
-      'exec sh -c "$cmd"',
-    ],
-  };
-  assert.ok(bodies[kind], `unknown ssh stub kind: ${kind}`);
-  const lines = ['#!/usr/bin/env bash', `{ echo call; printf 'arg=%s\\n' "$@"; } >>'${sshRecordFile(world)}'`, ...bodies[kind]];
-  writeExecutable(path.join(sshBinDir(world), 'ssh'), lines.join('\n') + '\n');
+  sshStub.install(sshBinDir(world), sshRecordFile(world), kind, { sandbox: (specPath) => world.sandbox(specPath), ...options });
 }
 
 // runner を起動する環境の PATH(先頭が ssh のスタブ)。スタブがまだ無ければ、記録だけするスタブを置く
@@ -213,23 +200,13 @@ function runnerPath(world) {
   return `${sshBinDir(world)}:${process.env.PATH}`;
 }
 
-// ssh のスタブの呼び出し(呼び出しごとの起動引数の配列)
+// ssh のスタブの、実装の起動の呼び出し(呼び出しごとの起動引数の配列)。記録の置き場の確認・片づけ・停止は数えない
 function sshCalls(world) {
-  const file = sshRecordFile(world);
-  const calls = [];
-  // 記録は行ごとに改行で終わる(最後の改行の後ろの空文字は行ではない)
-  for (const line of fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').slice(0, -1) : []) {
-    if (line === 'call') {
-      calls.push([]);
-    } else if (line.startsWith('arg=') && calls.length > 0) {
-      calls[calls.length - 1].push(line.slice('arg='.length));
-    } else if (calls.length > 0 && calls[calls.length - 1].length > 0) {
-      // 改行を含む引数の続き
-      const last = calls[calls.length - 1];
-      last[last.length - 1] += `\n${line}`;
-    }
-  }
-  return calls;
+  return allSshCalls(world).filter((args) => sshStub.purposeOf(args) === 'launch');
+}
+
+function allSshCalls(world) {
+  return sshStub.readCalls(sshRecordFile(world));
 }
 
 // ---- 標準の slot runner の配置 ----
@@ -587,6 +564,8 @@ module.exports = {
   installSsh,
   runnerPath,
   sshCalls,
+  allSshCalls,
+  sshRecordFile,
   deployStandardRunner,
   waitStandardRunner,
   deployLauncher,

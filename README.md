@@ -7,7 +7,7 @@ A strangler-facade execution gateway for running a legacy (blue) and a new (gree
 
 [日本語 README](README.ja.md) — Internal documentation (`docs/`, code comments) is written in Japanese.
 
-> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests) and the configuration check are implemented. Records for dropped SSH connections, cross-checks, operations commands such as the anomaly list, and optional containers are specified but not implemented yet.
+> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests, records for dropped SSH connections) and the configuration check are implemented. Cross-checks, operations commands such as the anomaly list, and optional containers are specified but not implemented yet.
 
 ## Overview
 
