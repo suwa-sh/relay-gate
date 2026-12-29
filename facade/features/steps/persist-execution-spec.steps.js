@@ -154,7 +154,7 @@ function slotEnv(world, role, impl) {
   if (process.env.TMPDIR) {
     env.TMPDIR = process.env.TMPDIR;
   }
-  return env;
+  return { ...env, ...(world.slotEnvOverrides || {}) };
 }
 
 // ---- 起動 ----
@@ -877,4 +877,19 @@ Then(literal('戻り値は 0 以外で、RUNNER_SPEC_EXIT_CODE は 2 である')
 Then(literal('green/exitcode.txt は "2" の 1 行で(関数が Runner Result を揃え済み)、execution-spec.json は存在しない'), function () {
   assert.equal(fs.readFileSync(greenFile(this, 'exitcode.txt'), 'utf8'), '2\n');
   assertNoSpec(this);
+});
+
+// ---- foreground の runner は実際の速報クロスチェックのモードを保存する ----
+
+Given(literal('環境変数 RAPID_CROSSCHECK_MODE=off と RELAY_GATE_RECORD_CROSSCHECK_MODE=background が渡されている'), function () {
+  this.slotEnvOverrides = { RAPID_CROSSCHECK_MODE: 'off', RELAY_GATE_RECORD_CROSSCHECK_MODE: 'background' };
+});
+
+When(literal('foreground の runner が execution-spec.json を新しく作る'), function () {
+  ensureSlotMap(this, 'blue');
+  runRunner(this, `\`<runner> --run-id ${RUN_ID} --job-id JOB001 --role blue --mode foreground\``, 'v1');
+});
+
+Then(literal('rapid_crosscheck_mode は "background" である'), function () {
+  assert.equal(readSpec(this).rapid_crosscheck_mode, 'background', dump(this));
 });

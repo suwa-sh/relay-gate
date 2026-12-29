@@ -1,6 +1,6 @@
 # source: docs/usdm/latest/requirements.yaml#requirements[REQ-005].specifications[SPEC-005-01].acceptance_criteria
 # 転写: 1 criterion = 1 Scenario。文言は原文のまま(Given / When / Then の区切りで行分割のみ)。bootstrap P7 生成
-Feature: SPEC-005-01 blue / green runner は完了時に速報クロスチェック runner(dispatcher)へ系統ごとの公開 function(blue-completed / green-completed)で run_id、job_id、終了コード(exit_code)を通知する。通知に成果物ディレクトリや artifact_uri などのファイルパスは含めない(runner と worker は別ネットワークセグメントで動き、worker はファイルパスを渡されても読めないため、worker に必要な情報は管理 DB の依頼レコードに含める)。runner は相手側の状態や比較依頼を判断しない。自 slot の中止状態(aborted.txt の有無)も判断せず、実装が走り切って exitcode.txt を公開したときは通常どおり完了通知を送る
+Feature: SPEC-005-01 background の runner は完了時に、foreground の分は検証の受け持ちが foreground の exitcode.txt の公開後に、速報クロスチェック runner(dispatcher)へ系統ごとの公開 function(blue-completed / green-completed)で run_id、job_id、終了コード(exit_code)を通知する。通知には時間制限を付け、foreground の応答を待たせない。通知に成果物ディレクトリや artifact_uri などのファイルパスは含めない(runner と worker は別ネットワークセグメントで動き、worker はファイルパスを渡されても読めないため、worker に必要な情報は管理 DB の依頼レコードに含める)。runner は相手側の状態や比較依頼を判断しない。自 slot の中止状態(aborted.txt の有無)も判断せず、実装が走り切って exitcode.txt を公開したときは通常どおり完了通知を送る
 
   REQ-005: 速報クロスチェックが、ジョブの実行ごとに blue と green の完了結果を非同期に比較し、差分を運用者へ提供すること
 
@@ -36,9 +36,9 @@ Feature: SPEC-005-01 blue / green runner は完了時に速報クロスチェッ
 
   @atdd_SPEC-005-01-6
   Scenario: SPEC-005-01-6
-    Given 完了通知の送信が失敗した
-    When ハング検知が実行される
-    Then 通知失敗は自動検知しない(スコープ外)
+    Given blue と green がともに終了コード 0 で終わったが、完了通知の失敗で速報比較依頼が無い
+    When 見回りが実行される
+    Then 比較の抜けとして異常の一覧に残る
 
   @atdd_SPEC-005-01-7
   Scenario: SPEC-005-01-7

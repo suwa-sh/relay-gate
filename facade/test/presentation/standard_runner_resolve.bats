@@ -64,7 +64,7 @@ require_resolve_phase() {
 	fi
 }
 
-@test "標準のslot runner_JOB_IDの行がジョブマップに無い場合_3ファイルとstarted-at_txtを揃えて終了コード2であること" {
+@test "標準のslot runner_JOB_IDの行がジョブマップに無い場合_started-at_txtを書かず3ファイルを揃えて終了コード2であること" {
 	# Arrange
 	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_9" "$ROW_JOB001_9"
 	local role_dir="$ARTIFACT_ROOT/facade/$RUN_ID_JOB999/green"
@@ -77,7 +77,7 @@ require_resolve_phase() {
 	[ "$status" -eq 2 ]
 	[ -z "$output" ]
 	[ -z "$stderr" ]
-	[ -f "$role_dir/started-at.txt" ]
+	[ ! -e "$role_dir/started-at.txt" ]
 	[ -f "$role_dir/stdout.log" ]
 	[ ! -s "$role_dir/stdout.log" ]
 	[ "$(cat "$role_dir/exitcode.txt")" = "2" ]

@@ -30,6 +30,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const h = require('../../uc/steps/support/facade-harness');
+const live = require('../../uc/steps/support/live-run');
 
 const { literal } = h;
 
@@ -205,9 +206,9 @@ function launchedSlots(world) {
   return ['blue', 'green'].filter((slot) => world.flags[`${slot.toUpperCase()}_MODE`] !== 'off');
 }
 
-// Given が書いた feature flag に、書かれていない値を補って facade.sh JOB001 を実行し、起動された標準の slot runner の終わりを待つ
+// Given が書いた feature flag に、書かれていない値を補って relay-gate.sh JOB001 を実行し、起動された標準の slot runner の終わりを待つ
 // (background は facade の終了後も動く)
-function runFacadeToEnd(world) {
+function runRelayGateToEnd(world) {
   const runner = h.deployStandardRunner(world);
   world.flags = world.flags || {};
   const defaults = { BLUE_MODE: 'foreground', GREEN_MODE: 'background', RAPID_CROSSCHECK_MODE: 'off' };
@@ -221,7 +222,7 @@ function runFacadeToEnd(world) {
   }
   h.supplementFlags(world);
   ensureTargets(world, launchedSlots(world));
-  h.runFacade(world, ['JOB001']);
+  h.runRelayGate(world, ['JOB001']);
   h.runDir(world);
   world.eirRunId = world.runId;
   world.eirStatuses = {};
@@ -347,7 +348,7 @@ function slotRows(world, runId) {
 
 // facade → 標準の slot runner → 実装スクリプトを通しで動かし、両 slot(blue はローカル実行、green は SSH 実行)の実行を終える
 Given(literal('slot 実行が終了した'), function () {
-  runFacadeToEnd(this);
+  runRelayGateToEnd(this);
 });
 
 // その時点の成果物ディレクトリ(role ごとのファイル名)を控える。SPEC-003-01-1 と SPEC-003-01-3 が使う
@@ -458,7 +459,7 @@ Given(literal('GREEN_MODE=background'), function () {
 });
 
 When(literal('green の実行が終了する'), function () {
-  runFacadeToEnd(this);
+  runRelayGateToEnd(this);
 });
 
 Then(literal('green/ 配下に 3 ファイルが残る'), function () {
@@ -482,7 +483,7 @@ Given(literal('RAPID_CROSSCHECK_MODE=off'), function () {
 });
 
 When(literal('slot を実行する'), function () {
-  runFacadeToEnd(this);
+  runRelayGateToEnd(this);
 });
 
 Then(literal('速報管理 DB の接続設定なしで実行でき、DB へ何も書き込まれない'), function () {
@@ -576,4 +577,52 @@ Then(literal('新しい run_id で速報比較依頼が作成される'), functi
   }
   assert.deepEqual(requests, [RERUN_RUN_ID], 'the request should be created only for the new run_id');
   return undefined;
+});
+
+// ---- SPEC-003-01-5(@atdd_SPEC-003-01-5) ----
+// 「成果物の置き場に書けない」(SPEC-003-01-4)の step は select-slot-mode-and-launch-runners.steps.js にある
+
+function startWaitingForeground(world, body) {
+  live.setStandardFlags(h, world, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off');
+  live.writeImpl(world, 'blue', ['echo first', live.WAIT_FOR_GO, ...body]);
+  world.liveRun = h.startRelayGate(world, ['JOB001']);
+  live.waitStarted(world, 'blue');
+  [world.liveRunId] = live.runIds(world);
+  live.waitUntil(() => fs.existsSync(path.join(world.artifactRoot, 'facade', world.liveRunId, 'blue', 'impl-process.txt')), 'impl-process.txt');
+}
+
+Given(literal('foreground の実行中に成果物の置き場へ書けなくなった'), function () {
+  assert.notEqual(process.getuid(), 0, 'environment: root can write anywhere; run the tests as a non-root user');
+  startWaitingForeground(this, ['exit 4']);
+  this.lockedDir = path.join(this.artifactRoot, 'facade', this.liveRunId, 'blue');
+  fs.chmodSync(this.lockedDir, 0o555);
+});
+
+When(literal('実装が終わる'), { timeout: 60000 }, async function () {
+  live.letFinish(this, 'blue');
+  this.result = await this.liveRun.done;
+});
+
+Then(literal('実装の終了コードと、保存できた分の出力が返り、出力が欠けている場合があることが標準エラーに出る'), function () {
+  assert.equal(this.result.status, 4, this.result.stderr);
+  assert.equal(this.result.stdout, 'first\n');
+  assert.ok(this.result.stderr.startsWith('warn: runner result is not saved; output may be incomplete path:'), this.result.stderr);
+});
+
+// ---- SPEC-003-02-4(@atdd_SPEC-003-02-4) ----
+
+Given(literal('実装の実行中に runner が強制終了され、実装は終了コード 0 で終わった'), function () {
+  startWaitingForeground(this, ['echo second', 'exit 0']);
+  const runners = live.pidsOf(`--run-id ${this.liveRunId} --job-id JOB001 --role blue`);
+  assert.ok(runners.length > 0, 'the runner should be running');
+  runners.forEach((pid) => process.kill(pid, 'SIGKILL'));
+  live.letFinish(this, 'blue');
+});
+
+When(literal('facade が結果を確かめる'), { timeout: 60000 }, async function () {
+  this.result = await this.liveRun.done;
+});
+
+Then(literal('終了コード 0 と実装の出力が返る'), function () {
+  assert.deepEqual(this.result, { status: 0, stdout: 'first\nsecond\n', stderr: '' });
 });

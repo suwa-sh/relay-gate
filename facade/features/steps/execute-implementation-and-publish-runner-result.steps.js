@@ -29,14 +29,15 @@
 //     同じ実行先のジョブマップ(host / user が空の行)も置く(保存済みの節と同じ内容。前提は AssumptionRecord に記録)
 // 時間を測る step、MB 級の入力を作る step は書かない。リポジトリの中にはファイルを書かない(書くのは world.workDir の中だけ)。
 'use strict';
-const { Given, When, Then } = require('@cucumber/cucumber');
+const { Given, When, Then, After } = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const pg = require('./support/temp-postgres');
 const stubs = require('./support/runner-stubs');
+const { waitUntil } = require('./support/verification');
 
 const FACADE_HOME = path.resolve(__dirname, '../..');
 const STANDARD_RUNNER = path.join(FACADE_HOME, 'runners', 'standard-runner.sh');
@@ -831,4 +832,228 @@ Then(literal('parallel_runs の該当行は status=RUNNING のままである(CO
   assert.deepEqual(parallelRunRow(this, RUN_ID), ['RUNNING|f'], dump(this));
   // slot の終端の更新は行われている(parallel_runs だけを更新しない)
   assert.deepEqual(slotRow(this, RUN_ID), ['SUCCEEDED|0|t'], dump(this));
+});
+
+// ---- 実行中の runner を外から見る Scenario(強制終了・停止・ロック・公開の失敗)の補助 ----
+// runner は foreground のローカル実行で、facade と同じく running.lock を取って渡す。終わりは world.runnerExited で待つ
+
+const HEADER_LOCAL_5 = 'job_id,work_dir,script,fixed_params,hang_detect_limit_minutes';
+
+function blueFile(world, name) {
+  return path.join(runDir(world, RUN_ID), 'blue', name);
+}
+
+function writeLocalImpl(world, body) {
+  writeImpl(world, body);
+  writeMap(world, 'blue', HEADER_LOCAL_5, `JOB001,${implWorkDir(world)},${world.implScript},[],60`);
+}
+
+// 合図のファイル(<script>.go)が置かれるまで続く実装
+function writeWaitingImpl(world, after) {
+  writeLocalImpl(world, ['until [ -e "$0.go" ]; do sleep 0.1; done', ...after]);
+}
+
+function letImplFinish(world) {
+  fs.writeFileSync(`${world.implScript}.go`, '');
+}
+
+const LOCKED_LAUNCH = ['lock="$1"; shift', 'exec {fd}>>"$lock"', 'flock -x "$fd"', 'RELAY_GATE_RUNNING_LOCK_FD="$fd" exec "$@"'];
+
+function startRunnerWithLock(world) {
+  const launcher = path.join(world.workDir, 'locked-launch.sh');
+  fs.writeFileSync(launcher, `${LOCKED_LAUNCH.join('\n')}\n`);
+  fs.mkdirSync(path.join(runDir(world, RUN_ID), 'blue'), { recursive: true });
+  world.lastInvocation = { args: [], runId: RUN_ID, role: 'blue' };
+  world.lockFile = path.join(runDir(world, RUN_ID), 'running.lock');
+  world.runner = spawn(
+    'bash',
+    [launcher, world.lockFile, STANDARD_RUNNER, '--run-id', RUN_ID, '--job-id', 'JOB001', '--role', 'blue', '--mode', 'foreground'],
+    { cwd: world.workDir, env: runnerEnv(world, 'blue', false), stdio: 'ignore', detached: true },
+  );
+  world.runnerExited = new Promise((resolve) => world.runner.on('exit', (code, signal) => resolve({ code, signal })));
+  waitUntil(() => implExecuted(world) && fs.existsSync(blueFile(world, 'impl-process.txt')), 'the implementation to start');
+  world.implPid = Number(fs.readFileSync(blueFile(world, 'impl-process.txt'), 'utf8').split(' ')[0]);
+}
+
+function groupAlive(pid) {
+  try {
+    process.kill(-pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function lockIsFree(world) {
+  return spawnSync('flock', ['-n', '-x', world.lockFile, 'true']).status === 0;
+}
+
+After(function () {
+  for (const pid of [this.runner && this.runner.pid, this.implPid]) {
+    if (pid && groupAlive(pid)) {
+      process.kill(-pid, 'SIGKILL');
+    }
+  }
+  if (this.leftChildPidFile && fs.existsSync(this.leftChildPidFile)) {
+    try {
+      process.kill(Number(fs.readFileSync(this.leftChildPidFile, 'utf8')), 'SIGKILL');
+    } catch {
+      // 既に終わっている
+    }
+  }
+  if (this.readOnlyDir && fs.existsSync(this.readOnlyDir)) {
+    fs.chmodSync(this.readOnlyDir, 0o755);
+  }
+});
+
+// ---- judge_slot_status は結果不明と停止未確認を中止まで RUNNING とする ----
+
+Given(literal('foreground の outcome.txt=result-unknown と exitcode.txt=6 に、(追加なし) / (aborted.txt) を組み合わせ、background の outcome.txt=stop-unconfirmed と exitcode.txt=6 も用意する'), function () {
+  this.stateDirs = [
+    { 'outcome.txt': 'result-unknown\n' },
+    { 'outcome.txt': 'result-unknown\n', 'aborted.txt': '' },
+    { 'outcome.txt': 'stop-unconfirmed\n' },
+  ].map((files, index) => {
+    const dir = path.join(this.workDir, `state-outcome-${index}`);
+    fs.mkdirSync(dir);
+    for (const [name, text] of Object.entries({ 'exitcode.txt': '6\n', ...files })) {
+      fs.writeFileSync(path.join(dir, name), text);
+    }
+    return dir;
+  });
+});
+
+Then(literal('結果は順に RUNNING / ABORTED / RUNNING である'), function () {
+  assert.deepEqual(this.derivedStates, ['RUNNING', 'ABORTED', 'RUNNING']);
+});
+
+// ---- runner が強制終了されても実装の番号と終了コードが残る ----
+
+Given(literal('ローカル実行の実装が実行中で、impl-process.txt に番号と開始時刻がある'), function () {
+  writeWaitingImpl(this, ['exit 4']);
+  startRunnerWithLock(this);
+  const [pid, start] = fs.readFileSync(blueFile(this, 'impl-process.txt'), 'utf8').split(' ');
+  const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+  assert.equal(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19], start);
+});
+
+When(literal('runner へ KILL を送る'), async function () {
+  this.runner.kill('SIGKILL');
+  assert.equal((await this.runnerExited).signal, 'SIGKILL');
+});
+
+Then(literal('実装は動き続け、終わると impl-exitcode.txt に実装の終了コードが残る'), function () {
+  assert.ok(groupAlive(this.implPid), 'the implementation should keep running');
+  assert.equal(fs.existsSync(blueFile(this, 'impl-exitcode.txt')), false);
+  letImplFinish(this);
+  waitUntil(() => fs.existsSync(blueFile(this, 'impl-exitcode.txt')), 'impl-exitcode.txt');
+  assert.equal(fs.readFileSync(blueFile(this, 'impl-exitcode.txt'), 'utf8'), '4\n');
+});
+
+// ---- runner だけが消えても、実装が終わるまで running.lock は外れない ----
+
+Given(literal('foreground のローカル実行の実装が実行中で、runner は running.lock のファイル記述子を引き継いでいる'), function () {
+  writeWaitingImpl(this, ['exit 0']);
+  startRunnerWithLock(this);
+  assert.equal(lockIsFree(this), false);
+});
+
+Then(literal('実装が終わるまで別のプロセスは running.lock を取れず、実装が終わると取れる'), function () {
+  assert.ok(groupAlive(this.implPid));
+  assert.equal(lockIsFree(this), false, 'the lock should be held while the implementation is running');
+  letImplFinish(this);
+  waitUntil(() => lockIsFree(this), 'running.lock to be released');
+});
+
+// ---- 実装は running.lock を引き継がない ----
+
+Given(literal('実装が、終了後も残る子プロセスを 1 つ起動する'), function () {
+  writeLocalImpl(this, ['setsid sleep 60 >/dev/null 2>&1 </dev/null &', 'echo "$!" >"$0.child"', 'exit 0']);
+  this.leftChildPidFile = `${this.implScript}.child`;
+});
+
+When(literal('runner が終わる'), async function () {
+  startRunnerWithLock(this);
+  assert.equal((await this.runnerExited).code, 0, dump(this));
+});
+
+Then(literal('子プロセスが残っていても、running.lock を別のプロセスが取れる'), function () {
+  const child = Number(fs.readFileSync(this.leftChildPidFile, 'utf8'));
+  assert.doesNotThrow(() => process.kill(child, 0), 'the left child should still be running');
+  waitUntil(() => lockIsFree(this), 'running.lock to be released', 5000);
+  assert.doesNotThrow(() => process.kill(child, 0), 'the left child should still be running');
+});
+
+// ---- runner は成果物を公開できなくても実装の終了コードで終わる ----
+
+Given(literal('foreground の実装の実行中に、成果物の置き場が書き込みできなくなる'), function () {
+  assert.notEqual(process.getuid(), 0, 'environment: root can write anywhere; run the tests as a non-root user');
+  writeWaitingImpl(this, ['echo done', 'exit 4']);
+  startRunnerWithLock(this);
+  this.readOnlyDir = path.join(runDir(this, RUN_ID), 'blue');
+  fs.chmodSync(this.readOnlyDir, 0o555);
+});
+
+When(literal('実装が標準出力に "done" を書いて終了コード 4 で終わる'), async function () {
+  letImplFinish(this);
+  this.runnerExit = await this.runnerExited;
+});
+
+Then(literal('runner は終了コード 4 で終わり、確定名の exitcode.txt は無く、ほかの場所に出力のファイルを作らない'), function () {
+  assert.deepEqual(this.runnerExit, { code: 4, signal: null });
+  assert.equal(fs.existsSync(blueFile(this, 'exitcode.txt')), false);
+  const copies = fs.readdirSync(this.workDir, { recursive: true }).filter((name) => {
+    const file = path.join(this.workDir, name);
+    return fs.statSync(file).isFile() && path.dirname(file) !== this.readOnlyDir && fs.readFileSync(file, 'utf8') === 'done\n';
+  });
+  assert.deepEqual(copies, []);
+});
+
+// ---- runner は記録なしの実行で出力をそのまま流す ----
+
+Given(literal('環境変数 RELAY_GATE_RECORD=off があり、実装は標準出力に "done"、標準エラーに "e1" を書いて終了コード 4 で終わる'), function () {
+  overrides(this).RELAY_GATE_RECORD = 'off';
+  writeLocalImpl(this, ['echo done', 'echo e1 >&2', 'exit 4']);
+});
+
+When(literal('runner を --mode foreground で起動する'), function () {
+  const args = ['--run-id', RUN_ID, '--job-id', 'JOB001', '--role', 'blue', '--mode', 'foreground'];
+  const proc = spawnSync(STANDARD_RUNNER, args, { cwd: this.workDir, encoding: 'utf8', env: runnerEnv(this, 'blue', false) });
+  this.result = { status: proc.status, stdout: proc.stdout, stderr: proc.stderr };
+});
+
+Then(literal('runner の標準出力は "done"、標準エラーは "e1"、終了コードは 4 で、facade/ の下に何も作られない'), function () {
+  assert.deepEqual(this.result, { status: 4, stdout: 'done\n', stderr: 'e1\n' });
+  assert.equal(fs.existsSync(path.join(artifactRoot(this), 'facade')), false);
+});
+
+// ---- TERM を受けてから時間をかけて終わる実装の停止を待つ ----
+
+Given(literal('実装は TERM を受けると 5 秒かけて片付けて終わり、STOP_TIMEOUT_SEC は 30 である'), function () {
+  fs.writeFileSync(path.join(this.configDir, 'job-runtime.env'), 'STOP_TIMEOUT_SEC=30\n');
+  // KILL されれば片付けの終わりの印(<script>.cleaned)は残らない
+  writeLocalImpl(this, ['trap \'sleep 5; : >"$0.cleaned"; exit 0\' TERM', ': >"$0.trapped"', 'while :; do sleep 0.1; done']);
+});
+
+When(literal('runner が停止の要求を受ける'), { timeout: 60000 }, async function () {
+  startRunnerWithLock(this);
+  waitUntil(() => fs.existsSync(`${this.implScript}.trapped`), 'the trap to be set');
+  this.runner.kill('SIGTERM');
+  this.abortedWhileAlive = false;
+  let exited = false;
+  this.runnerExited.then(() => { exited = true; });
+  while (!exited) {
+    // aborted.txt を先に見る(見つけた後にグループが残っていれば、早すぎる公開)
+    const aborted = fs.existsSync(blueFile(this, 'aborted.txt'));
+    if (aborted && groupAlive(this.implPid)) {
+      this.abortedWhileAlive = true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+});
+
+Then(literal('実装のプロセスグループに 1 つも残らなくなるまで aborted.txt は無く、5 秒後に aborted.txt が公開され、KILL は送られない'), function () {
+  assert.equal(this.abortedWhileAlive, false, 'aborted.txt must not exist while the group is alive');
+  assert.ok(fs.existsSync(blueFile(this, 'aborted.txt')), dump(this));
+  assert.ok(fs.existsSync(`${this.implScript}.cleaned`), 'the implementation should finish its cleanup without KILL');
 });

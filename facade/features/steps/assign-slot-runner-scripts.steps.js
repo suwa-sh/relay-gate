@@ -11,7 +11,8 @@ const { Given, Then, When, After, BeforeStep, AfterStep } = require('@cucumber/c
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { waitUntil } = require('./support/verification');
+const { spawn, spawnSync } = require('node:child_process');
 
 // 配置ディレクトリ(RELAY_GATE_HOME)は tier dir(facade/)。契約 standard_runner.home: runners/ の 1 つ上
 const FACADE_HOME = path.resolve(__dirname, '../..');
@@ -55,6 +56,15 @@ const RECORDING_RESULT_RUNNER_STUB =
   'dir="$RELAY_GATE_ARTIFACT_ROOT/facade/$run_id/$role"\n' +
   'mkdir -p "$dir" && : >"$dir/stdout.log" && : >"$dir/stderr.log" && echo 0 >"$dir/exitcode.txt"\n' +
   'exit 0\n';
+
+// 停止の要求(stop-requested.txt)も TERM も扱わない自作 runner。role ディレクトリに開始の印を書いて動き続ける
+const UNSTOPPABLE_RUNNER_STUB =
+  '#!/usr/bin/env bash\n' +
+  'if [ "${1:-}" = "--help" ]; then echo "usage: custom-runner.sh"; echo "runner-if-version=1"; exit 0; fi\n' +
+  "trap '' TERM\n" +
+  'printf \'%s\\n\' "$$" >"$0.pid"\n' +
+  'date -u +%Y-%m-%dT%H:%M:%SZ >"$RELAY_GATE_ARTIFACT_ROOT/facade/$2/blue/started-at.txt"\n' +
+  'while :; do sleep 1; done\n';
 
 function literal(text) {
   return new RegExp('^' + text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '$');
@@ -596,3 +606,58 @@ Then(literal('自作 runner の環境変数に RAPID_CROSSCHECK_MODE=off と GRE
   assert.ok(lines.includes('GREEN_IMPL=green-1.4.0'), lines.join('\n'));
   assert.deepEqual(lines.filter((l) => l.startsWith('RAPID_CROSSCHECK_RUNNER=')), []);
 });
+
+// ---- 停止の要求に応えない自作の runner を止めると停止未確認になる ----
+// 待つ秒数(STOP_TIMEOUT_SEC + 30)のうち 30 は契約の固定値。STOP_TIMEOUT_SEC は 1 にして、待ちを短くする
+
+const UNSTOPPABLE_STOP_TIMEOUT_SEC = 1;
+const UNSTOPPABLE_RUN_ID = '20260830T113000-JOB001-3f9a1c2e';
+
+// グループに、終わっていない(ゾンビでない)プロセスがあるか
+function groupIsRunning(pgid) {
+  const proc = spawnSync('ps', ['-e', '-o', 'pgid=,stat='], { encoding: 'utf8' });
+  return proc.stdout.split('\n').some((line) => {
+    const [group, stat] = line.trim().split(/\s+/);
+    return Number(group) === pgid && !stat.startsWith('Z');
+  });
+}
+
+Given(literal('foreground に自作の runner を割り当て、stop-requested.txt も TERM も扱わない'), function () {
+  this.unstoppableRunner = writeExecutableAt(path.join(this.workDir, 'custom-runner.sh'), UNSTOPPABLE_RUNNER_STUB);
+  fs.writeFileSync(
+    path.join(this.configDir, 'feature-flag.env'),
+    `BLUE_MODE=foreground\nBLUE_IMPL=v1\nBLUE_RUNNER=${this.unstoppableRunner}\nGREEN_MODE=off\nRAPID_CROSSCHECK_MODE=off\n`,
+  );
+  fs.writeFileSync(path.join(this.configDir, 'job-runtime.env'), `STOP_TIMEOUT_SEC=${UNSTOPPABLE_STOP_TIMEOUT_SEC}\n`);
+});
+
+When(literal('実行中の facade.sh へ TERM を送る'), { timeout: 90000 }, async function () {
+  const env = {
+    ...process.env,
+    RELAY_GATE_CONFIG_DIR: this.configDir,
+    RELAY_GATE_ARTIFACT_ROOT: path.join(this.workDir, 'artifacts'),
+    RELAY_GATE_LOG_DIR: path.join(this.workDir, 'logs'),
+  };
+  const args = ['--run-id', UNSTOPPABLE_RUN_ID, '--only', 'foreground', 'JOB001'];
+  const child = spawn(FACADE_SH, args, { cwd: this.workDir, env, stdio: 'ignore' });
+  const exited = new Promise((resolve) => child.on('exit', (code) => resolve(code)));
+  waitUntil(() => fs.existsSync(path.join(this.workDir, 'artifacts', 'facade', UNSTOPPABLE_RUN_ID, 'blue', 'started-at.txt')), 'the runner to start');
+  this.stopRequestedAt = Date.now();
+  child.kill('SIGTERM');
+  this.stopExitCode = await exited;
+  this.stoppedAt = Date.now();
+});
+
+Then(
+  literal('facade は STOP_TIMEOUT_SEC + 30 秒待ってから runner のプロセスグループを止め、outcome.txt に stop-unconfirmed を残して終了コード 6 で終わる'),
+  function () {
+    assert.equal(this.stopExitCode, 6);
+    const waited = (this.stoppedAt - this.stopRequestedAt) / 1000;
+    assert.ok(waited >= UNSTOPPABLE_STOP_TIMEOUT_SEC + 29, `facade should wait before stopping the runner (waited ${waited} s)`);
+    const runnerPid = Number(fs.readFileSync(`${this.unstoppableRunner}.pid`, 'utf8'));
+    // 止めた直後は、終わったプロセスの回収がまだのことがある
+    waitUntil(() => !groupIsRunning(runnerPid), 'the process group of the runner to be stopped', 10000);
+    const blue = path.join(this.workDir, 'artifacts', 'facade', UNSTOPPABLE_RUN_ID, 'blue');
+    assert.equal(fs.readFileSync(path.join(blue, 'outcome.txt'), 'utf8').trim(), 'stop-unconfirmed');
+  },
+);

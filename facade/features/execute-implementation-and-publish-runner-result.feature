@@ -1,5 +1,14 @@
 # source: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md#ティア完了条件(BDD)
 # 転写: gherkin ブロックを意訳せず転写(S2 test-scaffold 初回生成。uc_id=5ebe8db7)
+# 写していない Scenario(仕様にあり、この段では未実装):
+#   - runner は起動後に SSH が切れたらつなぎ直さずに結果不明にする(SSH の接続の記録と切断の見分けを作る段で写す)
+#   - 標準の slot runner は SSH 実行の行をその host と user で SSH 実行し 3 ファイルを揃える(仕様の新しい文言: SSH の接続の記録と切断の見分けを作る段で写す。今は変更前の文言のまま)
+#   - 標準の slot runner は credential_ref を ssh の引数に使わず execution-spec.json へ転記する(仕様の新しい文言: SSH の接続の記録と切断の見分けを作る段で写す。今は変更前の文言のまま)
+#   - 実装の動く環境は直接起動したときと変わらない(SSH の接続の記録と切断の見分けを作る段で写す(ローカル実行の分は bats の implementation_process.bats で確かめる))
+#   - 実行中に接続先が再起動したら結果不明とする(SSH の接続の記録と切断の見分けを作る段で写す)
+#   - 記録を残せない接続先でも実装を 2 回起動しない(SSH の接続の記録と切断の見分けを作る段で写す)
+#   - 記録の置き場を確かめる接続に失敗したら起動前の失敗とする(SSH の接続の記録と切断の見分けを作る段で写す)
+#   - 同じ run の再起動で前の実装が動いていれば起動しない(SSH の接続の記録と切断の見分けを作る段で写す(ローカル実行の分は bats の standard_runner_stop.bats で確かめる))
 Feature: 実装スクリプトを実行して Runner Result を出力する - facade / slot runner ティア
 
   Scenario: runner は SSH 経由で実装を実行し 3 ファイルを exitcode.txt を最後に公開する
@@ -67,6 +76,11 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
     Then 終了コード 0 で終了し、ssh スタブの呼び出し記録は無い
     And stdout.log に <一時ディレクトリ> と runner のプロセスユーザー名が含まれ、実行ログに "INFO local exec started run_id=20260830T113000-JOB001-3f9a1c2e role=blue work_dir=<一時ディレクトリ> script=<スクリプト>" と "INFO local exec finished run_id=20260830T113000-JOB001-3f9a1c2e role=blue exit_code=0" が出る
 
+  Scenario: judge_slot_status は結果不明と停止未確認を中止まで RUNNING とする
+    Given foreground の outcome.txt=result-unknown と exitcode.txt=6 に、(追加なし) / (aborted.txt) を組み合わせ、background の outcome.txt=stop-unconfirmed と exitcode.txt=6 も用意する
+    When 状態導出関数をそれぞれに呼ぶ
+    Then 結果は順に RUNNING / ABORTED / RUNNING である
+
   Scenario: judge_slot_status はファイル正本から状態を導出する
     Given 成果物ディレクトリの組合せ (exitcode.txt=0) / (exitcode.txt=4) / (aborted.txt のみ) / (どちらも無し) / (exitcode.txt=0 と aborted.txt の両方) を用意する
     When 状態導出関数をそれぞれに呼ぶ
@@ -110,3 +124,33 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
     Then 終了コード 0 で終了し、ssh スタブは 1 回だけ呼ばれ、記録した起動引数の接続先は "batch@host-green-01" である
     And 記録した起動引数のどれにも "prod-key" は含まれず、"-i" の引数も無い
     And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の slots.green.credential_ref は "prod-key" である
+
+  Scenario: runner が強制終了されても実装の番号と終了コードが残る
+    Given ローカル実行の実装が実行中で、impl-process.txt に番号と開始時刻がある
+    When runner へ KILL を送る
+    Then 実装は動き続け、終わると impl-exitcode.txt に実装の終了コードが残る
+
+  Scenario: runner だけが消えても、実装が終わるまで running.lock は外れない
+    Given foreground のローカル実行の実装が実行中で、runner は running.lock のファイル記述子を引き継いでいる
+    When runner へ KILL を送る
+    Then 実装が終わるまで別のプロセスは running.lock を取れず、実装が終わると取れる
+
+  Scenario: 実装は running.lock を引き継がない
+    Given 実装が、終了後も残る子プロセスを 1 つ起動する
+    When runner が終わる
+    Then 子プロセスが残っていても、running.lock を別のプロセスが取れる
+
+  Scenario: runner は成果物を公開できなくても実装の終了コードで終わる
+    Given foreground の実装の実行中に、成果物の置き場が書き込みできなくなる
+    When 実装が標準出力に "done" を書いて終了コード 4 で終わる
+    Then runner は終了コード 4 で終わり、確定名の exitcode.txt は無く、ほかの場所に出力のファイルを作らない
+
+  Scenario: runner は記録なしの実行で出力をそのまま流す
+    Given 環境変数 RELAY_GATE_RECORD=off があり、実装は標準出力に "done"、標準エラーに "e1" を書いて終了コード 4 で終わる
+    When runner を --mode foreground で起動する
+    Then runner の標準出力は "done"、標準エラーは "e1"、終了コードは 4 で、facade/ の下に何も作られない
+
+  Scenario: TERM を受けてから時間をかけて終わる実装の停止を待つ
+    Given 実装は TERM を受けると 5 秒かけて片付けて終わり、STOP_TIMEOUT_SEC は 30 である
+    When runner が停止の要求を受ける
+    Then 実装のプロセスグループに 1 つも残らなくなるまで aborted.txt は無く、5 秒後に aborted.txt が公開され、KILL は送られない

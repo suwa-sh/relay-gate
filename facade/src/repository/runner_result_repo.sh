@@ -72,11 +72,11 @@ runner_result_repo_publish_rejection() {
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1
 }
 
-# 条件「slot 実行の状態導出規則」: 成果物ディレクトリのファイル正本(exitcode.txt / aborted.txt)から状態を導出する。
+# 条件「slot 実行の状態導出規則」: 成果物ディレクトリのファイル正本(exitcode.txt / aborted.txt / outcome.txt)から状態を導出する。
 # 結果は SLOT_EXECUTION_STATUS(domain の judge_slot_status)
 # 引数: role_dir
 runner_result_repo_slot_status() {
-  local role_dir="$1" exitcode_present=false aborted_present=false exit_code=""
+  local role_dir="$1" exitcode_present=false aborted_present=false exit_code="" outcome=""
   if [ -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
     exitcode_present=true
     if filesystem_adapter_read_exit_code "$role_dir"; then
@@ -86,5 +86,6 @@ runner_result_repo_slot_status() {
   if [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
     aborted_present=true
   fi
-  judge_slot_status "$exitcode_present" "$exit_code" "$aborted_present"
+  { IFS= read -r outcome <"$role_dir/$FILESYSTEM_ADAPTER_OUTCOME_FILE"; } 2>/dev/null || true
+  judge_slot_status "$exitcode_present" "$exit_code" "$aborted_present" "$outcome"
 }

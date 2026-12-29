@@ -37,6 +37,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const h = require('./support/facade-harness');
+const live = require('./support/live-run');
 
 const { literal } = h;
 
@@ -223,8 +224,8 @@ function launchedSlots(world) {
   return ['blue', 'green'].filter((slot) => world.flags[`${slot.toUpperCase()}_MODE`] !== 'off');
 }
 
-// Given が書いた feature flag に、書かれていない値を補って facade.sh JOB001 を実行する(runner の終わりは待たない)
-function runFacade(world) {
+// Given が書いた feature flag に、書かれていない値を補って relay-gate.sh JOB001 を実行する(runner の終わりは待たない)
+function runRelayGate(world, options = {}) {
   const runner = h.deployStandardRunner(world);
   world.flags = world.flags || {};
   const defaults = { BLUE_MODE: 'foreground', GREEN_MODE: 'background', RAPID_CROSSCHECK_MODE: 'off' };
@@ -245,7 +246,7 @@ function runFacade(world) {
   if (world.flags.RAPID_CROSSCHECK_MODE !== 'off') {
     h.startManagementDb(world);
   }
-  h.runFacade(world, ['JOB001']);
+  h.runRelayGate(world, ['JOB001'], options);
   h.runDir(world);
   world.eirRunId = world.runId;
 }
@@ -259,8 +260,8 @@ function waitSlots(world) {
   return world.eirStatuses;
 }
 
-function runFacadeToEnd(world) {
-  runFacade(world);
+function runRelayGateToEnd(world) {
+  runRelayGate(world);
   waitSlots(world);
 }
 
@@ -526,7 +527,7 @@ Given(literal('その execution-spec.json の parent_run_id は非 null で slot
 Given(literal('green(background)の実行中に abort-green.sh が facade/<run_id>/green/aborted.txt を書いた'), function () {
   writeImpl(this, IMPL_HOLD_UNTIL_RELEASED);
   h.setFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background');
-  runFacade(this);
+  runRelayGate(this, { backgroundHeld: true });
   h.waitForFile(`${this.eirImpl}.running`);
   assert.deepEqual(slotRows(this, this.eirRunId), ['RUNNING||f'], `slot_executions should be RUNNING while the implementation runs\n${dump(this)}`);
   assert.equal(resultText(this, 'green', 'exitcode.txt'), null, 'exitcode.txt should not exist while the implementation runs');
@@ -580,14 +581,14 @@ When(literal('green runner が --execution-spec 付きで実行を終え exitcod
 
 // ---- When: facade を介した起動 ----
 
-for (const text of ['green の実行が終了する', 'green runner が --mode background で実行を終える', 'ジョブスケジューラが facade.sh JOB001 を実行し、両 slot の実行が終了する']) {
+for (const text of ['green の実行が終了する', 'green runner が --mode background で実行を終える', 'ジョブスケジューラが relay-gate.sh JOB001 を実行し、両 slot の実行が終了する']) {
   When(literal(text), function () {
-    runFacadeToEnd(this);
+    runRelayGateToEnd(this);
   });
 }
 
 When(literal('green runner が --mode background で終了コード 0 で実行を終える'), function () {
-  runFacadeToEnd(this);
+  runRelayGateToEnd(this);
   assert.equal(this.eirStatuses.green, 0, `green runner exit code\n${dump(this)}`);
   assert.equal(resultText(this, 'green', 'exitcode.txt'), '0\n');
 });
@@ -595,7 +596,7 @@ When(literal('green runner が --mode background で終了コード 0 で実行�
 // green を off にして blue だけを foreground で起動する(run_id は facade が発行する)
 When(literal('facade が blue runner を --role blue --mode foreground で起動し実行が終了する'), function () {
   h.setFlags(this, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off');
-  runFacadeToEnd(this);
+  runRelayGateToEnd(this);
   h.assertExit(this, 0);
 });
 
@@ -763,11 +764,12 @@ Then(literal('execution-spec.json の slots.blue.host と slots.blue.user は nu
 });
 
 Then(
-  literal('green の job001.sh は batch@host-green-01 へ `ssh -n -o BatchMode=yes` で SSH 実行され、facade/<run_id>/green/ に stdout.log stderr.log exitcode.txt が揃う'),
+  literal('green の job001.sh は batch@host-green-01 へ契約の起動形(`-n` と `BatchMode=yes` を含む)で SSH 実行され、facade/<run_id>/green/ に stdout.log stderr.log exitcode.txt が揃う'),
   function () {
     const calls = h.sshCalls(this);
     assert.equal(calls.length, 1, dump(this));
-    // 起動引数は `-n -o BatchMode=yes <user>@<host> '<接続先のシェルへ渡す文字列>'` の 5 個(ほかのオプションは無い)
+    // 起動引数は `-n -o BatchMode=yes <user>@<host> '<接続先のシェルへ渡す文字列>'` の 5 個。
+    // 契約の起動形の残り(ServerAliveInterval など、切断に気づくための指定)は、SSH の切断を見分ける段で足す
     assert.deepEqual(calls[0].slice(0, 4), ['-n', '-o', 'BatchMode=yes', 'batch@host-green-01']);
     assert.equal(calls[0].length, 5, `no other option should be passed\n${JSON.stringify(calls[0])}`);
     assert.equal(calls[0][4], `cd ${SPEC_WORK_DIR} && ${SPEC_SCRIPT}`);
@@ -868,4 +870,50 @@ Then(literal('実装は実行されず、exitcode.txt は書かれない'), func
 Then(literal('実行ログに "WARN slot already aborted run_id=<run_id> role=green" を残して終了コード 6 で終了する'), function () {
   assertLogged(this, `WARN slot already aborted run_id=${RUN_ID} role=green`);
   assert.equal(this.eirRun.status, 6, `exit code\n${dump(this)}`);
+});
+
+// ---- 同じジョブが重なればどちらも動く(SPEC-017-01) ----
+// 実行中の様子は support/live-run.js(標準の slot runner と、合図まで動き続ける実装)で作る。
+// 「もう一度実行する」の step は select-slot-mode-and-launch-runners.steps.js にある
+
+Given(literal('relay-gate.sh JOB001 20260830 の foreground の実装が実行中である'), function () {
+  live.startOverlappingJob(h, this);
+});
+
+Then(literal('2 つ目の実装も起動され、それぞれの run_id の成果物が残り、それぞれの終了コードが返る'), { timeout: 60000 }, async function () {
+  assert.equal(live.starts(this, 'blue').length, 2);
+  assert.equal(this.secondResult.status, 5, this.secondResult.stderr);
+  live.letFinish(this, 'blue');
+  const first = await this.firstRun.done;
+  assert.equal(first.status, 3, first.stderr);
+  const codes = live.runIds(this).map((runId) => fs.readFileSync(path.join(this.artifactRoot, 'facade', runId, 'blue', 'exitcode.txt'), 'utf8').trim());
+  assert.deepEqual(codes.sort(), ['3', '5']);
+});
+
+// ---- 置き場に書けないときは出力をそのまま流す(SPEC-003-01) ----
+
+Given(literal('RELAY_GATE_ARTIFACT_ROOT に書き込めず、blue の実装は標準出力に "done" を書いて終了コード 4 で終わる'), function () {
+  live.setStandardFlags(h, this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=off');
+  live.writeImpl(this, 'blue', ['echo done', 'exit 4']);
+  live.writeImpl(this, 'green', ['exit 0']);
+  live.lockArtifactRoot(this);
+});
+
+When(literal('relay-gate.sh JOB001 を実行する'), function () {
+  h.runRelayGate(this, ['JOB001']);
+});
+
+Then(
+  literal('標準出力は "done"、終了コードは 4 で、標準エラーに "warn: artifact root is not writable; foreground runs without records" で始まる行が 1 行出る'),
+  function () {
+    h.assertExit(this, 4);
+    assert.equal(this.result.stdout, 'done\n');
+    const lines = this.result.stderr.split('\n').filter((line) => line.startsWith('warn: artifact root is not writable; foreground runs without records'));
+    assert.equal(lines.length, 1, h.dump(this));
+  },
+);
+
+Then(literal('run ディレクトリは作られず、green は起動されない'), function () {
+  assert.deepEqual(fs.readdirSync(this.artifactRoot), []);
+  assert.deepEqual(live.starts(this, 'green'), []);
 });

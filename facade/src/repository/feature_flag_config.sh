@@ -214,7 +214,7 @@ feature_flag_config_parse() {
 }
 
 # env を読み込み、所有するキーをグローバル変数に載せる(複製 → バイト点検 → 行の読み取り → 複製の削除)。
-# 複製は正常終了・失敗・シグナル(HUP / INT / TERM は複製を削除して 129 / 130 / 143)のいずれでも削除し、
+# 複製は正常終了・失敗・シグナル(HUP / INT / TERM は複製を削除して 6)のいずれでも削除し、
 # 呼び出し元の trap は読み込みの後に元へ戻す(job_map_repo_load と同じ扱い)。
 # 引数: path(存在・可読性の確認は呼び出し元 usecase の責務)
 # 戻り値: 0(読み込み完了)/ FEATURE_FLAG_CONFIG_STATUS_SNAPSHOT_FAILED(入力の複製の失敗)/
@@ -227,9 +227,9 @@ feature_flag_config_load() {
   FEATURE_FLAG_PATH="$path"
   saved_traps="$(trap -p "${JOB_MAP_REPO_TRAP_SIGNALS[@]}")"
   # 一時ファイルを作る前に削除の trap を登録する(作成直後のシグナルで残さない)
-  trap 'job_map_repo_remove_snapshot; exit 129' HUP
-  trap 'job_map_repo_remove_snapshot; exit 130' INT
-  trap 'job_map_repo_remove_snapshot; exit 143' TERM
+  trap 'job_map_repo_on_signal HUP' HUP
+  trap 'job_map_repo_on_signal INT' INT
+  trap 'job_map_repo_on_signal TERM' TERM
   if job_map_repo_create_snapshot "$path"; then
     feature_flag_config_load_snapshot "$JOB_MAP_REPO_SNAPSHOT" || status=$?
   else
@@ -244,8 +244,8 @@ feature_flag_config_load() {
     FEATURE_FLAG_CONFIG_FAILED_COMMANDS="${failed_commands:+$failed_commands,}rm"
     status="$FEATURE_FLAG_CONFIG_STATUS_COMMAND_FAILED"
   fi
-  trap - "${JOB_MAP_REPO_TRAP_SIGNALS[@]}"
-  eval "$saved_traps"
+  job_map_repo_restore_traps "$saved_traps"
+  job_map_repo_raise_deferred_signals
   return "$status"
 }
 

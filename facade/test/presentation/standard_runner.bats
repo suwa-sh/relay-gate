@@ -202,7 +202,7 @@ teardown() {
 
 # ---- UC 7c41c7cd: runner IF の引数の違反の報告(tier-facade.md エラーメッセージ表「必須オプション欠落」)----
 
-@test "standard-runner_sh_--job-idが無くrun_idとroleが分かる場合_実行ログにERRORを残し3ファイルとstarted-at_txtを揃えて終了コード2であること" {
+@test "standard-runner_sh_--job-idが無くrun_idとroleが分かる場合_実行ログにERRORを残しstarted-at_txtを書かず3ファイルを揃えて終了コード2であること" {
 	# Arrange
 	local role_dir="$RELAY_GATE_ARTIFACT_ROOT/facade/r1/green"
 
@@ -215,7 +215,7 @@ teardown() {
 	[ -z "$stderr" ]
 	grep -qE '^standard-runner\.sh r1 [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} ERROR option required option=--job-id$' "$RUNNER_LOG"
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "1" ]
-	[ -f "$role_dir/started-at.txt" ]
+	[ ! -e "$role_dir/started-at.txt" ]
 	[ -f "$role_dir/stdout.log" ]
 	[ ! -s "$role_dir/stdout.log" ]
 	[ "$(cat "$role_dir/stderr.log")" = "error: option required option=--job-id" ]

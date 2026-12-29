@@ -45,7 +45,7 @@ assert_runner_write_failed() {
 
 @test "標準のslot runner_確定名にディレクトリが先にある場合_その中へ移さずexitcode_txtを公開せず終了コード6であること" {
 	local name
-	for name in started-at.txt stdout.log stderr.log; do
+	for name in stdout.log stderr.log; do
 		# Arrange
 		rm -rf "$ROLE_DIR"
 		mkdir -p "$ROLE_DIR/$name"
@@ -65,7 +65,7 @@ assert_runner_write_failed() {
 
 @test "標準のslot runner_確定名にディレクトリへのリンクが先にある場合_リンク先へ移さずexitcode_txtを公開せず終了コード6であること" {
 	local name outside="$BATS_TEST_TMPDIR/outside"
-	for name in started-at.txt stdout.log stderr.log exitcode.txt; do
+	for name in stdout.log stderr.log exitcode.txt; do
 		# Arrange(exitcode.txt がディレクトリへのリンクのときは、公開済みの判定が先に働き、値を読めずに 6 になる)
 		rm -rf "$ROLE_DIR" "$outside" "$LOG_DIR"
 		mkdir -p "$ROLE_DIR" "$outside" "$LOG_DIR"
@@ -109,7 +109,7 @@ assert_runner_write_failed() {
 	ln -s "$BATS_TEST_TMPDIR/target" "$ROLE_DIR/stderr.log"
 
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-11-24T00:00:00Z" 2 "error: x"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: x"
 
 	# Assert
 	[ "$status" -eq 1 ]
@@ -127,7 +127,7 @@ assert_runner_write_failed() {
 	ln -s "$BATS_TEST_TMPDIR/target" "$ROLE_DIR/stderr.log.tmp"
 
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-11-24T00:00:00Z" 2 "error: x"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: x"
 
 	# Assert
 	[ "$status" -eq 1 ]
@@ -137,18 +137,18 @@ assert_runner_write_failed() {
 	[ ! -e "$ROLE_DIR/exitcode.txt" ]
 }
 
-@test "filesystem_adapter_publish_failure_確定名に通常のファイルが先にある場合_置き換えて4ファイルを揃えること" {
+@test "filesystem_adapter_publish_failure_確定名に通常のファイルが先にある場合_started-at_txtを変えずに3ファイルを置き換えること" {
 	# Arrange(exitcode.txt が無い slot に残った前回の途中の成果物。通常起動では上書きする)
 	printf '2026-01-01T00:00:00Z\n' >"$ROLE_DIR/started-at.txt"
 	printf 'old\n' >"$ROLE_DIR/stdout.log"
 	printf 'old\n' >"$ROLE_DIR/stderr.log"
 
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-11-24T00:00:00Z" 2 "error: x"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: x"
 
 	# Assert
 	[ "$status" -eq 0 ]
-	[ "$(cat "$ROLE_DIR/started-at.txt")" = "2026-11-24T00:00:00Z" ]
+	[ "$(cat "$ROLE_DIR/started-at.txt")" = "2026-01-01T00:00:00Z" ]
 	[ ! -s "$ROLE_DIR/stdout.log" ]
 	[ "$(cat "$ROLE_DIR/stderr.log")" = "error: x" ]
 	[ "$(cat "$ROLE_DIR/exitcode.txt")" = "2" ]

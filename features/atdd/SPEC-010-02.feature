@@ -2,7 +2,7 @@
 # 転写: 1 criterion = 1 Scenario。文言は原文のまま(Given / When / Then の区切りで行分割のみ)。bootstrap P7 生成
 Feature: SPEC-010-02 abort-rapid-crosscheck は --run-id を受け取り、対象の速報比較依頼が REQUESTED / CLAIMED / RUNNING のいずれかのとき ABORTED へ遷移させる。運用者に worker のプロセスを停止してあるかを対話確認し、yes のときだけ status IN (REQUESTED, CLAIMED, RUNNING) を条件とする条件付き UPDATE で ABORTED にする。中止できる状態でない(終端済み)場合は状態を変更せずエラー終了する。速報クロスチェック worker は claim 後・比較開始前に依頼が ABORTED になっていれば比較を開始しない(CLAIMED から RUNNING への遷移を条件付き UPDATE で行い、更新件数が 0 件なら終了する)。abort-final-crosscheck は --run-id を受け取り、対象の確報比較依頼が RUNNING のときだけ ABORTED へ遷移させ、RUNNING でない場合は状態を変更せずエラー終了する(確報の未着手依頼はジョブスケジューラの正規ジョブが同期 polling 中であり、runner 側の polling 上限で扱う)
 
-  REQ-010: 運用者が、プロセス停止を確認した上で、background slot 実行・速報比較依頼・確報比較依頼を明示的に ABORTED へ遷移させられること
+  REQ-010: 運用者が、foreground と background の slot 実行を実際に止め、止まったことを確かめた上で ABORTED にできること。速報比較依頼と確報比較依頼は、プロセス停止を確認した上で明示的に ABORTED へ遷移させられること
 
   @atdd_SPEC-010-02-1
   Scenario: SPEC-010-02-1

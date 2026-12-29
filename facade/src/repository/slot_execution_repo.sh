@@ -43,3 +43,13 @@ WHERE run_id = :'run_id' AND slot = :'slot' AND status = 'RUNNING' RETURNING slo
     "run_id=$2" "slot=$3" "status=$4" "exit_code=$5" "completed_at=$6" || return $?
   rdb_client_require_rows
 }
+
+# slot 実行を ABORTED で閉じる(停止を確かめたとき。条件付き UPDATE。WHERE run_id=? AND slot=? AND status='RUNNING')
+# 引数: conn_ref run_id slot completed_at(ローカル日時)
+# 戻り値: rdb_client_run と同じ / RDB_CLIENT_STATUS_NO_ROWS … 0 件
+slot_execution_repo_mark_aborted() {
+  rdb_client_run "$1" "UPDATE slot_executions SET status = 'ABORTED', completed_at = :'completed_at'
+WHERE run_id = :'run_id' AND slot = :'slot' AND status = 'RUNNING' RETURNING slot;" \
+    "run_id=$2" "slot=$3" "completed_at=$4" || return $?
+  rdb_client_require_rows
+}

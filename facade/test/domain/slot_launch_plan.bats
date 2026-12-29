@@ -13,22 +13,22 @@ setup() {
 	source "$src/slot_launch_plan.sh"
 }
 
-@test "plan_slot_launch_blueがforegroundでgreenがbackgroundの場合_greenを先にblueを後に起動する計画であること" {
+@test "plan_slot_launch_blueがforegroundでgreenがbackgroundの場合_blueを先にgreenを後に起動する計画であること" {
 	# Act
 	plan_slot_launch foreground background
 
 	# Assert
 	[ "${SLOT_LAUNCH_PLAN_BACKGROUND[*]}" = "green" ]
 	[ "$SLOT_LAUNCH_PLAN_FOREGROUND" = "blue" ]
-	[ "${SLOT_LAUNCH_PLAN_ORDER[*]}" = "green blue" ]
+	[ "${SLOT_LAUNCH_PLAN_ORDER[*]}" = "blue green" ]
 }
 
-@test "plan_slot_launch_blueがbackgroundでgreenがforegroundの場合_blueを先にgreenを後に起動する計画であること" {
+@test "plan_slot_launch_blueがbackgroundでgreenがforegroundの場合_greenを先にblueを後に起動する計画であること" {
 	# Act
 	plan_slot_launch background foreground
 
 	# Assert
-	[ "${SLOT_LAUNCH_PLAN_ORDER[*]}" = "blue green" ]
+	[ "${SLOT_LAUNCH_PLAN_ORDER[*]}" = "green blue" ]
 	[ "$SLOT_LAUNCH_PLAN_FOREGROUND" = "green" ]
 	[ "$(slot_launch_plan_mode_of blue)" = "background" ]
 	[ "$(slot_launch_plan_mode_of green)" = "foreground" ]
@@ -49,6 +49,17 @@ setup() {
 
 	# Assert
 	[ "$SLOT_LAUNCH_RUN_ID" = "20260830T113000-JOB001-3f9a1c2e" ]
+}
+
+@test "slot_launch_run_id_is_valid_形式とJOB_IDが合うrun_idだけの場合_通すこと" {
+	# Act / Assert(JOB_ID のハイフンは区切りと混同しない。中央の部分全体を比べる)
+	slot_launch_run_id_is_valid 20260830T113000-JOB-A_1-3f9a1c2e JOB-A_1
+	run slot_launch_run_id_is_valid 20260830T113000-JOB001-3f9a1c2e JOB002
+	[ "$status" -ne 0 ]
+	run slot_launch_run_id_is_valid 20260830T113000-JOB001-3F9A1C2E JOB001
+	[ "$status" -ne 0 ]
+	run slot_launch_run_id_is_valid ../JOB001-3f9a1c2e JOB001
+	[ "$status" -ne 0 ]
 }
 
 @test "slot_launch_hex8_is_valid_小文字の16進8桁だけの場合_通すこと" {

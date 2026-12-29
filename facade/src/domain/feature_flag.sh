@@ -82,6 +82,34 @@ FEATURE_FLAG_REPORT_DEFERRED_MIN_BYTES=4096
 FEATURE_FLAG_REPORT_VALUE_1=()
 FEATURE_FLAG_REPORT_MIDDLE=()
 FEATURE_FLAG_REPORT_VALUE_2=()
+# 検証側だけの違反の行の印(添字は FEATURE_FLAG_REPORT_LINES と同じ。契約 commands の facade.sh の config_violation_report)。
+# 印の無い error 行は、本番(foreground)に必要なものの違反
+FEATURE_FLAG_REPORT_VERIFICATION_ONLY=()
+
+# start 以降に溜めた報告行に、検証側だけの違反の印を付ける(配列に溜めていないときは何もしない)
+# 引数: start(印を付ける最初の添字)
+feature_flag_mark_verification_only() {
+  local index
+  for ((index = $1; index < ${#FEATURE_FLAG_REPORT_LINES[@]}; index++)); do
+    FEATURE_FLAG_REPORT_VERIFICATION_ONLY[index]=true
+  done
+}
+
+# 本番に必要なものの違反の、最初の行の添字を FEATURE_FLAG_PRODUCTION_VIOLATION_INDEX に載せる
+# 戻り値: 0 … ある / 1 … 無い(検証側だけの違反、または違反なし)
+FEATURE_FLAG_PRODUCTION_VIOLATION_INDEX=""
+feature_flag_find_production_violation() {
+  local index
+  FEATURE_FLAG_PRODUCTION_VIOLATION_INDEX=""
+  for index in ${FEATURE_FLAG_REPORT_LINES[@]+"${!FEATURE_FLAG_REPORT_LINES[@]}"}; do
+    if [ -z "${FEATURE_FLAG_REPORT_VERIFICATION_ONLY[index]+x}" ]; then
+      # shellcheck disable=SC2034  # ほかの層が読む
+      FEATURE_FLAG_PRODUCTION_VIOLATION_INDEX="$index"
+      return 0
+    fi
+  done
+  return 1
+}
 
 # 値の表示(空なら空値表記 `-`、それ以外は制御文字を可視表記にした値)を、改行を付けずに stdout へ出す
 # 引数: value
@@ -148,16 +176,17 @@ feature_flag_flush_report_lines() {
   feature_flag_reset_report_lines
 }
 
-# 配列に溜めた報告行(検証表の error 行と hint。error_order の順)のうち、最初の違反の error 行と、その次の行が hint ならその hint だけを
+# 配列に溜めた報告行(検証表の error 行と hint。error_order の順)のうち、start の位置の error 行と、その次の行が hint ならその hint だけを
 # stdout へ出して、配列を空にする(契約 commands の facade.sh の config_violation_report。2 つ目以降の違反の行は出さない)。
 # 値の表示を後回しにした行は、feature_flag_flush_report_lines と同じく、ここで値の表示を付ける
+# 引数: [start](省略時は 0)
 feature_flag_flush_first_violation() {
-  local index
-  for index in 0 1; do
+  local start="${1:-0}" index
+  for index in "$start" "$((start + 1))"; do
     if [ "$index" -ge "${#FEATURE_FLAG_REPORT_LINES[@]}" ]; then
       break
     fi
-    if [ "$index" -eq 1 ] && { [ -n "${FEATURE_FLAG_REPORT_VALUE_1[index]+x}" ] \
+    if [ "$index" -gt "$start" ] && { [ -n "${FEATURE_FLAG_REPORT_VALUE_1[index]+x}" ] \
       || [ "${FEATURE_FLAG_REPORT_LINES[index]:0:5}" != "hint:" ]; }; then
       break
     fi
@@ -180,6 +209,7 @@ feature_flag_reset_report_lines() {
   FEATURE_FLAG_REPORT_VALUE_1=()
   FEATURE_FLAG_REPORT_MIDDLE=()
   FEATURE_FLAG_REPORT_VALUE_2=()
+  FEATURE_FLAG_REPORT_VERIFICATION_ONLY=()
 }
 
 # feature flag が所有するキーのうち最も長いキー名の長さ(これより長いキーは所有するキーのどれでもない)
@@ -491,7 +521,7 @@ feature_flag_report_unknown_keys() {
 # error 行どうしの順の正本: cli-command-contract.yaml config_files.feature-flag.env.error_order(対応ジョブマップの error 行は usecase がこの後に出す)
 validate_feature_flag_errors() {
   local -n feature_flag_error_shown_ref="$1"
-  local path errors=0 index foreground_count=0 blue_active=false green_active=false rapid_active=false
+  local path errors=0 index start foreground_count=0 blue_active=false green_active=false rapid_active=false
   cli_field_safe_text "${FEATURE_FLAG_PATH:-$FEATURE_FLAG_EMPTY_VALUE}"
   path="$CLI_FIELD_SAFE_TEXT"
   # runner / worker の 4 キーは解決後のパスで検査する(呼び出し元が解決済みなら何も変わらない)。作業ディレクトリは省略時と同じ $PWD を明示して渡す
@@ -516,7 +546,9 @@ validate_feature_flag_errors() {
   # 列挙・必須(BLUE_MODE / GREEN_MODE / RAPID_CROSSCHECK_MODE)
   validate_feature_flag_mode_key BLUE_MODE "$path" "${BLUE_MODE:-}" || errors=$((errors + 1))
   validate_feature_flag_mode_key GREEN_MODE "$path" "${GREEN_MODE:-}" || errors=$((errors + 1))
+  start="${#FEATURE_FLAG_REPORT_LINES[@]}"
   validate_feature_flag_mode_key RAPID_CROSSCHECK_MODE "$path" "${RAPID_CROSSCHECK_MODE:-}" || errors=$((errors + 1))
+  feature_flag_mark_verification_only "$start"
 
   # 条件「foreground slot 排他」: foreground はちょうど 1 slot(2 個・0 個は同じ文言で NG。計算ルール「foreground 数」)
   if [ "$foreground_count" -ne 1 ]; then
@@ -525,16 +557,25 @@ validate_feature_flag_errors() {
   fi
 
   # slot 実行モード: off 以外の slot は <SLOT>_IMPL(非空)と <SLOT>_RUNNER(実体)が必須。off は検証をスキップ
+  start="${#FEATURE_FLAG_REPORT_LINES[@]}"
   if [ "$blue_active" = true ]; then
     validate_feature_flag_required_value BLUE_IMPL "$path" "${BLUE_IMPL:-}" || errors=$((errors + 1))
     validate_feature_flag_executable_path BLUE_RUNNER "$path" "${BLUE_RUNNER:-}" || errors=$((errors + 1))
   fi
+  if [ "${BLUE_MODE:-}" != "$FEATURE_FLAG_MODE_FOREGROUND" ]; then
+    feature_flag_mark_verification_only "$start"
+  fi
+  start="${#FEATURE_FLAG_REPORT_LINES[@]}"
   if [ "$green_active" = true ]; then
     validate_feature_flag_required_value GREEN_IMPL "$path" "${GREEN_IMPL:-}" || errors=$((errors + 1))
     validate_feature_flag_executable_path GREEN_RUNNER "$path" "${GREEN_RUNNER:-}" || errors=$((errors + 1))
   fi
+  if [ "${GREEN_MODE:-}" != "$FEATURE_FLAG_MODE_FOREGROUND" ]; then
+    feature_flag_mark_verification_only "$start"
+  fi
 
-  # 条件「速報クロスチェック有効判定」: off 以外は速報 runner / worker の実体が必須
+  # 条件「速報クロスチェック有効判定」: off 以外は速報 runner / worker の実体が必須(ここから後は検証側だけの違反)
+  start="${#FEATURE_FLAG_REPORT_LINES[@]}"
   if [ "$rapid_active" = true ]; then
     validate_feature_flag_executable_path RAPID_CROSSCHECK_RUNNER "$path" "${RAPID_CROSSCHECK_RUNNER:-}" || errors=$((errors + 1))
     validate_feature_flag_executable_path RAPID_CROSSCHECK_WORKER "$path" "${RAPID_CROSSCHECK_WORKER:-}" || errors=$((errors + 1))
@@ -545,6 +586,7 @@ validate_feature_flag_errors() {
     feature_flag_emit "error: final crosscheck key is not allowed key=${feature_flag_error_shown_ref[index]}"
     errors=$((errors + 1))
   done
+  feature_flag_mark_verification_only "$start"
 
   [ "$errors" -eq 0 ]
 }

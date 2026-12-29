@@ -535,8 +535,8 @@ has_control_byte() {
 	# Act
 	run "$SCRIPT" --job-map "$MAP"
 
-	# Assert(TERM による終了は 128 + 15)
-	[ "$status" -eq 143 ]
+	# Assert(シグナルで終わるときも 6。契約 exit_code_notes)
+	[ "$status" -eq 6 ]
 	[[ "$output" != *"rows="* ]]
 	[ -z "$(ls -A "$TMPDIR")" ]
 }
@@ -764,7 +764,7 @@ has_control_byte() {
 	[ -z "$(ls -A "$TMPDIR")" ]
 }
 
-@test "validate-config_sh_--job-mapで検証中にHUPシグナルを受けた場合_一時ファイルを残さず終了コード129であること" {
+@test "validate-config_sh_--job-mapで検証中にHUPシグナルを受けた場合_一時ファイルを残さず終了コード6であること" {
 	# Arrange(tr の中から検証中のプロセス自身へ HUP を送る)
 	export TMPDIR="$BATS_TEST_TMPDIR/tmp"
 	mkdir "$TMPDIR"
@@ -781,13 +781,13 @@ has_control_byte() {
 	# Act
 	run "$SCRIPT" --job-map "$MAP"
 
-	# Assert(HUP による終了は 128 + 1)
-	[ "$status" -eq 129 ]
+	# Assert(シグナルで終わるときも 6。契約 exit_code_notes)
+	[ "$status" -eq 6 ]
 	[[ "$output" != *"rows="* ]]
 	[ -z "$(ls -A "$TMPDIR")" ]
 }
 
-@test "validate-config_sh_--job-mapで検証中にINTシグナルを受けた場合_一時ファイルを残さず終了コード130であること" {
+@test "validate-config_sh_--job-mapで検証中にINTシグナルを受けた場合_一時ファイルを残さず終了コード6であること" {
 	# Arrange
 	export TMPDIR="$BATS_TEST_TMPDIR/tmp"
 	mkdir "$TMPDIR"
@@ -804,8 +804,8 @@ has_control_byte() {
 	# Act
 	run "$SCRIPT" --job-map "$MAP"
 
-	# Assert(INT による終了は 128 + 2)
-	[ "$status" -eq 130 ]
+	# Assert(シグナルで終わるときも 6。契約 exit_code_notes)
+	[ "$status" -eq 6 ]
 	[[ "$output" != *"rows="* ]]
 	[ -z "$(ls -A "$TMPDIR")" ]
 }

@@ -122,7 +122,7 @@ function startStandardRun(world) {
   if (!world.pesRunner) {
     prepareStandardRun(world);
   }
-  h.runFacade(world, ['JOB001', '20260830']);
+  h.runRelayGate(world, ['JOB001', '20260830']);
   h.runDir(world);
   world.pesStatuses = {};
   for (const role of ['blue', 'green']) {

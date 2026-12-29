@@ -277,16 +277,16 @@ Given(
 // ---- Given / When / Then: 運用モード切替(検証側だけで判定。spec.md の注記どおり facade.sh は起動しない) ----
 // spec event 20260917_050000_feedback_impl_feedback_fd678b04 で When / Then が差し替わった Scenario。
 // 同一の sandbox 上で feature-flag.env だけを並行稼働 → 単独本番へ書き換え、validate-config.sh を 2 回実行する。
-// ジョブ定義(facade.sh JOB001)は記録だけ保持し、テストは facade.sh を配置も起動もしない。
+// ジョブ定義(relay-gate.sh JOB001)は記録だけ保持し、テストは facade.sh を配置も起動もしない。
 
 // ジョブ定義の記録を文字列化する(変更していないことを Then で突き合わせるため)
 function jobDefinitionSnapshot(world) {
   return JSON.stringify(world.jobDefinition);
 }
 
-Given(literal('ジョブスケジューラのジョブ定義は facade.sh JOB001 のままである'), function () {
-  // 前提条件の記録のみ(テストは facade.sh の起動やジョブ定義に触れない。spec.md E2E 完了条件の注記)
-  this.jobDefinition = { command: 'facade.sh', args: ['JOB001'] };
+Given(literal('ジョブスケジューラのジョブ定義は relay-gate.sh JOB001 のままである'), function () {
+  // 前提条件の記録のみ(テストは relay-gate.sh の起動やジョブ定義に触れない。spec.md E2E 完了条件の注記)
+  this.jobDefinition = { command: 'relay-gate.sh', args: ['JOB001'] };
   this.jobDefinitionBefore = jobDefinitionSnapshot(this);
 });
 
@@ -323,8 +323,8 @@ Then(literal('stderr に "error:" で始まる行は出ない'), function () {
 
 Then(literal('ジョブスケジューラのジョブ定義は変更していない'), function () {
   // 記録したジョブ定義が Given のままであること
-  assert.equal(jobDefinitionSnapshot(this), this.jobDefinitionBefore, 'job definition should stay facade.sh JOB001');
-  assert.deepEqual(this.jobDefinition, { command: 'facade.sh', args: ['JOB001'] });
+  assert.equal(jobDefinitionSnapshot(this), this.jobDefinitionBefore, 'job definition should stay relay-gate.sh JOB001');
+  assert.deepEqual(this.jobDefinition, { command: 'relay-gate.sh', args: ['JOB001'] });
   // テストが facade.sh を配置・起動していないこと(sandbox に facade.sh が無く、runner の起動記録も無い)
   assert.ok(!fs.existsSync(this.sandbox('/opt/relay-gate/bin/facade.sh')), 'facade.sh must not be placed by this test');
   const invoked = fs.existsSync(this.varDir) ? fs.readdirSync(this.varDir).filter((name) => name.endsWith('.invoked')) : [];

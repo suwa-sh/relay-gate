@@ -9,7 +9,8 @@
 #   - SQL は標準入力で渡し、値は psql の変数(-v name=value)で渡して SQL の中では :'name'(文字列のリテラル)で参照する
 #     (値を SQL の文字列へ連結しない)。1 回の呼び出しは 1 トランザクション(--single-transaction)で、最初の失敗で止める
 #   - psql の stderr は捨てる(接続先のソケット・ホスト・ポートなど、参照名から解決した接続情報が含まれるため)
-#   - psql の終了コード: 2 = 接続できない、3 = SQL の失敗(ON_ERROR_STOP)。PATH に無い・起動できないときも接続できないとして扱う
+#   - psql の終了コード: 2 = 接続できない、3 = SQL の失敗(ON_ERROR_STOP)。PATH に無い・起動できない・時間の上限で打ち切ったとき(timeout の 124)も
+#     接続できないとして扱う
 
 RDB_CLIENT_COMMAND="psql"
 # rdb_client_run の戻り値
@@ -34,25 +35,42 @@ rdb_client_conninfo() {
   RDB_CLIENT_CONNINFO="service='$value'"
 }
 
+# 1 回の処理(登録・更新のまとまり)を打ち切る時刻(SECONDS の値。空なら打ち切らない)
+RDB_CLIENT_DEADLINE=""
+
+# これから行う処理を、始めから limit_sec 秒で打ち切る(契約 config_files の job-runtime.env の COMPLETION_NOTICE_LIMIT_SEC。
+# 管理 DB が接続を受け付けたまま応答しないときに、待ち続けないため)
+# 引数: limit_sec
+rdb_client_begin_limit() {
+  RDB_CLIENT_DEADLINE=$((SECONDS + $1))
+}
+
 # SQL を 1 トランザクションで実行する
 # 引数: conn_ref sql [name=value ...](psql の変数。SQL の中では :'name' で参照する)
 # 戻り値: RDB_CLIENT_STATUS_OK / RDB_CLIENT_STATUS_CONNECTION_FAILED / RDB_CLIENT_STATUS_SQL_FAILED
 rdb_client_run() {
   local conn_ref="$1" sql="$2" status=0 assignment
-  local -a variables=()
+  local -a variables=() limiter=()
   shift 2
+  RDB_CLIENT_OUTPUT=""
+  if [ -n "$RDB_CLIENT_DEADLINE" ]; then
+    if [ "$SECONDS" -ge "$RDB_CLIENT_DEADLINE" ]; then
+      return "$RDB_CLIENT_STATUS_CONNECTION_FAILED"
+    fi
+    limiter=(timeout -k 5 "$((RDB_CLIENT_DEADLINE - SECONDS))")
+  fi
   for assignment in "$@"; do
     variables+=(-v "$assignment")
   done
   rdb_client_conninfo "$conn_ref"
   # SQL は here-string で渡す(パイプにしない。接続に失敗した psql が標準入力を読まずに終わっても、前段の書き込みエラーを出さない)
   # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
-  RDB_CLIENT_OUTPUT="$("$RDB_CLIENT_COMMAND" -X -q -A -t -v ON_ERROR_STOP=1 --single-transaction -f - \
+  RDB_CLIENT_OUTPUT="$(${limiter[@]+"${limiter[@]}"} "$RDB_CLIENT_COMMAND" -X -q -A -t -v ON_ERROR_STOP=1 --single-transaction -f - \
     ${variables[@]+"${variables[@]}"} "$RDB_CLIENT_CONNINFO" 2>/dev/null <<<"$sql")" || status=$?
   if [ "$status" -eq 0 ]; then
     return "$RDB_CLIENT_STATUS_OK"
   fi
-  if [ "$status" -eq "$RDB_CLIENT_PSQL_EXIT_CONNECTION" ] || [ "$status" -ge 126 ]; then
+  if [ "$status" -eq "$RDB_CLIENT_PSQL_EXIT_CONNECTION" ] || [ "$status" -ge 124 ]; then
     return "$RDB_CLIENT_STATUS_CONNECTION_FAILED"
   fi
   return "$RDB_CLIENT_STATUS_SQL_FAILED"

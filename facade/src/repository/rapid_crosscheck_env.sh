@@ -48,16 +48,16 @@ rapid_crosscheck_env_reset() {
 }
 
 # env を読み込む(複製 → バイト点検 → 行の読み取り → 複製の削除)。
-# 複製は正常終了・失敗・シグナル(HUP / INT / TERM は複製を削除して 129 / 130 / 143)のいずれでも削除し、
+# 複製は正常終了・失敗・シグナル(HUP / INT / TERM は複製を削除して 6)のいずれでも削除し、
 # 呼び出し元の trap は読み込みの後に元へ戻す(job_map_repo_load と同じ扱い)。
 # 引数: path(存在・可読性の確認は呼び出し元 usecase の責務)
 rapid_crosscheck_env_read() {
   local path="$1" saved_traps status=0
   rapid_crosscheck_env_reset
   saved_traps="$(trap -p "${JOB_MAP_REPO_TRAP_SIGNALS[@]}")"
-  trap 'job_map_repo_remove_snapshot; exit 129' HUP
-  trap 'job_map_repo_remove_snapshot; exit 130' INT
-  trap 'job_map_repo_remove_snapshot; exit 143' TERM
+  trap 'job_map_repo_on_signal HUP' HUP
+  trap 'job_map_repo_on_signal INT' INT
+  trap 'job_map_repo_on_signal TERM' TERM
   if job_map_repo_create_snapshot "$path"; then
     rapid_crosscheck_env_read_snapshot "$JOB_MAP_REPO_SNAPSHOT" || status=$?
   else
@@ -71,8 +71,8 @@ rapid_crosscheck_env_read() {
     RAPID_CROSSCHECK_ENV_FAILED_COMMANDS="${failed_commands:+$failed_commands,}rm"
     status="$RAPID_CROSSCHECK_ENV_STATUS_COMMAND_FAILED"
   fi
-  trap - "${JOB_MAP_REPO_TRAP_SIGNALS[@]}"
-  eval "$saved_traps"
+  job_map_repo_restore_traps "$saved_traps"
+  job_map_repo_raise_deferred_signals
   return "$status"
 }
 
