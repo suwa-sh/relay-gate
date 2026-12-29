@@ -3,6 +3,7 @@
 # 出典: cli-command-contract.yaml shared_rules.local_record.alive_check・shared_rules.running_lock
 
 setup() {
+	source "$BATS_TEST_DIRNAME/../../src/gateway/implementation_process.sh"
 	source "$BATS_TEST_DIRNAME/../../src/gateway/local_process.sh"
 	DIR="$BATS_TEST_TMPDIR"
 	read -r HOST </proc/sys/kernel/hostname

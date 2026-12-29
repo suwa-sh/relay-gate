@@ -179,7 +179,11 @@ function snapshot(scene) {
   return files;
 }
 
+// scene.onCleanup … 本物の relay-gate.sh を動かした Scenario の後始末
 function cleanup(scene) {
+  if (scene && scene.onCleanup) {
+    scene.onCleanup();
+  }
   for (const child of scene ? scene.children : []) {
     try {
       process.kill(-child.pid, 'SIGKILL');

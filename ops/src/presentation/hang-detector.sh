@@ -36,6 +36,8 @@ source "$HANG_DETECTOR_SRC_DIR/repository/notified_mark_repo.sh"
 source "$HANG_DETECTOR_SRC_DIR/repository/slot_artifact_repo.sh"
 # shellcheck source=../gateway/execution_log.sh
 source "$HANG_DETECTOR_SRC_DIR/gateway/execution_log.sh"
+# shellcheck source=../gateway/implementation_process.sh
+source "$HANG_DETECTOR_SRC_DIR/gateway/implementation_process.sh"
 # shellcheck source=../gateway/local_process.sh
 source "$HANG_DETECTOR_SRC_DIR/gateway/local_process.sh"
 # shellcheck source=../gateway/ssh_probe.sh

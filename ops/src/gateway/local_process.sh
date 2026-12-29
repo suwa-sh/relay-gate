@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # gateway: 手元で動かした実装が、いま動いているか。
 # 仕様: _cross-cutting/api/cli-command-contract.yaml shared_rules.local_record.alive_check・shared_rules.running_lock
+# 依存: gateway/implementation_process.sh
 # 調べるだけで、シグナルを送らない。結果は LOCAL_PROCESS_STATE(running / stopped / unknown)。この層はメッセージを出さない。
 # shellcheck disable=SC2034  # 結果のグローバル(ほかの層が読む)
 
@@ -44,30 +45,16 @@ local_process_check_record() {
   esac
 }
 
-# facade/src/gateway/implementation_process.sh と同じ関数(ティアは互いのシェルファイルを読み込まない。arch CTR-007。
-# 同じであることは test/domain/shared_copies.bats が確かめる)
-# プロセスグループに、終了していないプロセスが残っているか。先頭のプロセスが残っているのに開始時刻が違えば、番号の使い回しとみなす
-# 引数: group [start_time]
-# 戻り値: 0 … 残っている / 1 … 1 つも残っていない / 2 … 調べられない
-implementation_process_group_is_alive() {
-  local group="$1" start="${2:-}" table line stat found=false
-  local -a fields
-  table="$(ps -e -o pgid= -o stat= 2>/dev/null)" || return 2
-  while read -r line stat; do
-    if [ "$line" = "$group" ] && [ "${stat:0:1}" != Z ]; then
-      found=true
-      break
+# その run の role の runner が、このホスト(コンテナ)で動いているか(自分が起動していない runner を、runner IF の引数で見分ける)
+# (facade/src/gateway/runner_process_adapter.sh と同じ関数。同じであることは test/domain/shared_copies.bats が確かめる)
+# 引数: run_id role
+runner_process_adapter_run_is_active() {
+  local stat args table
+  table="$(ps -e -ww -o stat= -o args= 2>/dev/null)" || return 1
+  while read -r stat args; do
+    if [[ "$stat" != Z* && "$args" == *" --run-id $1 --job-id "*" --role $2 --mode "* ]]; then
+      return 0
     fi
   done <<<"$table"
-  if [ "$found" = false ]; then
-    return 1
-  fi
-  if [ -n "$start" ] && { read -r line <"/proc/$group/stat"; } 2>/dev/null; then
-    # comm(2 番目)は空白や括弧を含みうるため、最後の `)` より後ろだけを数える(開始時刻は全体の 22 番目)
-    read -r -a fields <<<"${line##*) }"
-    if [ "${fields[19]:-}" != "$start" ]; then
-      return 1
-    fi
-  fi
-  return 0
+  return 1
 }

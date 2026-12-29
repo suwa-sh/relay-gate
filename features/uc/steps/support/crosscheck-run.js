@@ -1,6 +1,6 @@
 // 本物の relay-gate.sh・標準の slot runner・rapid-crosscheck-runner.sh をつないで動かす補助(UC BDD と ATDD の step が共有する。step も hook も登録しない)。
 // 送信先(仕様の例示の /opt/relay-gate/rapid-crosscheck-runner.sh)には、受け取った引数・標準出力・標準エラー・終了コードを控えてから
-// 本物へ同じ引数で渡す包みを置く。中止のコマンドはまだ無いので、中止の結果(aborted.txt と管理 DB の行)は直接作る。
+// 本物へ同じ引数で渡す包みを置く。中止のあとも実装が走り切る Scenario(確かめられずに中止した、など)では、中止の結果(aborted.txt と管理 DB の行)を直接作る(本物の中止のコマンドは実装を止めるため)。
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

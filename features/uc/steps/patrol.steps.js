@@ -13,9 +13,11 @@ const YAML = require('yaml');
 const h = require('./support/facade-harness');
 const live = require('./support/live-run');
 const cutRun = require('./support/cut-run');
+const abortLive = require('./support/abort-live');
 const patrolRun = require('./support/patrol-run');
 const p = require('../../../ops/features/steps/support/patrol-scene');
 const steps = require('../../../ops/features/steps/support/patrol-steps');
+const a = require('../../../ops/features/steps/support/abort-scene');
 const s = require('../../../ops/features/steps/support/anomaly-scene');
 
 const { Given, When, Then } = cucumber;
@@ -84,8 +86,10 @@ Then(literal('exitcode.txt は 6 のままで、印は "SETTLED exit_code=0" に
 
 Given(literal('実行 A が結果不明で通知済みであり、運用者が abort-blue.sh で A の中止を記録した'), { timeout: 60000 }, async function () {
   await cutRun.startCutRun(this, { finished: false });
-  // abort-blue.sh がまだ無いため、契約 artifact_layout の aborted.txt を置く
-  s.write(path.join(this.artifactRoot, 'facade', this.remoteRunId, 'blue/aborted.txt'), '2026-08-30T12:40:00Z\n');
+  const scene = abortLive.liveScene(this, this.remoteRunId);
+  await abortLive.answerYes(scene, 'abort-blue.sh');
+  assert.equal(scene.abort.status, 0, a.dump(scene));
+  this.scene = patrolRun.liveScene(this);
   this.sshCallsBefore = s.sshCalls(this.scene).length;
 });
 

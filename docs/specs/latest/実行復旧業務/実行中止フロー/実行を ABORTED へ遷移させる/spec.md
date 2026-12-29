@@ -284,7 +284,7 @@ Feature: 実行を ABORTED へ遷移させる
     When 運用者 ops01 が `abort-green.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行しプロンプトに `yes` と入力する
     Then 終了コード 0 で green/aborted.txt が公開され、slot_executions の同行の status が ABORTED である
     And rapid_crosscheck_requests の同 run_id の status が ABORTED、completed_at が 2026-08-30T12:40:00 であり、parallel_runs の同 run_id は COMPLETED のままである
-    And その後 green の完了通知(`rapid-crosscheck-runner.sh green-completed --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --exit-code 0 --artifact-uri file:///var/relay-gate/facade/20260830T113000-JOB001-3f9a1c2e/green`)を再送しても、対象 slot の slot 実行が ABORTED のため速報比較依頼は再作成されず、rapid_crosscheck_requests の同 run_id の行は ABORTED の 1 件のままである(UC「両系成功時に速報比較依頼を作成する」の条件「中止済み run の比較依頼作成除外」)
+    And その後 green の完了通知(`rapid-crosscheck-runner.sh green-completed --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --exit-code 0`)を再送しても、対象 slot の slot 実行が ABORTED のため速報比較依頼は再作成されず、rapid_crosscheck_requests の同 run_id の行は ABORTED の 1 件のままである(UC「両系成功時に速報比較依頼を作成する」の条件「中止済み run の比較依頼作成除外」)
 
   Scenario Outline: CLAIMED または RUNNING の速報比較依頼は slot の中止では変更されない(SPEC-010-01)
     Given RAPID_CROSSCHECK_MODE=background で facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の slots.blue.mode が background、blue/ に started-at.txt だけがある

@@ -38,9 +38,17 @@ assert_same_functions() {
 	done
 }
 
-@test "共有の写し_プロセスグループの確認の場合_関数が写し元と同じであること" {
-	assert_same_functions '^implementation_process_group_is_alive$' \
-		gateway/local_process.sh "$FACADE/gateway/implementation_process.sh"
+@test "共有の写し_runnerを探す関数の場合_写し元と同じであること" {
+	assert_same_functions '^runner_process_adapter_run_is_active$' \
+		gateway/local_process.sh "$FACADE/gateway/runner_process_adapter.sh"
+}
+
+@test "共有の写し_停止に使うファイルの場合_写し元と同じであること" {
+	local file
+	for file in domain/slot_execution.sh domain/remote_record.sh gateway/filesystem_adapter.sh gateway/pause.sh gateway/implementation_process.sh \
+		gateway/ssh_adapter.sh repository/run_state_repo.sh; do
+		cmp "$OPS/$file" "$FACADE/$file"
+	done
 }
 
 @test "共有の写し_実行ログと管理DBの接続の場合_ファイルが写し元と同じであること" {

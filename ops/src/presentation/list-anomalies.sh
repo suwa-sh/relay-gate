@@ -26,6 +26,8 @@ source "$LIST_ANOMALIES_SRC_DIR/domain/remote_status.sh"
 source "$LIST_ANOMALIES_SRC_DIR/repository/notified_mark_repo.sh"
 # shellcheck source=../repository/slot_artifact_repo.sh
 source "$LIST_ANOMALIES_SRC_DIR/repository/slot_artifact_repo.sh"
+# shellcheck source=../gateway/implementation_process.sh
+source "$LIST_ANOMALIES_SRC_DIR/gateway/implementation_process.sh"
 # shellcheck source=../gateway/local_process.sh
 source "$LIST_ANOMALIES_SRC_DIR/gateway/local_process.sh"
 # shellcheck source=../gateway/ssh_probe.sh
