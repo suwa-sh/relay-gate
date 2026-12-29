@@ -1,0 +1,61 @@
+round: 4
+reviewer: round-3 と同じ独立したレビュアーが、直したあとの仕様を読み直した
+findings:
+- id: RV-101
+  severity: blocker
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:130
+  claim: The launch form runs the production job under umask 077. The umask is set before `exec setsid` and never restored, so every file the job creates becomes readable only by its owner. Run as written, the job printed umask 0077 and its output file was -rw------- (it was 0022 before). Downstream jobs and other users can no longer read production output, and nothing reports it. The local form is told to be "the same form", so local jobs are hit too.
+  evidence: 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:130 "umask 077; d=" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:137 "remote_record と同じ形(setsid で切り離したプロセスグループ)で起動し" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:1578 "実装の呼び方は `cd {work_dir} && {script} {fixed_params...} {params...}` のままで" / (experiment: dash / util-linux setsid, HOME in a mktemp directory; job output "0077" and "-rw------- made.txt")'
+  suggested_fix: 'Limit the umask to the record directory: `(umask 077; mkdir -p "$d")` or `mkdir -p -m 700`, and leave the job umask unchanged. Add a scenario that compares the umask seen by the job with a plain `cd ... && script` run, for SSH and local.'
+- id: RV-102
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:138
+  claim: 'The recorded number is the wrapper shell, which dies at once on TERM, while a job that handles TERM keeps running in the same group. In the experiment the wrapper was gone 1 second after TERM, the group was still alive, and the job finished its work about 4 seconds later with no exitcode record. The remote rules test "pid", and the local rule needs the start time of a process that no longer exists. A reader following them sees "not running, no exit code": the stop is recorded as 143/aborted without KILL, or the next start is allowed, while the job still runs.'
+  evidence: 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:129 "無くて pid が動いていれば待ち続ける" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:129 "pid の処理が無く exitcode も無い" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:138 "その番号と開始時刻のプロセスグループがあれば動いている" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:111 "(1) 実装のプロセスグループへ TERM" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:121 "失敗していた、または動いておらず終了コードの記録も無い → 起動する" / (experiment: job with `trap ... TERM; sleep 4`; after `kill -TERM -- -pid`: "leader gone", "group alive")'
+  suggested_fix: Define "running" as "any process is left in the group" (`kill -0 -- -<pid>`, or ps by pgid) for stop, re-check, release and patrol. Let the wrapper ignore TERM/INT (reset them for the job) so it stays as the leader and still writes exitcode. Add a scenario with a job that takes several seconds to handle TERM.
+- id: RV-106
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:259
+  claim: verification-not-started still cannot be judged. It needs mode=background for a role whose runner never ran, but the mode is read from execution-spec.json, whose slots.<role> section is written only by that role's own runner. For config, single-container and "never started" the section is absent, which readers must take as mode=off, and roles with no key are listed as not judged. The scenarios that expect the alert therefore contradict the reading rules.
+  evidence: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:259 "mode が background の role のディレクトリがあり" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:2109 "読み手は slots.{role} 節が無い slot を mode=off とみなす" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:286 "execution-spec.json にキーが無い role" / docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md:49 "mode が off の slot は節を持たないため走査に現れない" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/spec.md:182 "kind=verification-not-started の alert が 1 行出る"
+  suggested_fix: 'Judge from files that exist: a role directory with skipped.txt (reason config/single-container), or a role directory with none of the files. Say that this check does not use slots.<role>, and that the facade creates a role directory only for slots it was meant to start (state the VERIFICATION=off and --only foreground case).'
+- id: RV-108
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:260
+  claim: compare-missing needs to know whether a request row exists, but the only request rows the patrol reads are the unfinished ones and those not yet judged. A finished and judged comparison is not in that set, so its run looks as if it had no request and is reported as missing.
+  evidence: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:260 "比較依頼の行が無く、遅いほうの exitcode.txt" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:271 "未終端・未判定の rapid_crosscheck_requests)を SELECT する" / docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md:104 "monitor_records が未終端(記録なし / MONITORING / HANG_SUSPECTED_NOTIFIED)の {SUCCEEDED, FAILED}"
+  suggested_fix: 'Add an existence query for the candidate run_ids regardless of status, and list it in db_unavailable and in scan step 4. Add a scenario: comparison finished and judged, no compare-missing.'
+- id: RV-111
+  severity: major
+  target: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md:103
+  claim: RV-015 is fixed only in the contract and the slot UC. The UC that owns saving execution-spec.json, and the promised library entry finalize_execution_spec, still take rapid_crosscheck_mode from RAPID_CROSSCHECK_MODE, which is always off for the foreground runner. An implementer of that UC keeps writing off.
+  evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md:103 "| rapid_crosscheck_mode | string |" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/tier-facade.md:39 "`RAPID_CROSSCHECK_MODE`(run 単位キー `rapid_crosscheck_mode`" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:667 "RAPID_CROSSCHECK_MODE(run 単位キー rapid_crosscheck_mode)" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:2117 "RELAY_GATE_RECORD_CROSSCHECK_MODE の値を書く"
+  suggested_fix: Change the saving UC (environment table, checks, data model) and runner_spec_library.prerequisites to RELAY_GATE_RECORD_CROSSCHECK_MODE with the RAPID_CROSSCHECK_MODE fallback, and say how an out-of-range value of the new variable is handled.
+- id: RV-116
+  severity: minor
+  target: docs/usdm/latest/requirements.yaml:1018
+  claim: The criterion for a terminal disconnect of a foreground started from a terminal has no scenario of its own. The only HUP scenario sends HUP to the guard inside a container; facade.sh without a guard, which is the case the criterion names, is untested.
+  evidence: docs/usdm/latest/requirements.yaml:1018 "端末から起動した foreground の実行中 When 端末が切断される" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/spec.md:166 "When 番人へ HUP を送る" / (no Gherkin step with HUP or a terminal disconnect in the slot launch UC)
+  suggested_fix: 'Add a scenario to the slot launch UC: facade.sh started from a terminal, HUP sent, the job runs to the end and exitcode.txt is written.'
+- id: RV-117
+  severity: minor
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:411
+  claim: Who writes skipped.txt for the single-container case is not implementable as written. The contract makes the facade write it, but the guard calls the facade with plain --only foreground, the same call the launcher makes when verification runs elsewhere, so the facade cannot tell the two apart. The guard tier lists the file as created by the guard.
+  evidence: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:411 "reason=single-container を書かせる" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/tier-facade.md:14 "`--only` が無いときは `--only foreground` を付けて渡し" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/tier-facade.md:63 "| `facade/<run_id>/<bg_role>/skipped.txt` | 作成 |"
+  suggested_fix: Name one writer. If it is the guard, say how it learns the background role (for example from RELAY_GATE_GUARD_STATE); if it is the facade, pass a distinct flag.
+resolved:
+- id: RV-101
+  resolution: 'fixed: umask を絞る範囲を記録のファイルだけにした'
+- id: RV-102
+  resolution: 'fixed: 動いているかをプロセスグループ全体で見る。包むシェルは TERM を受けても残る'
+- id: RV-106
+  resolution: 'fixed: role のディレクトリとファイルだけで判定する'
+- id: RV-108
+  resolution: 'fixed: 状態によらず行があるかを調べる SELECT を加えた'
+- id: RV-111
+  resolution: 'fixed: 保存する UC とライブラリの前提を RELAY_GATE_RECORD_CROSSCHECK_MODE に直した'
+- id: RV-116
+  resolution: 'fixed: 端末の切断のシナリオを加えた'
+- id: RV-117
+  resolution: 'fixed: 書くのは facade だけとし、環境変数 RELAY_GATE_VERIFICATION で伝える'
+note: 下書きの途中でやめた案に触れている指摘 10 件は、最終版に当てはまらないため載せていない

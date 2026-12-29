@@ -6,8 +6,8 @@ x_cli_commands:
   - name: "facade.sh"
     tier: "tier-facade"
     role: "defines"
-    synopsis: "facade.sh JOB_ID [PARAM...]"
-    invoked_by: "ジョブスケジューラ(業務ジョブ定義)"
+    synopsis: "facade.sh [--run-id <run_id>] [--only foreground|background] JOB_ID [PARAM...]"
+    invoked_by: "relay-gate.sh(業務ジョブの入口)、またはコンテナの番人(entrypoint.sh)。ジョブスケジューラと運用者は直接呼ばない(テストで部品として単独で動かすときを除く)"
     args:
       - name: "JOB_ID"
         type: "string"
@@ -18,6 +18,14 @@ x_cli_commands:
         required: false
         description: "追加引数。順序を変えずに runner へ -- の後ろに渡す"
     options:
+      - name: "--run-id"
+        type: "string"
+        required: false
+        description: "relay-gate.sh が発行した run_id。形式と JOB_ID の一致を検証する。無ければ facade が発行する(部品として単独で動かすとき)"
+      - name: "--only"
+        type: "enum"
+        required: false
+        description: "foreground は本番だけ、background は検証の受け持ちだけを動かす(--run-id が必須)。無ければ本番を起動した後で検証の受け持ちを切り離して起動する"
       - name: "--help"
         type: "boolean"
         required: false
@@ -30,19 +38,23 @@ x_cli_commands:
         description: "info を実行ログに出す(stderr には出さない)"
     stdin: "なし"
     stdout: "facade 自身は出力しない。foreground slot の stdout.log を無加工で中継する(UC: foreground slot の結果をジョブスケジューラへ中継する)"
-    stderr: "検証・実行エラーのみ error: 1 行(+ hint: 1 行)。feature flag のキーごとの検査で違反が 2 つ以上あるときは、検証コマンドの error 行の順で最初の違反の 1 行(+ hint)だけを出す(CLI 契約 facade.sh の config_violation_report)。foreground 起動後は stderr を汚さない"
+    stderr: "本番に必要な検証・実行エラーのみ error: 1 行(+ hint: 1 行)。本番に必要な設定の違反が 2 つ以上あるときは、検証コマンドの error 行の順で最初の違反の 1 行(+ hint)だけを出す。検証に必要な設定の違反は foreground を止めず、実行ログと異常の一覧に残す(CLI 契約 facade.sh の config_violation_report)。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す"
     exit_codes:
       - code: "foreground の exitcode.txt の値"
         meaning: "foreground slot の終了コードをそのまま中継する"
       - code: 2
-        meaning: "JOB_ID 欠落 / mode 列挙外 / foreground slot がちょうど 1 つでない / 必須キー(BLUE_IMPL / GREEN_IMPL / BLUE_RUNNER / GREEN_RUNNER / RAPID_CROSSCHECK_RUNNER / RAPID_CROSSCHECK_WORKER)欠落 / 解決後の実体パスに実体なし・実行不可(相対パスは設定ファイルのあるディレクトリを基準に解決する) / feature flag ファイルなし / RAPID_CROSSCHECK_MODE が off 以外のとき rapid-crosscheck.env 不在・RAPID_DB_CONN_REF 欠落"
+        meaning: "JOB_ID 欠落・形式不正 / --run-id・--only の不正 / mode 列挙外 / foreground slot がちょうど 1 つでない / foreground slot の実装版・runner の不備 / feature flag ファイルなし。background slot の不備、RAPID_CROSSCHECK_MODE の列挙外、速報クロスチェックの実体や rapid-crosscheck.env の不備は foreground を止めない(--only background では 2)"
       - code: 6
-        meaning: "runner 起動前の管理 DB 書き込み失敗(parallel_runs INSERT、rapid_runs INSERT、slot_executions INSERT)、runner 起動失敗、成果物ディレクトリ作成失敗、run_id 発行失敗。全 slot 起動後の STARTED→RUNNING UPDATE 失敗・pid UPDATE 失敗・中継後の COMPLETED UPDATE 失敗は終了コードに反映しない(実行ログ ERROR のみ)"
+        meaning: "foreground の runner 起動失敗、run_id 発行失敗。管理 DB の書き込み失敗と background の起動失敗は検証の受け持ちの中だけの失敗とし、終了コードに反映しない"
+      - code: "6(結果不明 / 停止未確認)"
+        meaning: "結果不明 / 停止未確認(区別の正本は標準エラーの最後の状態行)"
+      - code: "6(中断)"
+        meaning: "中断して停止を確かめた(TERM / INT)"
   - name: "$BLUE_RUNNER / $GREEN_RUNNER"
     tier: "tier-facade"
     role: "uses"
     synopsis: "<runner> --run-id <run_id> --job-id <JOB_ID> --role blue|green --mode foreground|background [--execution-spec <path>] [--help] -- [PARAM...]"
-    invoked_by: "facade.sh(内部呼び出し。環境変数 RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR / RAPID_CROSSCHECK_MODE に加え、off 以外なら RAPID_CROSSCHECK_RUNNER、通常起動なら自 slot の BLUE_IMPL / GREEN_IMPL と、自 slot のジョブマップの場所 BLUE_JOB_MAP_CSV / GREEN_JOB_MAP_CSV を渡す)"
+    invoked_by: "facade.sh(foreground)と検証の受け持ち(background)の内部呼び出し。環境変数 RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR / RAPID_CROSSCHECK_MODE(foreground の runner には off を渡す)に加え、background で off 以外なら RAPID_CROSSCHECK_RUNNER、通常起動なら自 slot の BLUE_IMPL / GREEN_IMPL と、自 slot のジョブマップの場所 BLUE_JOB_MAP_CSV / GREEN_JOB_MAP_CSV を渡す"
     args: []
     options: []
     stdin: "なし"

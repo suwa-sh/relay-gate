@@ -31,7 +31,7 @@
   | 元 mode が foreground | `error: source run is not rerunnable run_id=... role=... mode=foreground status=...` | `hint: rerun the scheduler job instead (foreground slot / final crosscheck are not handled by background-rerun.sh)` |
   | 元 mode が off(execution-spec.json に `slots.{role}` 節が無い) | `error: source run is not rerunnable run_id=... role=... mode=off status=-` | 同上 |
   | 元 slot が未起動(`started-at.txt` が無い) | `error: source run is not rerunnable run_id=... role=... mode=background status=-` | `hint: source run has not started; rerun the scheduler job instead` |
-  | 元 slot が RUNNING(`exitcode.txt` も `aborted.txt` も無い) | `error: source run is not rerunnable run_id=... role=... status=RUNNING` | `hint: abort the run with abort-{role}.sh --run-id {run_id} before rerun` |
+  | 元 slot が RUNNING(`exitcode.txt` も `aborted.txt` も無い、または結果不明・停止未確認のまま) | `error: source run is not rerunnable run_id=... role=... status=RUNNING` | `hint: abort the run with abort-{role}.sh --run-id {run_id} before rerun` |
   | 速報比較依頼が REQUESTED / CLAIMED / RUNNING | `error: source request is not rerunnable run_id=... role=rapid-crosscheck status=...` | RUNNING: `hint: abort the request with abort-rapid-crosscheck.sh --run-id {run_id} before rerun`。REQUESTED / CLAIMED: `hint: request is still queued; wait for the worker or abort it with abort-rapid-crosscheck.sh --run-id {run_id} before rerun` |
   | 速報比較依頼が無い(rapid-crosscheck の元実行なし。execution-spec.json の有無は見ない) | `error: source request not found run_id=... role=rapid-crosscheck` | `hint: rapid crosscheck request is created only when both slots succeeded` |
   | execution-spec.json が無い(blue / green の元実行なし) | `error: execution-spec not found run_id=... path: {path}` | なし |
@@ -54,7 +54,7 @@
 | `--role` | 元 slot mode | 元状態 | 判定 | 理由コード |
 |---|---|---|---|---|
 | blue / green | background | SUCCEEDED / FAILED(exitcode.txt あり)/ ABORTED(exitcode.txt 無く aborted.txt あり) | 可 | — |
-| blue / green | background | RUNNING(exitcode.txt も aborted.txt も無い) | 不可(中止未確認) | `source_running` |
+| blue / green | background | RUNNING(exitcode.txt も aborted.txt も無い、または結果不明・停止未確認のまま) | 不可(中止未確認) | `source_running` |
 | blue / green | background | `-`(started-at.txt が無い = 未起動) | 不可 | `source_not_started` |
 | blue / green | foreground | 任意 | 不可 | `mode_not_background` |
 | blue / green | off(`slots.{role}` 節なし) | (slot 実行なし) | 不可 | `mode_not_background` |
@@ -74,7 +74,7 @@
 
 元 mode / 元状態の解決(blue / green):
 - 元 mode: execution-spec.json の `slots.{role}` 節が存在しない → off。存在すれば `slots.{role}.mode`
-- 元状態(RAPID_CROSSCHECK_MODE によらず常にファイル正本。条件「slot 実行の状態導出規則」): `facade/<run_id>/<role>/started-at.txt` 無し → 未起動(status=`-`。`source_not_started` で拒否。契約 artifact_layout の readers「started-at.txt なし = 未起動」に対応)。`exitcode.txt` あり → `0` = SUCCEEDED、非 0 = FAILED。exitcode.txt 無く `aborted.txt` あり → ABORTED(abort-{role}.sh が書いた中止済み。off でもリラン可)。どちらも無し → RUNNING(中止未確認として拒否)。両方あれば exitcode.txt を優先する
+- 元状態(RAPID_CROSSCHECK_MODE によらず常にファイル正本。条件「slot 実行の状態導出規則」): `facade/<run_id>/<role>/started-at.txt` 無し → 未起動(status=`-`。`source_not_started` で拒否。契約 artifact_layout の readers「started-at.txt なし = 未起動」に対応)。`exitcode.txt` あり → `0` = SUCCEEDED、非 0 = FAILED。exitcode.txt 無く `aborted.txt` あり → ABORTED(abort-{role}.sh が書いた中止済み。off でもリラン可)。どちらも無し → RUNNING(中止未確認として拒否)。両方あれば exitcode.txt を優先する。`outcome.txt` が result-unknown / stop-unconfirmed なら、exitcode.txt より先に aborted.txt を見て、あれば ABORTED、無ければ RUNNING
 - RAPID_CROSSCHECK_MODE が off 以外でも `slot_executions` は読まない(管理 DB を事前検証に使わない。管理 DB は後続 UC が新 run の INSERT にだけ使う)
 - rapid-crosscheck は off では管理 DB 自体が無いため、依頼を探さず管理 DB 接続前に `error: management db is not configured (RAPID_CROSSCHECK_MODE=off) run_id=... role=rapid-crosscheck` で 3(`request_not_found` の hint「両系成功時のみ作成」は出さない。abort-rapid-crosscheck / run-lineage.sh の off 時と同じ文言)
 
@@ -96,6 +96,7 @@
 | `facade/<source_run_id>/execution-spec.json` | `slots.{role}` 節の有無と mode(存在確認を兼ねる。blue / green のみ) | 追加(参照) |
 | `facade/<source_run_id>/<role>/started-at.txt` | 有無(未起動判定。blue / green のみ) | 追加(参照) |
 | `facade/<source_run_id>/<role>/exitcode.txt` | 有無と中身(SUCCEEDED / FAILED の導出。blue / green のみ) | 追加(参照) |
+| `facade/<source_run_id>/<role>/outcome.txt` | 結果不明・停止未確認かどうか(blue / green のみ) | 追加(参照) |
 | `facade/<source_run_id>/<role>/aborted.txt` | 有無(ABORTED の導出。blue / green のみ) | 追加(参照) |
 | rapid_crosscheck_requests | run_id, status(rapid-crosscheck。元実行の特定元) | 追加(参照) |
 | parallel_runs | run_id, job_id(--role rapid-crosscheck の元実行特定のみ。blue / green は読まない) | 追加(参照) |

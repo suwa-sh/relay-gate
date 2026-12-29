@@ -1,4 +1,4 @@
-# digest of arch/latest/arch-design.yaml section technology_context (L5-20); source_sha256: c53102258eb87c109a5e44ec19daf68de60dc5770785d80c474f31b1cf8d9879
+# digest of arch/latest/arch-design.yaml section technology_context (L5-20); source_sha256: 2154d8131cad67a2f66950fb5a6fe8f390abfe58e07b609fef3767e98e6f2e1c
 # 派生物。正本は arch-design.yaml。編集しない
 technology_context:
   languages:
@@ -9,7 +9,7 @@ technology_context:
     - "なし(フレームワーク非採用。bash 標準コマンド + ssh + RDB クライアント CLI で構成)"
   constraints:
     - "エアーギャップ環境のオンプレミス Linux。実行時にインターネット接続・外部 SaaS を要求しない"
-    - "UI 画面を持たない。CLI(標準出力・標準エラー・終了コード)と定期ジョブだけで動作する。運用者への異常の通知もハング検知ジョブの終了結果と標準エラーで行い、ジョブスケジューラの既存のジョブ監視・障害通知で届ける(CLI の出力以外の通知送信手段は持たない)。presentation 系 tier(frontend / web / ui)は作らない"
+    - "UI 画面を持たない。CLI(標準出力・標準エラー・終了コード)と定期ジョブだけで動作する。運用者への異常の通知もハング検知ジョブの終了結果と標準エラーで行い、ジョブスケジューラの既存のジョブ監視・障害通知で届ける。設定された任意の通知コマンドを 1 つ起動できるが、宛先と送信手段は持たない。presentation 系 tier(frontend / web / ui)は作らない"
     - "HTTP API は無い。IdP / API Gateway / 認可サービスは導入しない(SSH 鍵と OS 権限のみ)"
     - "方針資料の C2/C3/C4 構成(facade / slot runner / rapid-crosscheck runner・worker / final-crosscheck runner・worker / hang-detector / housekeep / background-rerun / abort-*)と Runner Result Contract(stdout.log / stderr.log / exitcode.txt + execution-spec.json)を spec 都合で変更しない"
     - "設定契約(feature flag / slot ジョブマップ / 速報クロスチェック設定 / 確報クロスチェック worker 設定 / ハング検知定期ジョブ設定 / ハウスキープ設定 / 適用文書)の設定所有区分を維持する"

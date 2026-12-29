@@ -33,3 +33,4 @@
 | 25 | [管理 DB に接続しない設定のハウスキープは、確報比較依頼と管理 DB の行を消さず、off 以外の期間に作られた実行を単位ごと残す。ハウスキープ設定の接続参照名は off では省略できる](../../arch/events/20261103_083000_feedback_housekeeping_followups/decisions/arch-decision-025.yaml) | approved |
 | 26 | [ハウスキープ設定の管理 DB 接続参照名は、管理 DB を使う機能が 1 つでもある設置では必須とし、欠けたら設定エラーで何も削除しない。管理 DB に接続しない振る舞いは管理 DB を一切使わない設置に限る](../../arch/events/20261103_133000_feedback_housekeeping_db_required/decisions/arch-decision-026.yaml) | approved |
 | 27 | [relay-gate は標準の slot runner を正式な構成要素として持ち、feature flag は 9 キーに slot ジョブマップの場所を書く任意の 2 キーを加えた構成とする](../../arch/events/20261116_015000_feedback_standard_runner_job_map_location/decisions/arch-decision-027.yaml) | approved |
+| 28 | [relay-gate は本番の実行を最優先とし、検証の受け持ちを本番から切り離し、中断と結果不明を区別して扱う](../../arch/events/20261229_130137_feedback_production_first_policy/decisions/arch-decision-028.yaml) | approved |

@@ -162,18 +162,21 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 | parallel_runs 行がある(速報比較依頼だけのリランで作られた run、成果物を削除したあとで管理 DB の行の削除に失敗して行だけが残った実行を含む) | 管理 DB の行(`judge_member_db`)。run ディレクトリ・execution-spec.json の有無と形式・slot のディレクトリと終了ファイルは判定に使わず、`warn: run kept execution-spec missing` / `execution-spec invalid` / `slot artifact missing` を出さない(execution-spec.json は読めた場合だけ単位のつながりに使う) |
 | parallel_runs 行が無く run ディレクトリがある(off で作られた実行、または管理 DB に接続しない) | 成果物(`judge_member_artifact`)。下の表の順 1〜6 はこの実行にだけ適用する |
 
+- 結果不明・停止未確認で終わった実行も、exitcode.txt(6)があれば、ほかの実行と同じに判定する(契約 `housekeep_rules.unresolved`)
+- 途中で消えた foreground の実行(exitcode.txt も aborted.txt も無く、running.lock があって外れている)は、running.lock の更新時刻に終わったとみなす(契約 `housekeep_rules.vanished`)
 - 判定元の選択は、成果物だけの判定表の順 1(execution-spec.json の有無)より先に行う。契約 `shared_rules.housekeep_rules.member_source` の判定の順 (1)〜(3) は成果物だけで判定する実行の規則で、parallel_runs 行がある実行には適用しない(要求 SPEC-014-05 の「管理 DB の行の削除に失敗した単位を次回に削除する」と一致させるため)
 
 ### 管理 DB で判定する実行(domain `judge_member_db`)
 
 | 条件 | 結果 |
 |---|---|
-| parallel_runs.status が STARTED / RUNNING | 終わっていない |
-| その run_id の slot_executions に RUNNING がある | 終わっていない |
+| parallel_runs.status が STARTED / RUNNING | 終わっていない(途中で消えた foreground の実行を除く) |
+| その run_id の slot_executions に RUNNING がある | 終わっていない(途中で消えた foreground の行を除く) |
 | その run_id の rapid_crosscheck_requests が REQUESTED / CLAIMED / RUNNING | 終わっていない |
 | 上記に当たらず、終端状態の行の completed_at に NULL がある | 判定できない(warn: run kept completed_at missing) |
-| 上記に当たらない | 終わっている。終了日時 = parallel_runs・slot_executions・rapid_crosscheck_requests の completed_at の最大 |
+| 上記に当たらない | 終わっている。終了日時 = parallel_runs・slot_executions・rapid_crosscheck_requests の completed_at と、途中で消えた foreground の running.lock の更新時刻の最大 |
 
+- 途中で消えた foreground の行と parallel_runs の行は、completed_at が NULL でも判定できるものとする。DELETE の状態の条件にもこの実行の run_id を加える
 - slot_executions 行が 0 件の実行(速報比較依頼だけのリランで作られた run)は slot の条件を満たすものとする
 - rapid_crosscheck_requests 行が無い実行は依頼の条件を満たすものとする
 - rapid_runs と monitor_records は判定に使わない
@@ -186,8 +189,8 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 | 2 | 読めない・解析できない・`slots` に role が無い・`parent_run_id` が不正。管理 DB に接続しないときは、`rapid_crosscheck_mode` が foreground / background / off のどれでもない(キーが無いを含む)場合も含む | 判定できない(warn: run kept execution-spec invalid) |
 | 3 | 管理 DB に接続しない(要否の表の順 4。管理 DB を一切使わない設置で `HOUSEKEEP_DB_CONN_REF` が無い・空)かつ `rapid_crosscheck_mode` が foreground / background | 判定できない(warn: run kept rapid crosscheck mode。終了ファイルは見ない) |
 | 4 | `slots` に載っている role のディレクトリ `<run_dir>/<role>/` が無い | 判定できない(warn: run kept slot artifact missing。role ごとに 1 行) |
-| 5 | 載っている role のどれかに exitcode.txt も aborted.txt も無い | 終わっていない(warn は出さない) |
-| 6 | 上記に当たらない | 終わっている。終了日時 = 各 role の exitcode.txt(無ければ aborted.txt)の更新時刻の最大 |
+| 5 | 載っている role のどれかに exitcode.txt も aborted.txt も無い(途中で消えた foreground は除く。skipped.txt がある background は判定に含めない) | 終わっていない(warn は出さない) |
+| 6 | 上記に当たらない | 終わっている。終了日時 = 各 role の exitcode.txt(無ければ aborted.txt、途中で消えた foreground は running.lock)の更新時刻の最大 |
 
 - `slots` に節が無い role(mode が off)は判定に含めない
 - 終了ファイルは確定名だけを見る。`.tmp` は無視する
@@ -370,4 +373,19 @@ Feature: 保持日数を過ぎた終了済みの実行と確報比較依頼を�
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=off と "LEGACY_FLAG=1" と "FINAL_CROSSCHECK_MODE=on" があり、housekeep.env に HOUSEKEEP_RETENTION_DAYS=90 だけがあり、final-crosscheck.env が無く、削除対象が無い
     When `housekeep.sh` を実行する
     Then 終了コード 0 で stderr は "warn: management db is not configured; database rows are not deleted (HOUSEKEEP_DB_CONN_REF not set)" の 1 行だけである
+
+  Scenario: 結果不明のまま終わった実行も保持日数を過ぎたら消す
+    Given RAPID_CROSSCHECK_MODE=off で管理 DB を使わず、facade/20260601T100000-JOB004-0a0b0c0d/ の foreground は exitcode.txt が 6、outcome.txt が result-unknown で、aborted.txt が無く、更新から保持日数を過ぎている
+    When `housekeep.sh` を実行する
+    Then run ディレクトリと、hang-detector-notified/ のその run の印が無くなる
+
+  Scenario Outline: 途中で消えた foreground の実行は running.lock の更新から保持日数を過ぎたら消す
+    Given RAPID_CROSSCHECK_MODE=background で、foreground に exitcode.txt も aborted.txt も無く、管理 DB の foreground の slot_executions と parallel_runs は RUNNING のままで、running.lock は更新から保持日数を過ぎていて <ロック>
+    When `housekeep.sh` を実行する
+    Then その実行の成果物・管理 DB の行・印は <結果>
+
+    Examples:
+      | ロック | 結果 |
+      | 外れている | すべて無くなる |
+      | 保持されている | すべて残る |
 ```

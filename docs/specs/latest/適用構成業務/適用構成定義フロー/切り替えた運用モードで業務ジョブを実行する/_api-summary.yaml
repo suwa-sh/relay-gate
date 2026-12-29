@@ -3,11 +3,36 @@ business: "適用構成業務"
 buc: "適用構成定義フロー"
 paths: []
 x_cli_commands:
+  - name: "relay-gate.sh"
+    tier: "tier-facade"
+    role: "defines"
+    synopsis: "relay-gate.sh JOB_ID [PARAM...]"
+    invoked_by: "ジョブスケジューラ(業務ジョブ定義)、または運用者の手作業。業務ジョブの唯一の入口"
+    args:
+      - name: "JOB_ID"
+        type: "string"
+        required: true
+        description: "業務ジョブ識別子"
+      - name: "PARAM..."
+        type: "string[]"
+        required: false
+        description: "追加引数"
+    options: []
+    stdin: "なし"
+    stdout: "本番の標準出力そのまま"
+    stderr: "本番の標準エラーそのまま。自分が出すのは、入力・設定の不備の error: と、facade が先に消えたときの 1 行と状態行だけ"
+    exit_codes:
+      - code: "本番の終了コード"
+        meaning: "業務結果、または relay-gate の都合の 6"
+      - code: 2
+        meaning: "入力・設定エラー"
+      - code: 6
+        meaning: "本番を起動できない、または待っても終了コードの記録が無い"
   - name: "facade.sh"
     tier: "tier-facade"
     role: "uses"
-    synopsis: "facade.sh JOB_ID [PARAM...]"
-    invoked_by: "ジョブスケジューラ(業務ジョブ定義。運用モードによらず同一)"
+    synopsis: "facade.sh [--run-id <run_id>] [--only foreground|background] JOB_ID [PARAM...]"
+    invoked_by: "relay-gate.sh(業務ジョブの入口)、またはコンテナの番人(entrypoint.sh)。ジョブスケジューラと運用者は直接呼ばない(テストで部品として単独で動かすときを除く)"
     args:
       - name: "JOB_ID"
         type: "string"
@@ -20,14 +45,18 @@ x_cli_commands:
     options: []
     stdin: "なし"
     stdout: "foreground slot(運用モードにより blue または green)の stdout.log を無加工中継"
-    stderr: "foreground slot の stderr.log を無加工中継。誤設定時のみ error:"
+    stderr: "foreground slot の stderr.log を無加工中継。本番に必要な設定の違反だけ error:。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す"
     exit_codes:
       - code: "foreground の exitcode.txt の値"
         meaning: "業務結果(運用モードによらず同じ形式)"
       - code: 2
-        meaning: "誤った運用モード設定(両 foreground / foreground 無し等)。runner 未起動"
+        meaning: "本番に必要な設定の違反(両 foreground / foreground 無し等)。runner 未起動"
       - code: 6
-        meaning: "管理 DB / runner 起動失敗"
+        meaning: "foreground の runner 起動失敗。管理 DB の停止と background の起動失敗は反映しない"
+      - code: "6(結果不明 / 停止未確認)"
+        meaning: "結果不明 / 停止未確認(区別の正本は標準エラーの最後の状態行)"
+      - code: "6(中断)"
+        meaning: "中断して停止を確かめた(TERM / INT)"
   - name: "validate-config.sh"
     tier: "tier-facade"
     role: "uses"
@@ -51,7 +80,7 @@ x_cli_commands:
     tier: "tier-ops"
     role: "uses"
     synopsis: "hang-detector.sh [--verbose] [--help]"
-    invoked_by: "ジョブスケジューラの定期ジョブ(並行稼働系の運用モードで background slot / 速報の異常を検知。定義は UC「background 実行の経過時間と終了状態を判定する」)"
+    invoked_by: "ジョブスケジューラの定期ジョブ、または定期起動の仕組み(本番に関わる異常と、並行稼働系の運用モードの検証側の異常を検知。定義は UC「background 実行の経過時間と終了状態を判定する」)"
     args: []
     options: []
     stdin: "なし"
@@ -59,11 +88,11 @@ x_cli_commands:
     stderr: "新たに知らせる異常ごとに alert: 1 行(level / kind / run_id / role / job_id / elapsed_minutes)。書式は定義元 UC の契約に従う"
     exit_codes:
       - code: 0
-        meaning: "新たに知らせる異常が無く、走査・判定・記録がすべて成功"
+        meaning: "新たに知らせる異常が無い、または検証側の異常(warning)だけ(既定。通知済みの異常が続いていても 0)"
       - code: 3
-        meaning: "新たに知らせる異常がハング疑いだけ(警告終了)"
+        meaning: "警告終了。BACKGROUND_ALERT_EXIT_CODE=3 を設定したときだけ返す。新たに知らせる異常が検証側(warning)だけ"
       - code: 6
-        meaning: "background 実行エラーまたは速報クロスチェック異常を新たに知らせた、またはハング検知ジョブ自身の実行エラー"
+        meaning: "失敗。本番に関わる異常(error。receiver-lost / run-vanished / result-unknown / stop-unconfirmed)を新たに 1 件以上知らせた、または自身の実行エラー(成果物ルート読み取り失敗、通知済みの印の不正・保存失敗、印の置き場を読めない)。優先順位は 6 > 3 > 0"
       - code: 2
         meaning: "走査前の入力・設定エラー"
 async_events: []

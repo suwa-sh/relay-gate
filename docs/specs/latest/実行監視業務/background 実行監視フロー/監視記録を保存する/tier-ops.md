@@ -23,8 +23,8 @@
 ## 出力契約
 
 - **stdout**: 出力しない
-- **stderr**: `error: monitor record save failed run_id=... role=...`(1 対象につき 1 回。alert 行を出した対象ではその alert 行の直後)
-- **終了コード**: UPSERT 失敗が 1 件でもあれば 6(他の対象は継続)。それ以外は判定 UC の終了コード表に従う
+- **stderr**: `warn: monitor record save failed run_id=... role=...`(1 対象につき 1 回。alert 行を出した対象ではその alert 行の直後)
+- **終了コード**: 判定 UC の終了コード表に従う(UPSERT 失敗では変えない。他の対象は継続)
 - **実行ログ**(RAPID_CROSSCHECK_MODE によらず常に追記): `INFO monitor record run_id=... role=... job_id=... target_type=... monitor_status=... started_at=... elapsed_minutes=... limit_minutes=... hang_suspected_at=... alerted_at=... elapsed_minutes_at_alert=... judged_at=...`(NULL は `-`)。off ではこの行が判定結果の記録先になり、通知済み状態は成果物ルート配下の通知済みの印で持つ(ハング疑いを知らせたあとで正常終了・中止した対象は、印が COMPLETED に書き換わって終端する。印の契約は UC「ハング疑い・実行エラー・比較異常を通知する」の tier 仕様)
   - ログ行の形式は `_cross-cutting/ux-ui/ui-design.md` のログ行形式(`{script} {run_id} {ローカル出力日時} {LEVEL} {message}`)に従う。情報「実行ログ」の属性「出力日時」はこの ローカル出力日時の列に対応する(judged_at は message 内の値で、出力日時とは別)
 
@@ -51,7 +51,7 @@
   - now は判定 UC と同じ(`RELAY_GATE_NOW` 設定時はその UTC 値をローカル時刻へ変換した値)。日時列(started_at / hang_suspected_at / alerted_at / judged_at)はホストのローカルタイムゾーンの値(ISO 8601 秒精度・指示子なし)を RDB のタイムスタンプ型(タイムゾーンなし)に入れる。started_at は started-at.txt の UTC Z 付きの値をローカル時刻へ変換して転記する
   - MONITORING の入力で既存が *_NOTIFIED の場合(ハング疑い通知後にまだ exitcode.txt が無い)は状態を戻さない
 - **off 時**: 管理 DB に接続しない。判定結果は実行ログの `INFO monitor record` 行に残り、通知済み状態は通知 UC が書く通知済みの印で持つ(HANG_SUSPECTED_NOTIFIED → COMPLETED のときも通知 UC が印を書き換える)。`hang-detect-trend.sh` は off では終了コード 3(data-visualization.md)。off で経過時間の傾向を確認するときは、ハング検知ジョブの出力(alert 行の elapsed_minutes)と実行ログの `INFO monitor record` 行を使う
-- **エラーハンドリング**: その回に管理 DB へ接続・SELECT できなかった場合(判定 UC が `error: management db connection failed` / `error: management db query failed` を出した回)は、判定 UC が走査せずに終了コード 6 で終えるため、この UC は動かない(UPSERT も実行ログの `INFO monitor record` 行も無い。契約 `shared_rules.hang_alert.db_unavailable`)。UPSERT 失敗は対象ごとに `error:` 1 行 + 実行ログ ERROR(1 対象 1 行で複数出してよい)。他の対象を継続して最後に 6。実行ログの書き込み不可は `warn:` で継続(ui-design.md 環境変数)
+- **エラーハンドリング**: その回に管理 DB へ接続・SELECT できなかった場合は、UPSERT を行わず、実行ログの `INFO monitor record` 行だけを残す。監視記録は次に接続できた回の判定で保存する(契約 `shared_rules.hang_alert.db_unavailable`)。UPSERT 失敗は対象ごとに `warn:` 1 行 + 実行ログ WARN とし、終了コードを変えない。通知済みかどうかは通知済みの印で判定するため、監視記録の保存失敗で同じ異常を再び知らせることはない
 - **クラッシュ耐性**: UPSERT は 1 対象 1 文で原子的。途中終了しても部分更新の行は生じない。alert 行を出したあと記録前にプロセスが終了した場合は、次回同じ異常を再び知らせる(通知 UC のクラッシュ耐性)
 - **監視は通知のみ**: `monitor_records` 以外のテーブルに書かない(LP-017)。`rapid_crosscheck_requests` には SELECT しか発行せず(判定 UC)、`slot_executions` / `parallel_runs` には触れない(slot 実行の状態は成果物ファイルから導出する)
 

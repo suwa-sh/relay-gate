@@ -18,7 +18,7 @@ runner 実体が守る **runner IF** と **Runner Result Contract** を契約と
 | 利用者が用意するもの | feature-flag.env と slot ジョブマップ(と実行先の実装)だけ |
 | 配置ディレクトリと共通ライブラリ | 配置ディレクトリ(RELAY_GATE_HOME)は、自身のあるディレクトリ(起動されたパスの字面の `runners/`)の 1 つ上とし、環境変数では受け取らない。共通ライブラリはその `lib/` から読む。facade.sh を介さない起動では、設定ファイル置き場・成果物ルート・ログの既定もこの配置ディレクトリから決まる(契約 `standard_runner.home`) |
 | 割り当てるパス | 配置ディレクトリの `runners/standard-runner.sh` のパス(絶対パスでも、そのファイルを指す相対パスでもよい)。別の場所に置いたシンボリックリンクやコピーを割り当てる使い方は対象外(契約 `standard_runner.assignment_path`) |
-| SSH 実行の起動形 | `ssh -n -o BatchMode=yes {user}@{host} ...`。付けるオプションはこの 2 つだけで、ポート・鍵・known_hosts などの接続の設定は runner のプロセスユーザーの SSH 設定に任せる(契約 `standard_runner.ssh_launch` と external_interfaces「SSH(実装スクリプトの実行)」) |
+| SSH 実行の起動形 | `ssh -n -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 {user}@{host} ...`。付けるオプションはここに書いたものだけで、ポート・鍵・known_hosts などの接続の設定は runner のプロセスユーザーの SSH 設定に任せる(契約 `standard_runner.ssh_launch` と external_interfaces「SSH(実装スクリプトの実行)」) |
 | credential_ref の扱い | slot ジョブマップの `credential_ref` は ssh の引数にも接続先の決定にも使わず、execution-spec.json の `slots.<role>.credential_ref` へ転記するだけ(契約 `standard_runner.credential_ref_usage`) |
 | 自作の runner | 標準の slot runner が扱わない接続の slot に、利用者が自作して割り当てる。runner IF を満たせばよく、共通ライブラリを `source` して使える。slot ごとに別の実体を割り当ててよい(例: blue に標準の slot runner、green に自作の runner) |
 
@@ -57,13 +57,14 @@ runner 実体が守る **runner IF** と **Runner Result Contract** を契約と
 |---|---|---|
 | ジョブマップ解決 | 自 slot のジョブマップ(場所は環境変数 `BLUE_JOB_MAP_CSV` / `GREEN_JOB_MAP_CSV` の値。未設定・空なら `$RELAY_GATE_CONFIG_DIR/<role>-job-map.csv`。CSV。列はヘッダー名で対応付け、host / user が両方空ならローカル実行)から JOB_ID を解決し引数を連結 | `lib/runner-resolve.sh`(UC「ジョブマップで JOB_ID から実行先を解決する」) |
 | execution-spec 保存 | 一度きり保存。`slots.<role>.impl_version` は環境変数 `BLUE_IMPL` / `GREEN_IMPL`、`map_version` はジョブマップの任意列(無ければ `null`) | `lib/runner-spec.sh`(UC「execution-spec.json を確定保存する」) |
-| 実装の実行 | 実行先で実装を起動し stdout / stderr / 終了コードを得る。**接続方法・OS・プロトコルはここに閉じる** | 標準の slot runner(`runners/standard-runner.sh`。SSH 実行の起動形は契約 `standard_runner.ssh_launch` の `ssh -n -o BatchMode=yes {user}@{host} ...`、host / user が空の行はローカル実行)。それ以外の起動方式・プロトコルは自作の runner(接続方法は自作の runner の中に閉じる) |
+| 実装の実行 | 実行先で実装を起動し stdout / stderr / 終了コードを得る。**接続方法・OS・プロトコルはここに閉じる** | 標準の slot runner(`runners/standard-runner.sh`。SSH 実行の起動形は契約 `standard_runner.ssh_launch`、host / user が空の行はローカル実行)。それ以外の起動方式・プロトコルは自作の runner(接続方法は自作の runner の中に閉じる) |
 | Runner Result 公開 | started-at.txt を起動時、3 ファイルを終了後に一時 → mv で公開。exitcode.txt = 終了コード(slot 実行の状態は exitcode.txt / aborted.txt のファイル正本から導出する。aborted.txt の writer は abort-blue.sh / abort-green.sh) | `lib/runner-result.sh`(UC「実装スクリプトを実行して Runner Result を出力する」) |
 | 完了通知 | `RAPID_CROSSCHECK_MODE` が off 以外(foreground / background)のとき `$RAPID_CROSSCHECK_RUNNER <role>-completed ...`(送信先は環境変数 `RAPID_CROSSCHECK_RUNNER` で解決。固定パス解決はしない)。送信失敗の扱いは条件「完了通知失敗の扱い」 | `lib/runner-notify.sh`(UC「速報クロスチェック runner へ完了通知を送信する」) |
 | 終了コード | exitcode.txt と一致させる | 標準の slot runner / 自作の runner |
 
 - 「提供元」列の `lib/runner-*.sh` は共通ライブラリである。標準の slot runner はこれを `source` して使う。自作の runner も `source` して使える(使うかどうかは自作の runner が決める。runner IF を満たせばよい)
-- runner 実体(標準の slot runner と自作の runner のどちらも)が守らなければならない不変条件: (1) 3 ファイルを揃える、(2) exitcode.txt = 終了コード、(3) stdout / stderr(プロセス)に出さない、(4) 相手 slot の状態を判断しない、(5) 認証情報の値を成果物に書かない
+- runner 実体(標準の slot runner と自作の runner のどちらも)が守らなければならない不変条件: (1) 3 ファイルを揃える、(2) exitcode.txt = 終了コード、(3) stdout / stderr(プロセス)に出さない、(4) 相手 slot の状態を判断しない、(5) 認証情報の値を成果物に書かない、(6) 実装を起動する直前に started-at.txt を書く(無いと検証が始まらない)
+- 停止の要求への対応、running.lock の引き継ぎ、実装の記録、記録なしの実行は、標準の slot runner が持つ働きで、自作の runner には任意とする。持たないときに何が起きるかは契約 `standard_runner.custom_runner_protection`。同じジョブの重なりは、標準の slot runner でも止めない(ジョブスケジューラの多重起動の制御に任せる)
 
 ### validate-config.sh --feature-flag(runner 割当の検証項目)
 
@@ -207,4 +208,9 @@ Feature: slot runner の実体スクリプトを割り当てる - facade / slot 
     When `facade.sh JOB001 x` を BLUE_MODE=off GREEN_MODE=foreground GREEN_IMPL=green-1.4.0 RAPID_CROSSCHECK_MODE=off で実行する
     Then 自作 runner は "--run-id <run_id> --job-id JOB001 --role green --mode foreground -- x" で起動され、facade は exitcode.txt の値で終了する
     And 自作 runner の環境変数に RAPID_CROSSCHECK_MODE=off と GREEN_IMPL=green-1.4.0 があり、RAPID_CROSSCHECK_RUNNER は無い
+
+  Scenario: 停止の要求に応えない自作の runner を止めると停止未確認になる
+    Given foreground に自作の runner を割り当て、stop-requested.txt も TERM も扱わない
+    When 実行中の facade.sh へ TERM を送る
+    Then facade は STOP_TIMEOUT_SEC + 30 秒待ってから runner のプロセスグループを止め、outcome.txt に stop-unconfirmed を残して終了コード 6 で終わる
 ```

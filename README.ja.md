@@ -7,29 +7,35 @@
 
 [English README](README.md)
 
-> **ステータス**: 仕様策定フェーズ完了・実装進行中(仕様駆動・テスト先行のため、各ユースケースの実装が終わるまで CI のテストゲートは赤になります)。
+> **ステータス**: 仕様策定フェーズ完了・実装進行中(仕様駆動・テスト先行のため、各ユースケースの実装が終わるまで CI のテストゲートは赤になります)。facade、設定の検査、標準 runner は一部を実装済みです。以下に書いた本番優先の動き(入口 `relay-gate.sh`、停止の要求、異常の一覧、任意のコンテナ)は仕様に定めた段階で、まだ実装していません。
 
 ## 概要
 
 ![RelayGate — strangler facade 型並行稼働ゲートウェイ](docs/assets/ogp.png)
 
-バッチシステムの新実装への移行は、「新実装が現行と同じ振る舞いをする」ことを証明できないままでは切り替えられません。RelayGate は、ジョブスケジューラには従来どおり 1 つのジョブ定義を呼ばせたまま、feature flag 付きファサードが現行(blue)と新(green)の両実装を並行起動します。スケジューラへは foreground 側の結果だけを返し、ジョブ単位の速報クロスチェックと日次全量の確報クロスチェックが両系の出力を比較することで、運用者は根拠を持って切り替えを判断できます。
+バッチシステムの新実装への移行は、「新実装が現行と同じ振る舞いをする」ことを証明できないままでは切り替えられません。RelayGate は、ジョブスケジューラには従来どおり 1 つのジョブ定義を呼ばせたまま、feature flag 付きファサードが現行(blue)と新(green)の両実装を並行起動します。本番(foreground)側を先に起動し、検証(background)側を待ちません。スケジューラへは foreground 側の結果だけを返し、ジョブ単位の速報クロスチェックと日次全量の確報クロスチェックが両系の出力を比較することで、運用者は根拠を持って切り替えを判断できます。
 
 エアーギャップ環境のオンプレミス Linux を対象とし、シェルスクリプト・SSH・RDB(ジョブキュー兼管理DB)だけで構成します。インターネット接続やクラウドサービスは不要です。
 
 ## 特徴
 
 - **設定だけで切り替え** — 並行稼働と単独本番を feature flag(`BLUE_MODE` / `GREEN_MODE`)の変更だけで切り替えられ、ジョブ定義は変更不要
-- **スケジューラ契約の維持** — foreground slot の stdout・stderr・終了コードをそのままジョブスケジューラへ中継
+- **本番を優先** — foreground slot を最初に起動する。検証側の設定の不備や管理 DB の停止では、本番を止めない
+- **スケジューラ契約の維持** — foreground slot の stdout・stderr・終了コードを、原則そのままジョブスケジューラへ中継。RelayGate 自身が返す終了コードは 0・2・3・6 だけ。RelayGate の都合で終わるとき(SSH の切断、停止の要求、結果不明)は 6 で終わり、何が起きたかと再実行してよいかを、標準エラーの最後の 1 行で知らせる。例外は CLI コマンド契約に記載
+- **入口は 1 つ** — スケジューラも運用者も `relay-gate.sh` だけを呼ぶ。ジョブ定義は、コンテナのあるなしによらず同じ
+- **要求に応じた停止** — 停止のシグナルや中止コマンドで、本番側を含めて業務処理を実際に止め、止まったことを確かめてから記録する
 - **二段階の検証** — 原因調査用のジョブ単位速報クロスチェックと、リリース判断の正本となる日次全量確報クロスチェック
-- **副作用のないハング検知** — 定期検知がbackground実行の異常を通知するだけで、自動中止・自動リランは一切しない
+- **副作用のない見回り** — 定期検知が background 実行の異常と、本番側の異常(受け取り手の消失、実行の消失、結果不明、停止未確認)を通知するだけで、自動中止・自動リランは一切しない
+- **異常の一覧** — `list-anomalies.sh` で、片付いていない異常、業務処理がまだ動いているか、本当の終了コードを確認できる。管理 DB が止まっていても使える
 - **追跡可能なリラン** — リランは元の `execution-spec.json` を正本として再現し、`run_id` → `parent_run_id` の連鎖で実行系譜を追跡できる
+- **コンテナは任意** — 標準はホストで直接動かす。コンテナ(Podman、Docker など)での実行は設定で選べ、小さな最初のプロセス(`entrypoint.sh`)とイメージ作成ガイドが付く
 
 ## アーキテクチャ
 
 ```mermaid
 flowchart LR
-  Scheduler[ジョブスケジューラ] --> Facade[RelayGate facade]
+  Scheduler[ジョブスケジューラ] --> Entry[relay-gate.sh]
+  Entry --> Facade[RelayGate facade]
   Facade --> Blue[Blue slot: 現行実装]
   Facade --> Green[Green slot: 新実装]
   Blue --> Rapid[速報クロスチェック]
@@ -41,11 +47,11 @@ flowchart LR
   Hang --> Operator
 ```
 
-facade は feature flag で slot を選択し、foreground の結果だけを中継します。クロスチェック worker は RDB のジョブキューを lease / claim の排他制御で poll します。全体モデル(C1〜C4・データモデル・状態遷移)は `docs/README.md` を参照してください。
+入口は `relay-gate.sh` の 1 つだけです。本番用に facade を起動し、検証を別に起動して、本番の結果を返します。facade は feature flag で slot を選択し、foreground の結果だけを中継します。クロスチェック worker は RDB のジョブキューを lease / claim の排他制御で poll します。全体モデル(C1〜C4・データモデル・状態遷移)は `docs/README.md` を参照してください。
 
 ## Getting Started
 
-ランタイムは未実装です。現時点では、仕様一式を確認できます:
+ランタイムは一部だけ実装済みです。facade、設定の検査、標準 runner はあり、クロスチェックと運用コマンドはまだありません。現時点では、仕様一式を確認できます:
 
 ```bash
 git clone https://github.com/suwa-sh/relay-gate.git
@@ -55,12 +61,14 @@ less docs/README.md
 
 仕様は [`docs/README.md`](docs/README.md) から読み始めてください。
 
+動かすサーバーには `bash`・`flock`・`setsid` と一般的な基本コマンドが必要です(SSH 先を使うときは `ssh`、管理 DB を使うときは `psql`)。一覧と、確かめるための 1 行は CLI コマンド契約にあります。
+
 ## ドキュメント
 
 | ドキュメント | 要約 |
 |---|---|
 | [`docs/README.md`](docs/README.md) | 全仕様成果物(USDM / RDRA / NFR / アーキテクチャ / インフラ / デザイン / 仕様)の自動生成ナビゲーション |
-| [`docs/specs/latest/`](docs/specs/latest/) | 実装の正本: 23 ユースケース仕様、CLI コマンド契約(24 コマンド)、RDB スキーマ |
+| [`docs/specs/latest/`](docs/specs/latest/) | 実装の正本: ユースケース仕様、CLI コマンド契約、RDB スキーマ |
 | [`docs/development/README.md`](docs/development/README.md) | 開発者マニュアル: 開発環境セットアップ・テスト 4 段・仕様駆動ワークフロー |
 | [`docs/todo.md`](docs/todo.md) | 保留判断の記録(保守的な既定値で確定済み。実運用値の判明時に見直し) |
 | [Issues](https://github.com/suwa-sh/relay-gate/issues) | ヘルプ・問い合わせ |

@@ -35,6 +35,11 @@ models:
     layer: "gateway"
     type: "record"
     rdra_info: "並行稼働実行(parallel_run)"
+  - name: "facade/<run_id>/received.txt"
+    tier: "tier-facade"
+    layer: "repository"
+    type: "record"
+    rdra_info: "ジョブスケジューラ応答"
 
 tables:
   - name: "parallel_runs"
@@ -47,7 +52,7 @@ tables:
           - name: "completed_at"
             value: "now(ローカル時刻)"
         where: "run_id = ? AND status = 'RUNNING'"
-        note: "RAPID_CROSSCHECK_MODE が off 以外(foreground / background)のみ。facade が起動した run(parent_run_id=NULL)の中継完了時。リラン由来 run の COMPLETED は slot runner / 速報クロスチェック worker が行う"
+        note: "RAPID_CROSSCHECK_MODE が off 以外(foreground / background)のみ。facade が起動した run(parent_run_id=NULL)の foreground の終了後に、検証の受け持ちが行う。リラン由来 run の COMPLETED は slot runner / 速報クロスチェック worker が行う"
     indexes_needed: []
 
 kvs: []

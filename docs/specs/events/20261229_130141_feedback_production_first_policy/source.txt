@@ -1,0 +1,19 @@
+Spec 差分更新(design 無しモード): 本番(foreground)を優先する動き方への変更を仕様へ反映した(dist-pipeline feedback mode Step6)。上流(usdm / rdra / nfr / arch / infra)は同じ run で反映済み。
+
+feedback_request_id: 20261228_production_first_policy
+input_sha256: f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6
+request_ids: CR-PF-001, CR-PF-002, CR-PF-003, CR-PF-004, CR-PF-005, CR-PF-006, CR-PF-007, CR-PF-008
+causal_work_unit_ids: CR-PF-001#1, CR-PF-002#1, CR-PF-003#1, CR-PF-004#1, CR-PF-005#1, CR-PF-006#1, CR-PF-007#1, CR-PF-008#1
+packet: docs/pipeline/feedback-runs/20261228_production_first_policy/stage-packets/spec.md
+previous_event_ref: 20261216_032000_feedback_restart_same_run_execution_target
+
+- CR-PF-001: foreground を先に起動し、検証の受け持ち(管理 DB への登録、background の起動、foreground 側の完了通知)を切り離す。設定の違反は本番に必要なものだけで止める
+- CR-PF-002: コンテナの番人 entrypoint.sh 。使うコマンドの一覧と確認の行は、作成ガイドと Containerfile のテンプレートに載せる
+- CR-PF-003: 業務ジョブの入口を起動スクリプトの 1 つにする
+- CR-PF-004: 同じ JOB_ID と引数の重なりは確かめず、ジョブスケジューラの多重起動の制御に任せる
+- CR-PF-005: abort-blue / abort-green と TERM / INT で処理を止め、停止を確かめる。確かめられなければ停止未確認
+- CR-PF-006: SSH が切れたら結果不明(6)とし、本当の終了コードは記録に残す
+- CR-PF-007: 管理 DB が止まっていても続ける見回りと、比較の抜け・検証が始まらないことの検知
+- CR-PF-008: 本番に関わる異常の検知、終了コードの分け方、状態の 1 行、異常の一覧 list-anomalies.sh、任意の通知コマンド
+
+判断記録: decisions/spec-decision-049〜059。時間の既定値は仮置き。

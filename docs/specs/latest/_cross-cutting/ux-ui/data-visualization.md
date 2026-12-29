@@ -100,7 +100,7 @@ _inference.md「データ可視化対象」の 3 つ。いずれも CLI の TSV 
 
 ### 情報の階層化
 
-- **全体サマリー**: 運用者が必要なときに `hang-detect-trend.sh --since {集計開始(ローカル)}` を実行し、本ファイル 2. の警告傾向 TSV を読む(定期送信はしない)。異常の発生はハング検知ジョブの警告終了・失敗がジョブスケジューラの障害通知で届く
+- **全体サマリー**: 運用者が必要なときに `hang-detect-trend.sh --since {集計開始(ローカル)}` を実行し、本ファイル 2. の警告傾向 TSV を読む(定期送信はしない)。本番に関わる異常はハング検知ジョブの失敗がジョブスケジューラの障害通知で届き、検証側の異常は `list-anomalies.sh` の一覧で見る
 - **ドリルダウン**: alert 行または TSV の run_id を引数にして `rapid-crosscheck-result.sh --run-id` / `run-lineage.sh --run-id` を運用者が手動で実行する
 - **フィルター**: `hang-detect-trend.sh --job-id / --role / --since`、参照系の `--limit`
 

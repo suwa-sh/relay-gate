@@ -1,0 +1,644 @@
+{
+  "event_id": "20261229_130133_feedback_stage_requirements",
+  "type": "feedback_stage_completed",
+  "run_id": "feedback-20261228_production_first_policy-20261229_130130-20478",
+  "attempt": 1,
+  "created_at": "2026-12-29T13:01:33Z",
+  "stage": "requirements",
+  "direct_work_unit_ids": [
+    "CR-PF-001#1",
+    "CR-PF-002#1",
+    "CR-PF-003#1",
+    "CR-PF-004#1",
+    "CR-PF-005#1",
+    "CR-PF-006#1",
+    "CR-PF-007#1",
+    "CR-PF-008#1"
+  ],
+  "causal_work_unit_ids": [
+    "CR-PF-001#1",
+    "CR-PF-002#1",
+    "CR-PF-003#1",
+    "CR-PF-004#1",
+    "CR-PF-005#1",
+    "CR-PF-006#1",
+    "CR-PF-007#1",
+    "CR-PF-008#1"
+  ],
+  "work_unit_results": [
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "disposition": "applied",
+      "reason": "本番側を先に起動し、検証側の不備で本番を止めない変更を、USDM の SPEC-002-01 / SPEC-003-01 / SPEC-005-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv / システム概要.json を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/システム概要.json"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "disposition": "applied",
+      "reason": "標準はコンテナなしのまま、コンテナでも使えるようにし、番人を置く変更を、USDM の SPEC-015-01 / SPEC-015-02 / SPEC-015-03 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は BUC.tsv / 外部システム.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/外部システム.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "disposition": "applied",
+      "reason": "起動スクリプトを入口にし、実行 ID を決める変更を、USDM の SPEC-001-01 / SPEC-002-03 / SPEC-011-04 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv / 外部システム.tsv / 情報.tsv / バリエーション.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/外部システム.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/情報.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "disposition": "applied",
+      "reason": "同じジョブの重なりは、ジョブスケジューラに任せる変更を、USDM の SPEC-009-04 / SPEC-014-03 / SPEC-017-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv / アクター.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/アクター.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "disposition": "applied",
+      "reason": "中断の要求を、本番の実際の処理まで届ける変更を、USDM の SPEC-010-01 / SPEC-010-03 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / 状態.tsv / BUC.tsv / バリエーション.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/状態.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "disposition": "applied",
+      "reason": "途中で切れたときは、結果不明として返し、後で確かめられるようにする変更を、USDM の SPEC-003-02 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / 状態.tsv / 情報.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/状態.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/情報.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "disposition": "applied",
+      "reason": "見回りの対象に、本番側の異常を加える変更を、USDM の SPEC-008-01 / SPEC-005-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "disposition": "applied",
+      "reason": "知らせ方を 3 つにし、失敗で知らせる範囲を絞る変更を、USDM の SPEC-002-02 / SPEC-008-07 / SPEC-012-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / バリエーション.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv"
+      ]
+    }
+  ],
+  "reconciliation_results": [
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "status": "changed",
+      "reason": "本番側を先に起動し、検証側の不備で本番を止めない変更を、USDM の SPEC-002-01 / SPEC-003-01 / SPEC-005-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv / システム概要.json を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/システム概要.json"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "status": "changed",
+      "reason": "標準はコンテナなしのまま、コンテナでも使えるようにし、番人を置く変更を、USDM の SPEC-015-01 / SPEC-015-02 / SPEC-015-03 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は BUC.tsv / 外部システム.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/外部システム.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "status": "changed",
+      "reason": "起動スクリプトを入口にし、実行 ID を決める変更を、USDM の SPEC-001-01 / SPEC-002-03 / SPEC-011-04 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv / 外部システム.tsv / 情報.tsv / バリエーション.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/外部システム.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/情報.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "status": "changed",
+      "reason": "同じジョブの重なりは、ジョブスケジューラに任せる変更を、USDM の SPEC-009-04 / SPEC-014-03 / SPEC-017-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv / アクター.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/アクター.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "status": "changed",
+      "reason": "中断の要求を、本番の実際の処理まで届ける変更を、USDM の SPEC-010-01 / SPEC-010-03 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / 状態.tsv / BUC.tsv / バリエーション.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/状態.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "status": "changed",
+      "reason": "途中で切れたときは、結果不明として返し、後で確かめられるようにする変更を、USDM の SPEC-003-02 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / 状態.tsv / 情報.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/状態.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/情報.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "status": "changed",
+      "reason": "見回りの対象に、本番側の異常を加える変更を、USDM の SPEC-008-01 / SPEC-005-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / BUC.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "status": "changed",
+      "reason": "知らせ方を 3 つにし、失敗で知らせる範囲を絞る変更を、USDM の SPEC-002-02 / SPEC-008-07 / SPEC-012-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA は 条件.tsv / バリエーション.tsv を更新した",
+      "artifact_refs": [
+        "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+        "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+        "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+        "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv"
+      ]
+    }
+  ],
+  "work_unit_evidence_refs": [
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+      "sha256": "2c5b1e090650816c7818b27b7148359807303ed125d0357cd7543b0e5f0fcfd7"
+    },
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+      "sha256": "bd93488d11f75bb3b7e62650de5cd4ce3cc0a4feb883016dc79cb99fda32a5ed"
+    },
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/システム概要.json",
+      "sha256": "8dac8e75b4d5e93390c31741fb93ac70385b42ee5d6313a537dc515d9caa0789"
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+      "sha256": "bd93488d11f75bb3b7e62650de5cd4ce3cc0a4feb883016dc79cb99fda32a5ed"
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/外部システム.tsv",
+      "sha256": "678c51a51b534b5c9f8a158761c9ec03e418e63cf8355bb38a8c423b086c6e4d"
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+      "sha256": "2c5b1e090650816c7818b27b7148359807303ed125d0357cd7543b0e5f0fcfd7"
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+      "sha256": "bd93488d11f75bb3b7e62650de5cd4ce3cc0a4feb883016dc79cb99fda32a5ed"
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/外部システム.tsv",
+      "sha256": "678c51a51b534b5c9f8a158761c9ec03e418e63cf8355bb38a8c423b086c6e4d"
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/情報.tsv",
+      "sha256": "9be8e046683c916d1017427a3fd6802d58d88617810aecd413d0c8d8a79a29a6"
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv",
+      "sha256": "ba126ae3c7c6d97eab8b3557b12d97f6e33ff16285acf57887f80671ba889e6f"
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+      "sha256": "2c5b1e090650816c7818b27b7148359807303ed125d0357cd7543b0e5f0fcfd7"
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+      "sha256": "bd93488d11f75bb3b7e62650de5cd4ce3cc0a4feb883016dc79cb99fda32a5ed"
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/アクター.tsv",
+      "sha256": "536c9574e36b07777fd173f9a760b9d77463e037bfb652fa4ce9d6f4bbd88045"
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+      "sha256": "2c5b1e090650816c7818b27b7148359807303ed125d0357cd7543b0e5f0fcfd7"
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/状態.tsv",
+      "sha256": "92240200e76500ab6577313ecdfcf8820aa16c50df893a5fb845e9010a171af0"
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+      "sha256": "bd93488d11f75bb3b7e62650de5cd4ce3cc0a4feb883016dc79cb99fda32a5ed"
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv",
+      "sha256": "ba126ae3c7c6d97eab8b3557b12d97f6e33ff16285acf57887f80671ba889e6f"
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+      "sha256": "2c5b1e090650816c7818b27b7148359807303ed125d0357cd7543b0e5f0fcfd7"
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/状態.tsv",
+      "sha256": "92240200e76500ab6577313ecdfcf8820aa16c50df893a5fb845e9010a171af0"
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/情報.tsv",
+      "sha256": "9be8e046683c916d1017427a3fd6802d58d88617810aecd413d0c8d8a79a29a6"
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+      "sha256": "2c5b1e090650816c7818b27b7148359807303ed125d0357cd7543b0e5f0fcfd7"
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/BUC.tsv",
+      "sha256": "bd93488d11f75bb3b7e62650de5cd4ce3cc0a4feb883016dc79cb99fda32a5ed"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/条件.tsv",
+      "sha256": "2c5b1e090650816c7818b27b7148359807303ed125d0357cd7543b0e5f0fcfd7"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/バリエーション.tsv",
+      "sha256": "ba126ae3c7c6d97eab8b3557b12d97f6e33ff16285acf57887f80671ba889e6f"
+    }
+  ],
+  "domain_event_refs": [
+    {
+      "path": "rdra/events/20261229_130133_feedback_production_first_policy/event.json",
+      "sha256": "dd79c4b284f2d9e3220f13a12679f24fa411114cdf47c40059e0ccce9e823752"
+    },
+    {
+      "path": "usdm/events/20261229_130133_feedback_production_first_policy/requirements.yaml",
+      "sha256": "88c92a774ab8fc33dd4a1f7f6e83566fb25b40d85d265acc38c26879d9ac7ba4"
+    }
+  ],
+  "feedback_request": {
+    "feedback_request_id": "20261228_production_first_policy",
+    "input_sha256": "f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6",
+    "request_ids": [
+      "CR-PF-001",
+      "CR-PF-002",
+      "CR-PF-003",
+      "CR-PF-004",
+      "CR-PF-005",
+      "CR-PF-006",
+      "CR-PF-007",
+      "CR-PF-008"
+    ],
+    "work_unit_ids": [
+      "CR-PF-001#1",
+      "CR-PF-002#1",
+      "CR-PF-003#1",
+      "CR-PF-004#1",
+      "CR-PF-005#1",
+      "CR-PF-006#1",
+      "CR-PF-007#1",
+      "CR-PF-008#1"
+    ]
+  },
+  "post_execution_basis": {
+    "repository_head": "ffe919abdd3efd4f788710491dc3804a2733d6e0",
+    "latest_domain_event_ids": {
+      "requirements": {
+        "rdra/events": "20261229_130133_feedback_production_first_policy",
+        "usdm/events": "20261229_130133_feedback_production_first_policy"
+      },
+      "quality_attributes": {
+        "nfr/events": "20261116_014000_feedback_standard_runner_job_map_location"
+      },
+      "architecture": {
+        "arch/events": "20261116_015000_feedback_standard_runner_job_map_location"
+      },
+      "infrastructure": {
+        "infra/events": "20261116_020000_feedback_standard_runner_job_map_location"
+      },
+      "design_system": {
+        "design/events": null
+      },
+      "spec": {
+        "specs/events": "20261216_032000_feedback_restart_same_run_execution_target"
+      },
+      "spec_stories": {
+        "design/events": null
+      }
+    },
+    "domain_event_root_snapshots": {
+      "rdra/events": {
+        "head_event_id": "20261229_130133_feedback_production_first_policy",
+        "head_event_sha256": "bd737ba4510a61277669efcbad6cc0a95cba6e7eb4843a03806c7afe49b7dd64",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location",
+          "20261229_130133_feedback_production_first_policy"
+        ],
+        "event_set_sha256": "2ae18f4a5176bf34a2de53a3370f2cf58f58ffc9f1bdf1111fa64fe77f878810",
+        "latest_tree_sha256": "72829b89acb87ff8c3cedffd78d77ea0211dd7feef40d1f60e70ab0384fba015"
+      },
+      "usdm/events": {
+        "head_event_id": "20261229_130133_feedback_production_first_policy",
+        "head_event_sha256": "ec40b829306daf2eeac4cc7074361c91a0f63e5754c2bf6c9c9091e511d8c4cb",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location",
+          "20261229_130133_feedback_production_first_policy"
+        ],
+        "event_set_sha256": "2ae18f4a5176bf34a2de53a3370f2cf58f58ffc9f1bdf1111fa64fe77f878810",
+        "latest_tree_sha256": "35e6bb58887ddc8e592c4dbce3bd9bf64c15eeb0281697705c252e9083efead7"
+      },
+      "nfr/events": {
+        "head_event_id": "20261116_014000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "38bb0ee2349828c8a850f4ed85a3f2813526c9c060be368ca21c245e4c1c0cf1",
+        "event_ids": [
+          "20260830_183726_initial_nfr",
+          "20260905_085000_feedback_todo_resolution",
+          "20260907_013000_feedback_todo_followup",
+          "20260907_120000_feedback_abort_consistency",
+          "20260908_013000_feedback_slot_status_wording",
+          "20260921_090000_feedback_impl_feedback_eff24f55",
+          "20261010_201000_feedback_impl_feedback_dcd8234d",
+          "20261101_102000_feedback_impl_feedback_dcd8234d",
+          "20261101_122000_feedback_mail_removal_housekeeping",
+          "20261103_082000_feedback_housekeeping_followups",
+          "20261103_132000_feedback_housekeeping_db_required",
+          "20261115_135000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_014000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "d1aa1df52c9e9d9e880d9b9849c6c10f2532c657565f70af8da17be7065693b2",
+        "latest_tree_sha256": "12490438310ace0b863320236a1aae4659b2f7f60aaf92cbb84bb57b3805d572"
+      },
+      "arch/events": {
+        "head_event_id": "20261116_015000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "0480eec377d4e5171de7f2c280f379eec0d8535ab0b1cbbffbb4dc288f314ab7",
+        "event_ids": [
+          "20260830_184457_initial_arch",
+          "20260830_202427_arch_infra_feedback_20260830_190412_infra_product_design",
+          "20260905_091000_feedback_todo_resolution",
+          "20260907_015000_feedback_todo_followup",
+          "20260907_122000_feedback_abort_consistency",
+          "20260908_015000_feedback_slot_status_wording",
+          "20260921_092000_feedback_impl_feedback_eff24f55",
+          "20261010_202000_feedback_impl_feedback_dcd8234d",
+          "20261101_103000_feedback_impl_feedback_dcd8234d",
+          "20261101_123000_feedback_mail_removal_housekeeping",
+          "20261103_083000_feedback_housekeeping_followups",
+          "20261103_133000_feedback_housekeeping_db_required",
+          "20261115_140000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_015000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "a1c8751a87e69b96af7148ec69704a5989b317882662b86ba02b5411f0c8104f",
+        "latest_tree_sha256": "d60f3ea6cc61bdede57012574e0abe7c18b91176381d2305d1720e8630d0f892"
+      },
+      "infra/events": {
+        "head_event_id": "20261116_020000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "093f75bf0de2b6bf432bccd8cdf7cbdb002d7eaa85880c2be290d38c8fbff5e9",
+        "event_ids": [
+          "20260830_190412_infra_product_design",
+          "20260905_093000_feedback_todo_resolution",
+          "20260907_021000_feedback_todo_followup",
+          "20260907_124000_feedback_abort_consistency",
+          "20260908_021000_feedback_slot_status_wording",
+          "20260921_094000_feedback_impl_feedback_eff24f55",
+          "20261010_203000_feedback_impl_feedback_dcd8234d",
+          "20261101_104000_feedback_impl_feedback_dcd8234d",
+          "20261101_124000_feedback_mail_removal_housekeeping",
+          "20261103_084000_feedback_housekeeping_followups",
+          "20261103_134000_feedback_housekeeping_db_required",
+          "20261104_091000_feedback_external_review_fixes",
+          "20261104_101000_feedback_rapid_env_deploy_check",
+          "20261105_091000_feedback_final_env_per_segment",
+          "20261105_111000_feedback_single_management_db",
+          "20261115_141000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_020000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "b89c15113e8ee255c81265f99e8a49d0d68b4582ba29da67e0c5b8e6a4387725",
+        "latest_tree_sha256": "4fecf467480b70fb9074010cc475dc5e9275ab6fc71a422ce203e93ae5e4ebd6"
+      },
+      "design/events": {
+        "head_event_id": null,
+        "head_event_sha256": null,
+        "event_ids": [],
+        "event_set_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "latest_tree_sha256": null
+      },
+      "specs/events": {
+        "head_event_id": "20261216_032000_feedback_restart_same_run_execution_target",
+        "head_event_sha256": "501aeaccdd2bd60fd36b3fb3ee86b169f07084df85fd5043fd0ee6aad52bf1bb",
+        "event_ids": [
+          "20260830_202851_spec_generation",
+          "20260905_100000_feedback_todo_resolution",
+          "20260907_024000_feedback_todo_followup",
+          "20260907_131000_feedback_abort_consistency",
+          "20260908_024000_feedback_slot_status_wording",
+          "20260908_062000_feedback_spec_machine_readable",
+          "20260917_050000_feedback_impl_feedback_fd678b04",
+          "20260917_100000_feedback_impl_feedback_fd678b04_cycle2",
+          "20260921_100000_feedback_impl_feedback_eff24f55",
+          "20260923_112000_feedback_impl_feedback_eff24f55_cycle2",
+          "20261010_204000_feedback_impl_feedback_dcd8234d",
+          "20261027_055000_feedback_impl_feedback_dcd8234d",
+          "20261101_105000_feedback_impl_feedback_dcd8234d",
+          "20261101_125000_feedback_mail_removal_housekeeping",
+          "20261103_085000_feedback_housekeeping_followups",
+          "20261103_135000_feedback_housekeeping_db_required",
+          "20261103_151000_feedback_env_duplicate_key",
+          "20261104_092000_feedback_external_review_fixes",
+          "20261104_102000_feedback_rapid_env_deploy_check",
+          "20261105_092000_feedback_external_review_round2",
+          "20261105_112000_feedback_single_management_db",
+          "20261110_153000_feedback_impl_feedback_dcd8234d",
+          "20261115_142000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261115_164000_feedback_runner_relative_path",
+          "20261116_010000_feedback_impl_feedback_fd678b04_cycle4",
+          "20261116_021000_feedback_standard_runner_job_map_location",
+          "20261123_201000_feedback_impl_feedback_7c41c7cd",
+          "20261215_131000_feedback_impl_feedback_43850d68",
+          "20261216_015000_feedback_impl_feedback_5ebe8db7",
+          "20261216_032000_feedback_restart_same_run_execution_target"
+        ],
+        "event_set_sha256": "f3f934a473c5609f71699fe44c9db4052a5b2f5329a4d61c28d41e765b962402",
+        "latest_tree_sha256": "2bc9a1b5e94bfe03a605c0192d95f096af7c8ef0ece1e3cc69c0446a876fa420"
+      }
+    }
+  }
+}

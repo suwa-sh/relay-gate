@@ -36,7 +36,7 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
 | -- PARAM... | string[] | No | 0 個 | run 単位キー `params`(最初の runner が書く) |
 
 - **stdin**: なし
-- **環境変数**(facade.sh が feature-flag.env を読んで渡す。runner は feature-flag.env を読まない): `RAPID_CROSSCHECK_MODE`(run 単位キー `rapid_crosscheck_mode`。foreground / background / off)、`BLUE_IMPL`(role=blue の `slots.blue.impl_version`)/ `GREEN_IMPL`(role=green の `slots.green.impl_version`)。復元起動(`--execution-spec`)では `*_IMPL` は渡されず、spec の値を使う。通常起動での検査(facade.sh を介さずに runner を起動し、値が届かない・範囲外のときに当たる。facade.sh 経由では facade.sh が検査済みの値を必ず渡す):
+- **環境変数**(facade.sh が feature-flag.env を読んで渡す。runner は feature-flag.env を読まない): `RELAY_GATE_RECORD_CROSSCHECK_MODE`(run 単位キー `rapid_crosscheck_mode` に書く値。foreground の runner には動きを止めるために `RAPID_CROSSCHECK_MODE=off` が渡るため、実際のモードはこちらで受け取る。未設定・空・列挙外なら `RAPID_CROSSCHECK_MODE` の値を書き、列挙外のときは実行ログに `WARN` を残す。保存は止めない)、`RAPID_CROSSCHECK_MODE`(foreground / background / off)、`BLUE_IMPL`(role=blue の `slots.blue.impl_version`)/ `GREEN_IMPL`(role=green の `slots.green.impl_version`)。復元起動(`--execution-spec`)では `*_IMPL` は渡されず、spec の値を使う。通常起動での検査(facade.sh を介さずに runner を起動し、値が届かない・範囲外のときに当たる。facade.sh 経由では facade.sh が検査済みの値を必ず渡す):
 
 | 検査の順 | 環境変数 | 不正の条件 | stderr.log の 1 行 |
 |---|---|---|---|
@@ -83,7 +83,7 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
 
 ## 設定契約
 
-参照する設定は前 UC で解決済みの ExecutionTarget と環境変数 `RAPID_CROSSCHECK_MODE` / `BLUE_IMPL` / `GREEN_IMPL`(facade が feature-flag.env から渡す。値が届かない・範囲外のときはコマンド契約の環境変数の検査で終了コード 2)のみ。設定ファイルを直接読まない。
+参照する設定は前 UC で解決済みの ExecutionTarget と環境変数 `RELAY_GATE_RECORD_CROSSCHECK_MODE` / `RAPID_CROSSCHECK_MODE` / `BLUE_IMPL` / `GREEN_IMPL`(facade が feature-flag.env から渡す。値が届かない・範囲外のときはコマンド契約の環境変数の検査で終了コード 2)のみ。設定ファイルを直接読まない。
 
 ## データモデル変更
 
@@ -100,7 +100,7 @@ run 単位キー:
 | parent_run_id | string / null | リラン元。facade 起動では null(rerun がコピー時に書き換える) | 最初の runner | 追加 |
 | job_id | string | JOB_ID | 最初の runner | 追加 |
 | params | string[] | PARAM...(順序保持) | 最初の runner | 追加 |
-| rapid_crosscheck_mode | string | foreground / background / off(環境変数 `RAPID_CROSSCHECK_MODE`。値が無い・範囲外なら保存しない) | 最初の runner | 追加 |
+| rapid_crosscheck_mode | string | foreground / background / off(環境変数 `RELAY_GATE_RECORD_CROSSCHECK_MODE`。無ければ `RAPID_CROSSCHECK_MODE`。`RAPID_CROSSCHECK_MODE` が無い・範囲外なら保存しない) | 最初の runner | 追加 |
 | slots | object | role → SlotSpec。mode=off の slot は節を持たない | 各 runner | 追加 |
 
 `slots.<role>`(SlotSpec):
@@ -240,4 +240,9 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     When `finalize_execution_spec my-runner.sh 20260830T113000-JOB001-3f9a1c2e JOB001 green background` を呼ぶ
     Then 戻り値は 0 以外で、RUNNER_SPEC_EXIT_CODE は 2 である
     And green/exitcode.txt は "2" の 1 行で(関数が Runner Result を揃え済み)、execution-spec.json は存在しない
+
+  Scenario: foreground の runner は実際の速報クロスチェックのモードを保存する
+    Given 環境変数 RAPID_CROSSCHECK_MODE=off と RELAY_GATE_RECORD_CROSSCHECK_MODE=background が渡されている
+    When foreground の runner が execution-spec.json を新しく作る
+    Then rapid_crosscheck_mode は "background" である
 ```

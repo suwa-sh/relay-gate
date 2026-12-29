@@ -49,8 +49,8 @@
   | 6 | `lease_until` | 依頼の lease_until(ローカル時刻、指示子なし。NULL は `-`) |
   | 7 | `started_at` | 依頼の started_at(ローカル時刻、指示子なし。NULL は `-`) |
 
-- **stderr**: プロンプト `対象ジョブのプロセスは強制終了してありますか？ [yes/no]: `(改行なし、stderr のみ)。エラーは `error: ...`、否定応答時は `info: aborted by operator; status not changed`
-- **終了コード**(4 スクリプト共通。後半の中止不可 3 / DB 失敗 6 は後半 UC に記載):
+- **stderr**: プロンプト(改行なし、stderr のみ)。slot の中止は `対象ジョブを停止しますか？ [yes/no]: `、停止未確認の slot への再実行と比較依頼の中止は `対象ジョブのプロセスは強制終了してありますか？ [yes/no]: `。エラーは `error: ...`、否定応答時は `info: aborted by operator; status not changed`
+- **終了コード**(4 スクリプト共通。後半の中止不可 3 / 停止未確認 6 / DB 失敗 6 は後半 UC に記載):
   | コード | 意味 | 条件 |
   |-------|------|------|
   | 0 | 成功 | yes 応答後に後半の状態更新が完了した(abort-blue / abort-green: RAPID_CROSSCHECK_MODE が off 以外なら加えて `rapid_crosscheck_requests` を条件付き UPDATE(`WHERE run_id=? AND status='REQUESTED'`)で ABORTED(completed_at=now)にする。0 件は正常(依頼が無い、または CLAIMED / RUNNING / 終端済み)。競合窓の保険で dispatcher 側の中止済み run 判定と併用。CLAIMED / RUNNING の依頼は変更しない。abort-rapid-crosscheck: REQUESTED / CLAIMED / RUNNING の速報比較依頼を status IN 条件付き UPDATE で ABORTED。abort-final-crosscheck: RUNNING のみ。詳細は後半 UC) |
@@ -89,7 +89,7 @@
 
 - 現在状態を表示した後に対話確認し、yes 以外は状態を変更せず終了する(条件「停止確認応答」)
 - slot 実行の現在状態は成果物のファイル正本から導出する(条件「slot 実行の状態導出規則」)。RAPID_CROSSCHECK_MODE=off でも表示できる
-- スクリプト自身はプロセス・Pod・SSH 接続先の処理を停止しない。停止は運用者が行う
+- slot の中止では、yes のあとにスクリプトが処理を止める(後半 UC)。比較依頼の中止では、worker の処理は運用者が止める
 - プロンプトは stderr、現在状態は stdout(条件「CLI による提示」、ui-design.md)
 - 中止操作は指示者(OS ユーザー名)と応答を実行ログに残す(arch CLP-008、NFR E.7.1.1)
 - 引数値は `--key value` 形式のみ。未知オプションは終了コード 2
@@ -104,7 +104,7 @@ Feature: 現在状態を確認して停止確認に応答する - 実行監視�
     And RAPID_CROSSCHECK_MODE=background で slot_executions(run_id, green).pid=12345 である
     When TTY から `abort-green.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行し stdin に `no` を入力する
     Then stdout の 1〜8 行目のキーが run_id, job_id, role, mode, status, pid, started_at, artifact_dir の順で、5 行目が `status=RUNNING`、6 行目が `pid=12345`、7 行目が `started_at=2026-08-30T11:30:05`(started-at.txt の UTC 値をローカルへ変換。TZ=UTC 前提)、9 行目が `status=RUNNING` である
-    And stderr に `対象ジョブのプロセスは強制終了してありますか？ [yes/no]: ` と `info: aborted by operator; status not changed` が出て終了コード 3 である
+    And stderr に `対象ジョブを停止しますか？ [yes/no]: ` と `info: aborted by operator; status not changed` が出て終了コード 3 である
 
   Scenario: abort-blue.sh は RAPID_CROSSCHECK_MODE=off でも成果物ファイルから現在状態を出す
     Given RAPID_CROSSCHECK_MODE=off で facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の slots.blue.mode が background、blue/started-at.txt があり exitcode.txt と aborted.txt は無い

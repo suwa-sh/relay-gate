@@ -2,7 +2,7 @@
 
 ## 変更概要
 
-abort-* 4 スクリプトの後半(yes 応答後)を定義する。slot 系(abort-blue / abort-green)は成果物再確認 → `aborted.txt` の書き込み(`.tmp` → `mv`)→(RAPID_CROSSCHECK_MODE が off 以外)`slot_executions` / `parallel_runs` / `rapid_crosscheck_requests`(REQUESTED で未着手の速報比較依頼のみ。競合窓の保険)の条件付き UPDATE の順で処理する。依頼系は依頼テーブルの条件付き UPDATE(abort-rapid-crosscheck: `status IN ('REQUESTED','CLAIMED','RUNNING')`、abort-final-crosscheck: `status = 'RUNNING'`)と parallel_runs の併更新(速報のみ)を行う。コマンド契約(引数・対話・終了コード)は UC「現在状態を確認して停止確認に応答する」の tier-ops.md と共通である。
+abort-* 4 スクリプトの後半(yes 応答後)を定義する。slot 系(abort-blue / abort-green)は成果物再確認 → 処理の停止と停止の確認(契約 `shared_rules.stop_processing`)→ `aborted.txt` の書き込み(`.tmp` → `mv`)→(RAPID_CROSSCHECK_MODE が off 以外)`slot_executions` / `parallel_runs` / `rapid_crosscheck_requests`(REQUESTED で未着手の速報比較依頼のみ。競合窓の保険)の条件付き UPDATE の順で処理する。依頼系は依頼テーブルの条件付き UPDATE(abort-rapid-crosscheck: `status IN ('REQUESTED','CLAIMED','RUNNING')`、abort-final-crosscheck: `status = 'RUNNING'`)と parallel_runs の併更新(速報のみ)を行う。コマンド契約(引数・対話・終了コード)は UC「現在状態を確認して停止確認に応答する」の tier-ops.md と共通である。
 
 ## コマンド契約
 
@@ -21,14 +21,15 @@ abort-* 4 スクリプトの後半(yes 応答後)を定義する。slot 系(abor
 
 | スクリプト | 中止の正本 | 可否条件(domain) | 更新(gateway) |
 |---|---|---|---|
-| `abort-blue.sh` | `facade/<run_id>/blue/aborted.txt` | `slots.blue.mode = background` かつ ファイル導出 status = RUNNING(exitcode.txt も aborted.txt も無い) | 1) `aborted.txt.tmp` に中止日時 1 行を書き `mv aborted.txt`。2) off 以外: `UPDATE slot_executions SET status = 'ABORTED', completed_at = ? WHERE run_id = ? AND slot = 'blue' AND status = 'RUNNING'` |
+| `abort-blue.sh` | `facade/<run_id>/blue/aborted.txt` | `slots.blue.mode` が foreground または background で、ファイル導出 status = RUNNING(exitcode.txt も aborted.txt も無い、または outcome.txt が result-unknown / stop-unconfirmed で aborted.txt が無い) | 0) 処理を止め、停止を確かめる。確かめられなければ aborted.txt を書かず、outcome.txt を stop-unconfirmed にして 6。1) `aborted.txt.tmp` に中止日時 1 行を書き `mv aborted.txt`。2) off 以外: `UPDATE slot_executions SET status = 'ABORTED', completed_at = ? WHERE run_id = ? AND slot = 'blue' AND status = 'RUNNING'` |
 | `abort-green.sh` | `facade/<run_id>/green/aborted.txt` | 同上(green) | 同上(`slot = 'green'`) |
 | `abort-rapid-crosscheck.sh` | `rapid_crosscheck_requests`(管理 DB) | `status IN ('REQUESTED', 'CLAIMED', 'RUNNING')`(速報比較依頼。SUCCEEDED / FAILED / ABORTED の終端状態は不可) | 現在状態 7 行の表示 → 停止確認(プロンプト文言は前半 UC のまま。REQUESTED の依頼には worker プロセスが無いが確認は省略しない)→ yes のときだけ `UPDATE rapid_crosscheck_requests SET status = 'ABORTED', completed_at = ? WHERE run_id = ? AND status IN ('REQUESTED', 'CLAIMED', 'RUNNING')`(更新件数 1 で 0。0 件 = 表示後に終端した競合で 3) |
 | `abort-final-crosscheck.sh` | `final_crosscheck_requests`(管理 DB) | `status = 'RUNNING'`(確報比較依頼。REQUESTED / CLAIMED / 終端は不可) | `UPDATE final_crosscheck_requests SET status = 'ABORTED', completed_at = ? WHERE final_crosscheck_id = ? AND status = 'RUNNING'`(確報の未着手(REQUESTED / CLAIMED)依頼はジョブスケジューラの正規ジョブが同期 polling 中であり、runner 側の polling 上限 FINAL_POLL_LIMIT_SEC で扱う。条件「依頼中止可否判定」) |
 | 共通(併更新。final を除く) | `parallel_runs` | slot: aborted.txt を公開した(off 以外)。依頼: 上の UPDATE が 1 件 | slot 系は条件付き UPDATE の前に `SELECT 1 FROM parallel_runs WHERE run_id = ? FOR UPDATE`(無条件の行ロック。COMPLETED でも取る。dispatcher(rapid-crosscheck-runner.sh)の FOR UPDATE と直列化するため。条件付き UPDATE だけでは COMPLETED の run で 0 件となり行ロックを取らない)を実行する。続けて `UPDATE parallel_runs SET status = 'ABORTED', completed_at = ? WHERE run_id = ? AND status IN ('STARTED', 'RUNNING')`(**COMPLETED の parallel_runs は更新しない。更新件数 0 で可**。通常 run の速報比較依頼を中止するときは foreground 中継完了で COMPLETED 済みのため 0 件になる。STARTED → ABORTED は状態モデル「並行稼働実行」の正規遷移で、facade / background-rerun が STARTED で作成した直後の中止を取りこぼさない) |
 | slot 系のみ(未着手の速報比較依頼。off 以外) | `rapid_crosscheck_requests` | aborted.txt を公開した(off 以外)。依頼の状態は判定しない(WHERE 句に委ねる) | `UPDATE rapid_crosscheck_requests SET status = 'ABORTED', completed_at = ? WHERE run_id = ? AND status = 'REQUESTED'`(**0 件は正常**: 依頼が無い、または CLAIMED / RUNNING / 終端済み。CLAIMED / RUNNING の依頼は本コマンドでは変更しない。確報比較依頼(final_crosscheck_requests)には適用しない。条件「slot 中止可否判定」、状態「クロスチェック依頼」REQUESTED → ABORTED。**競合窓の保険**: 両系の完了通知で速報比較依頼が REQUESTED で作成された直後に運用者が slot を中止した場合の競合窓を塞ぐ。dispatcher 側の中止済み run 判定(rapid-crosscheck-runner.sh request_creation_matrix。対象 slot の slot 実行 ABORTED を判定キーに含む)と併用する。本コマンドは parallel_runs を無条件 FOR UPDATE でロックしてから条件付き UPDATE に進み、runner と直列化される。REQUESTED / CLAIMED / RUNNING の速報比較依頼の明示中止は abort-rapid-crosscheck.sh(条件「依頼中止可否判定」。status IN 条件付き UPDATE)で行う。CLAIMED のまま残すと lease 失効で REQUESTED に戻り再 claim されるため、中止済み run の依頼は abort-rapid-crosscheck.sh で止める) |
 
-- slot 系の処理順(U3): 成果物再確認 → `aborted.txt` を `.tmp` → `mv` で公開 → (off 以外)**1 トランザクション**で `slot_executions` の条件付き UPDATE → `parallel_runs` の無条件行ロック(`SELECT 1 ... FOR UPDATE`)→ `parallel_runs` の条件付き UPDATE → `rapid_crosscheck_requests`(REQUESTED のみ)の条件付き UPDATE。off では管理 DB に接続しない(off では完了通知も依頼も存在しない)
+- slot 系の処理順(U3): 成果物再確認 → 処理の停止と停止の確認 → `aborted.txt` を `.tmp` → `mv` で公開 → (off 以外)**1 トランザクション**で `slot_executions` の条件付き UPDATE → `parallel_runs` の無条件行ロック(`SELECT 1 ... FOR UPDATE`)→ `parallel_runs` の条件付き UPDATE → `rapid_crosscheck_requests`(REQUESTED のみ)の条件付き UPDATE。off では管理 DB に接続しない(off では完了通知も依頼も存在しない)
+- foreground を中止したときは、停止を確かめて aborted.txt を公開したあと、同じ run の background slot が RUNNING なら同じ手順で中止する(検証の受け持ちが background を起動する前なら、起動させない)
 - slot 系の管理 DB UPDATE が **0 件**(管理 DB 側が既に終端・中止済み): 実行ログに `WARN management db not updated run_id=... role=...` を残し終了コード 0(ファイル正本は成立。ただし runner の終端 UPDATE が先に COMMIT 済みの場合は aborted.txt が残っても状態導出は exitcode.txt を優先するため中止は成立していない。再確認: abort-<role>.sh の現在状態表示(ファイル正本から導出)。run-lineage.sh は run_status(parallel_runs 由来)のみで slot の状態は表示しない)。管理 DB **接続・SQL 失敗**: 終了コード 6(aborted.txt は公開済みのまま残す。stderr `error: management db update failed ...` と `hint: rerun abort-<role>.sh --run-id ... to reapply`)
 - slot 系の再適用(冪等): aborted.txt が既にあり、RAPID_CROSSCHECK_MODE が off 以外で `slot_executions.status` が RUNNING(または `parallel_runs` が STARTED / RUNNING)のままなら、プロンプト(または `--yes`)の後に aborted.txt を書き直さず管理 DB だけ更新し(`rapid_crosscheck_requests` の REQUESTED 条件付き UPDATE も同じく試みる。0 件で可)、stdout `status=ABORTED` / stderr `warn: aborted.txt already published; management db updated` で終了コード 0。aborted.txt があり管理 DB も更新済み(または off)なら 3(`error: run is not abortable ... status=ABORTED`)
 - 依頼系: 対象の UPDATE と parallel_runs の UPDATE(速報のみ)は **1 トランザクション**で行う。対象の更新件数が 0 なら ROLLBACK。parallel_runs の更新件数は 0 でも COMMIT する。ロック順は rapid_crosscheck_requests(条件付き UPDATE status IN)→ parallel_runs(条件付き UPDATE status IN ('STARTED','RUNNING'))。worker(rapid_crosscheck_requests UPDATE → parallel_runs UPDATE)と同じ順なのでデッドロックしない
@@ -54,7 +55,8 @@ abort-* 4 スクリプトの後半(yes 応答後)を定義する。slot 系(abor
   | コード | 意味 | 条件 |
   |-------|------|------|
   | 0 | 成功 | slot: aborted.txt を公開した(off 以外は加えて管理 DB を更新した。slot_executions の UPDATE 0 件は WARN のみ。RAPID_CROSSCHECK_MODE が off 以外なら加えて `rapid_crosscheck_requests` を条件付き UPDATE(`WHERE run_id=? AND status='REQUESTED'`)で ABORTED(completed_at=now)にする。0 件は正常(依頼が無い、または CLAIMED / RUNNING / 終端済み)。CLAIMED / RUNNING の依頼は変更しない)。依頼: 対象を ABORTED に更新し COMMIT した(abort-rapid-crosscheck: `UPDATE rapid_crosscheck_requests SET status='ABORTED', completed_at=? WHERE run_id=? AND status IN ('REQUESTED','CLAIMED','RUNNING')` が 1 件。REQUESTED / CLAIMED / RUNNING のいずれからでも ABORTED にする(条件「依頼中止可否判定」)。abort-final-crosscheck: `status='RUNNING'` 条件の UPDATE が 1 件) |
-  | 3 | 業務エラー(中止不可) | slot が background かつ RUNNING でない(終端済み・中止済み・未起動・foreground / off)/ 速報比較依頼が SUCCEEDED / FAILED / ABORTED の終端状態(abort-rapid-crosscheck。状態を変更せずエラー終了)/ 確報比較依頼が RUNNING でない(REQUESTED / CLAIMED / 終端。abort-final-crosscheck。状態を変更せずエラー終了)/ 競合(slot: 再確認で exitcode.txt または aborted.txt を検出。依頼: 条件付き UPDATE の更新件数 0 = 表示後に終端した競合)。状態は変更しない(対象依頼が無い / 応答が yes 以外 / 管理 DB なし(RAPID_CROSSCHECK_MODE=off)の 3 は前半 UC) |
+  | 6 | 停止未確認(status=stop-unconfirmed) | 停止を確かめられなかった。aborted.txt を書かず、状態を変えない。処理が止まったことを運用者が確かめてから、同じコマンドを再実行する |
+  | 3 | 業務エラー(中止不可) | slot が RUNNING でない(終端済み・中止済み・未起動・off)/ 速報比較依頼が SUCCEEDED / FAILED / ABORTED の終端状態(abort-rapid-crosscheck。状態を変更せずエラー終了)/ 確報比較依頼が RUNNING でない(REQUESTED / CLAIMED / 終端。abort-final-crosscheck。状態を変更せずエラー終了)/ 競合(slot: 再確認で exitcode.txt または aborted.txt を検出。依頼: 条件付き UPDATE の更新件数 0 = 表示後に終端した競合)。状態は変更しない(対象依頼が無い / 応答が yes 以外 / 管理 DB なし(RAPID_CROSSCHECK_MODE=off)の 3 は前半 UC) |
   | 6 | 実行エラー | aborted.txt の書き込み失敗、管理 DB 接続・SQL・COMMIT 失敗(slot は aborted.txt を残す)、更新件数 2 以上(内部エラー) |
 
 ## UC ロジック
@@ -64,7 +66,8 @@ abort-* 4 スクリプトの後半(yes 応答後)を定義する。slot 系(abor
 - **冪等性**: 既に ABORTED の対象(slot: aborted.txt あり、依頼: status=ABORTED)に再実行すると可否判定で不可(終了コード 3)となり二重更新しない。abort-rapid-crosscheck は条件付き UPDATE(`status IN ('REQUESTED','CLAIMED','RUNNING')`)で、再実行は終端済みで 3。CLAIMED を中止すると claim 済み worker の RUNNING 遷移(条件付き UPDATE)が 0 件になり比較を開始しない(rapid-crosscheck-worker.sh)。例外は slot の再適用(aborted.txt あり + 管理 DB が未更新)で、管理 DB だけを更新して 0。同じ run_id に対する 2 つの abort が同時に走った場合、管理 DB は WHERE 句の `status = 'RUNNING'` により片方だけが更新件数 1 になり(LP-021)、他方は再確認で aborted.txt を検出して 3 か、UPDATE 0 件を WARN として 0 で終わる。aborted.txt は `mv` の原子性により 1 つだけ存在する
 - **エラーハンドリング**: 不可・競合は状態を変えず 3。DB 障害は 6(slot は aborted.txt を残し再適用を案内)。エラー出力は 1 回(CLR-004)
 - **クラッシュ耐性**: slot: `mv` 前に落ちれば `.tmp` だけが残り状態は RUNNING のまま(再実行でやり直す。`.tmp` は上書き)。`mv` 後・管理 DB 更新前に落ちれば aborted.txt が正本として成立しており、再実行は再適用として管理 DB だけを更新する。依頼: UPDATE と parallel_runs 併更新は 1 トランザクション。COMMIT 前に落ちれば何も変わらず、再実行で同じ手順をやり直せる。COMMIT 後・ログ書き込み前に落ちた場合は状態は ABORTED、実行ログの `status changed` 行だけが欠ける(ログ欠落は監査の正本がジョブスケジューラである前提で許容)
-- **プロセス停止**: スクリプトは `kill` / SSH による停止・Pod 停止を一切行わない
+- **停止未確認の slot への再実行**: 記録の番号の処理が動いていると分かれば、もう一度止める。確かめられないときだけ、「強制終了してありますか」への yes を運用者の確認として aborted.txt を書く
+- **プロセス停止**: slot 系は、runner へ停止の印(`stop-requested.txt`)を渡し、runner がいれば `STOP_TIMEOUT_SEC` + 30 秒まで aborted.txt か outcome.txt を待つ(別のコンテナで動く run でも、成果物の置き場が同じならこの方法で止まる)。runner がいなければスクリプトが直接、実装のプロセスグループへ TERM、`STOP_TIMEOUT_SEC` の待ち、KILL の順で送る。番号は実装の記録(契約 `shared_rules.local_record` / `remote_record`)から取り、開始時刻が違う番号や、ホスト・PID 名前空間が違う番号へは送らず、停止未確認とする。SSH 先は、記録した番号へ別の接続から送る。foreground を止めるときは、background の停止も同じ時間まで待つ。background だけを確かめられなければ、background の outcome.txt に stop-unconfirmed を書いて 6 とし、foreground の aborted.txt は残す。対象は、その run で起動したプロセスグループだけとする。コンテナや Pod の停止コマンドは呼ばない。依頼系は worker の処理を止めない
 - **実行ログ**(CLP-008): `INFO status changed from=RUNNING to=ABORTED operator={OS ユーザー} answer=yes|yes(--yes) run_id=... role=...`(abort-rapid-crosscheck の from は表示時の現在状態 `REQUESTED|CLAIMED|RUNNING`)。不可は `INFO abort rejected reason=mode|status mode=... status=...`、競合は `WARN abort conflict updated_rows=0`(依頼)/ `WARN abort conflict artifact=exitcode.txt|aborted.txt`(slot)、slot の DB UPDATE 0 件は `WARN management db not updated run_id=... role=...`。未着手の速報比較依頼を ABORTED にしたときは `INFO rapid request aborted run_id=... from=REQUESTED to=ABORTED operator=... answer=yes|yes(--yes)`(answer の表記は `status changed` 行と同じ規則。0 件のときはログを出さない。`--verbose` 時は stderr に `info: rapid request aborted run_id=...`)。ログ行形式は `_cross-cutting/ux-ui/ui-design.md` の `{script} {run_id} {ローカル出力日時} {LEVEL} {message}` に従い、情報「実行ログ」の属性「出力日時」はこの ローカル時刻列に対応する
 
 ## データモデル変更
@@ -121,13 +124,13 @@ abort-* 4 スクリプトの後半(yes 応答後)を定義する。slot 系(abor
 
 ## ビジネスルール
 
-- abort-blue / abort-green は対象 slot が background かつ RUNNING のときだけ ABORTED にできる。foreground / off は状態を変更せずエラー終了(条件「slot 中止可否判定」)。RUNNING の判定はファイル正本(条件「slot 実行の状態導出規則」)
+- abort-blue / abort-green は対象 slot(foreground / background)が RUNNING のときだけ、処理を止めて停止を確かめてから ABORTED にできる。off は状態を変更せずエラー終了(条件「slot 中止可否判定」)。RUNNING の判定はファイル正本(条件「slot 実行の状態導出規則」)
 - slot の中止は成果物ディレクトリへの `aborted.txt` 書き込みを正本とし、RAPID_CROSSCHECK_MODE が off でも成立する。off 以外なら管理 DB の状態も ABORTED に更新する(条件「slot 中止可否判定」「速報クロスチェック有効判定」、情報「Runner Result」)
 - abort-rapid-crosscheck は速報比較依頼が REQUESTED / CLAIMED / RUNNING のいずれかのとき ABORTED にできる(停止確認 yes 後の `status IN` 条件付き UPDATE。終端状態は状態を変更せずエラー終了)。abort-final-crosscheck は確報比較依頼が RUNNING のときだけ ABORTED にできる(REQUESTED / CLAIMED / 終端は状態を変更せずエラー終了。確報の未着手依頼はジョブスケジューラの正規ジョブが同期 polling 中で、runner 側の polling 上限で扱う)。CLAIMED の速報比較依頼を中止すると claim 済み worker は RUNNING への条件付き UPDATE が 0 件になり比較を開始しない(条件「依頼中止可否判定」「依頼状態遷移規則」、状態「クロスチェック依頼」REQUESTED / CLAIMED / RUNNING → ABORTED)
 - abort-blue / abort-green は yes で slot を ABORTED にするとき、対象 run に REQUESTED で未着手(worker が claim していない)の速報比較依頼があればそれも ABORTED にする(off 以外。条件付き UPDATE `status = 'REQUESTED'`。0 件は正常)。確報比較依頼には適用しない。この REQUESTED → ABORTED は競合窓の保険である: 両系の完了通知で速報比較依頼が REQUESTED で作成された直後に運用者が slot を中止した場合の競合窓を塞ぐ。dispatcher 側の中止済み run 判定(rapid-crosscheck-runner.sh request_creation_matrix。対象 slot の slot 実行 ABORTED を判定キーに含む。UC「両系成功時に速報比較依頼を作成する」の条件「中止済み run の比較依頼作成除外」)と併用する。CLAIMED / RUNNING の依頼は本コマンドでは変更しない。REQUESTED / CLAIMED / RUNNING の速報比較依頼の明示中止は abort-rapid-crosscheck.sh(条件「依頼中止可否判定」。status IN 条件付き UPDATE)で行う。CLAIMED のまま残すと lease 失効で REQUESTED に戻り再 claim されるため、中止済み run の依頼は abort-rapid-crosscheck.sh で止める(条件「slot 中止可否判定」、状態「クロスチェック依頼」REQUESTED → ABORTED、情報「中止指示」「速報比較依頼」)
 - yes のときに限り更新し、並行稼働実行が STARTED / RUNNING なら併せて ABORTED にする。COMPLETED は変更しない(条件「停止確認応答」、状態「並行稼働実行」)
 - ABORTED への管理 DB 更新は WHERE 句で現在状態を条件にし、競合時に二重更新しない(arch LP-021)
-- スクリプト自身はプロセスを停止せず状態更新だけを行い、二重実行を防ぐ(情報「中止指示」)
+- slot 系は処理を止めて停止を確かめてから、依頼系は運用者が止めたことを確認したうえで状態だけを更新し、二重実行を防ぐ(情報「中止指示」)
 - ハング検知(hang-detector)はこの遷移を行わない(条件「監視は通知のみ」)。aborted.txt がある対象は中止済みとして監視記録を終端する(他 UC)
 
 ## ティア完了条件(BDD)
@@ -177,6 +180,16 @@ Feature: 実行を ABORTED へ遷移させる - 実行監視・復旧ティア
     When `abort-blue.sh --run-id 20260830T113000-JOB001-3f9a1c2e --yes` を実行する
     Then 終了コード 0 で stdout の末尾が `status=ABORTED` と `aborted_at=2026-08-30T12:40:00` で、blue/aborted.txt の中身が `2026-08-30T12:40:00Z` である
     And 管理 DB への接続は行われない
+
+  Scenario: abort-blue.sh は foreground の処理を止め、同じ run の background も止める
+    Given facade/20260830T113000-JOB001-3f9a1c2e/ の blue(foreground)と green(background)がどちらも実行中である
+    When `abort-blue.sh --run-id 20260830T113000-JOB001-3f9a1c2e --yes` を実行する
+    Then blue と green の実装のプロセスグループが消え、両方の aborted.txt があり、終了コード 0 で終了する
+
+  Scenario: abort-green.sh は停止を確かめられなければ中止を記録しない
+    Given green が SSH 先で実行中で、接続先に接続できない
+    When `abort-green.sh --run-id 20260830T113000-JOB001-3f9a1c2e --yes` を実行する
+    Then 終了コード 6 で終了し、green/aborted.txt は無く、green/outcome.txt は stop-unconfirmed である
 
   Scenario: abort-blue.sh は slots.blue 節が無い(off の)slot を拒否する
     Given facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json に slots.blue 節が無い(BLUE_MODE=off で起動された run)
@@ -266,4 +279,14 @@ Feature: 実行を ABORTED へ遷移させる - 実行監視・復旧ティア
     Given 管理 DB が接続を拒否する
     When `abort-final-crosscheck.sh --run-id 20260830T020000-final-1a2b3c4d --yes` を実行する
     Then 終了コード 6 で stderr に `error: management db` で始まる 1 行が出る
+
+  Scenario: abort-blue.sh は別のコンテナで動く run を停止の印で止める
+    Given 本番のコンテナで blue の runner と実装が実行中で、abort-blue.sh は同じ成果物の置き場をマウントした別のコンテナから使う
+    When `abort-blue.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行し yes を応答する
+    Then blue/stop-requested.txt を見た runner が実装を止めて blue/aborted.txt を公開し、abort-blue.sh は終了コード 0 で終わる
+
+  Scenario: abort-blue.sh は確かめられない番号へシグナルを送らない
+    Given runner は消えており、impl-process.txt の番号は別のホストのものである
+    When `abort-blue.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行し yes を応答する
+    Then どのプロセスにもシグナルを送らず、終了コード 6 で終わり、blue/outcome.txt は stop-unconfirmed である
 ```

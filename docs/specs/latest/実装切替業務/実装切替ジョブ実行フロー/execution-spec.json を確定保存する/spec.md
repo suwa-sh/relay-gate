@@ -106,7 +106,7 @@ sequenceDiagram
 
 | 計算名 | 入力情報 | 計算式/ロジック | 出力情報 | 適用 tier |
 |--------|---------|---------------|---------|----------|
-| JSON 組み立て | ExecutionTarget、PARAM...、run_id、job_id、role、mode、環境変数 RAPID_CROSSCHECK_MODE / BLUE_IMPL / GREEN_IMPL | 下記スキーマ。文字列は JSON エスケープ。配列は要素順保持。jq 非依存(printf / sed で生成・節挿入)。`impl_version` は自 slot の `BLUE_IMPL`(role=blue)/ `GREEN_IMPL`(role=green)を転記。`map_version` はジョブマップの任意列を転記し列が無ければ `null`。`host` / `user` はローカル実行なら `null` | execution-spec.json 本文 | tier-facade |
+| JSON 組み立て | ExecutionTarget、PARAM...、run_id、job_id、role、mode、環境変数 RELAY_GATE_RECORD_CROSSCHECK_MODE(無ければ RAPID_CROSSCHECK_MODE)/ BLUE_IMPL / GREEN_IMPL | 下記スキーマ。文字列は JSON エスケープ。配列は要素順保持。jq 非依存(printf / sed で生成・節挿入)。`impl_version` は自 slot の `BLUE_IMPL`(role=blue)/ `GREEN_IMPL`(role=green)を転記。`map_version` はジョブマップの任意列を転記し列が無ければ `null`。`host` / `user` はローカル実行なら `null` | execution-spec.json 本文 | tier-facade |
 | 節追加 | 既存 JSON、SlotSpec | 既存の `slots` オブジェクト末尾に `"<role>": {...}` を追加。既存節と run 単位キーは文字列として保持する | 新 JSON | tier-facade |
 | 保存先 URI | RELAY_GATE_ARTIFACT_ROOT、run_id | `$RELAY_GATE_ARTIFACT_ROOT/facade/<run_id>/execution-spec.json` | spec_uri | tier-facade |
 
@@ -128,7 +128,7 @@ sequenceDiagram
 ```
 
 - `run_id` は facade が発行した値(`{ローカル yyyymmddThhmmss}-{job_id}-{8 桁 hex}`。成果物ディレクトリ名・管理 DB の `parallel_runs.run_id` と同じ値)
-- `rapid_crosscheck_mode` は `foreground` / `background` / `off`(facade から環境変数で渡された値)。値が届かない・範囲外なら保存しない(分岐条件「保存前の環境変数の検査」)
+- `rapid_crosscheck_mode` は `foreground` / `background` / `off`(facade から環境変数 `RELAY_GATE_RECORD_CROSSCHECK_MODE` で渡された実際のモード。無い・範囲外なら `RAPID_CROSSCHECK_MODE` の値)。`RAPID_CROSSCHECK_MODE` が届かない・範囲外なら保存しない(分岐条件「保存前の環境変数の検査」)
 - `slots.<role>.impl_version` は feature flag の `BLUE_IMPL` / `GREEN_IMPL`、`map_version` はジョブマップの任意列(無ければ `null`)、`host` / `user` はローカル実行なら `null`
 
 ## 状態遷移一覧
@@ -174,7 +174,7 @@ Feature: execution-spec.json を確定保存する
   Scenario: run 開始時に自 slot の節を保存する(SPEC-004-03)
     Given green-job-map.csv のヘッダーが "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes,credential_ref,map_version" で、JOB001 行が host=host-green-01 user=batch work_dir=/var/app/work script=/opt/app/bin/job001.sh fixed_params="[""--mode"",""full""]" hang_detect_limit_minutes=60 credential_ref=ssh-key-green map_version=map-v3 である
     And feature flag に BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off GREEN_IMPL=green-1.4.0 がある
-    When ジョブスケジューラが facade.sh JOB001 20260830 を実行する
+    When ジョブスケジューラが relay-gate.sh JOB001 20260830 を実行する
     Then facade/<run_id>/execution-spec.json が存在する
     And run 単位キーは run_id=<run_id> parent_run_id=null job_id=JOB001 params=["20260830"] rapid_crosscheck_mode=off である
     And slots.green は mode=foreground host=host-green-01 user=batch script=/opt/app/bin/job001.sh work_dir=/var/app/work fixed_params=["--mode","full"] hang_detect_limit_minutes=60 credential_ref=ssh-key-green map_version=map-v3 impl_version=green-1.4.0 を含む(impl_version は GREEN_IMPL の値)
@@ -184,18 +184,18 @@ Feature: execution-spec.json を確定保存する
   Scenario: ローカル実行と任意列なしのジョブマップでは host / user / credential_ref / map_version を null で保存する(SPEC-004-04)
     Given blue-job-map.csv のヘッダーが "job_id,work_dir,script,fixed_params,hang_detect_limit_minutes" で JOB001 行がある
     And feature flag に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off BLUE_IMPL=blue-2.9.1 がある
-    When ジョブスケジューラが facade.sh JOB001 を実行する
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行する
     Then slots.blue は host=null user=null credential_ref=null map_version=null impl_version=blue-2.9.1 を含む
 
   Scenario: execution-spec.json の run_id は成果物ディレクトリ名と管理 DB の run_id と同じ値である(SPEC-011-04)
     Given feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background がある
-    When ジョブスケジューラが facade.sh JOB001 を実行する
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行する
     Then facade/<run_id>/execution-spec.json の run_id は <run_id> と等しく、parallel_runs.run_id とも等しい
     And <run_id> は ^[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}$ に一致する
 
   Scenario: blue と green の両方が保存すると両節が揃う
     Given feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background があり両ジョブマップに JOB001 の行(blue は hang_detect_limit_minutes=0、green は 60)がある
-    When ジョブスケジューラが facade.sh JOB001 を実行し両 runner が保存を終える
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行し両 runner が保存を終える
     Then execution-spec.json に slots.blue(mode=foreground hang_detect_limit_minutes=0)と slots.green(mode=background hang_detect_limit_minutes=60)の両方がある
     And run 単位キーは 1 組だけで、rapid_crosscheck_mode=background である
     And facade/<run_id>/execution-spec.lock は残っていない

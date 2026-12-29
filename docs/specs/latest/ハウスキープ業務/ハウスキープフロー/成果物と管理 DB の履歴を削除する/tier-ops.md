@@ -105,7 +105,7 @@
 | 順 | 操作 | 既に無い場合 | 失敗した場合 |
 |---|---|---|---|
 | 1 | 単位内の各 run ディレクトリ `facade/<run_id>` を `housekeep-pending/<run_id>` へ rename する(run_id の昇順。同じファイルシステム内の 1 回の操作) | 削除済みとして飛ばす | 単位の残りの手順をしない |
-| 2 | 単位内の各 run_id について、`hang-detector-notified/` の中で名前が `<run_id>.` で始まるエントリ(`<run_id>.<role>` と `<run_id>.<role>.tmp`)を、元の名前の昇順に `housekeep-pending/notified-<元の名前>` へ rename する | 飛ばす | 単位の残りの手順をしない |
+| 2 | 単位内の各 run_id について、`hang-detector-notified/` の中で名前が `<run_id>.` で始まるエントリ(`<run_id>.<role>`、契約 `notified_mark.kind_marks` の印、それぞれの `.tmp`)を、元の名前の昇順に `housekeep-pending/notified-<元の名前>` へ rename する | 飛ばす | 単位の残りの手順をしない |
 | 3 | 1・2 で置き場へ移したこの単位のエントリを、移した順に削除する | — | 失敗したエントリごとに `error: artifact delete failed` を 1 行出し、同じ単位の残りのエントリの削除は続ける。1 つでも失敗したら 4(管理 DB の行の削除)をしない |
 | 4 | 管理 DB に接続しているとき、単位内のすべての run_id の行を 1 トランザクションで削除する(下記) | 0 件の DELETE は成功として続ける | ロールバックして次の単位へ |
 
@@ -120,11 +120,12 @@ BEGIN
 DELETE FROM monitor_records            WHERE run_id IN (:run_ids)
 DELETE FROM rapid_crosscheck_requests  WHERE run_id IN (:run_ids) AND status IN ('SUCCEEDED','FAILED','ABORTED')
 DELETE FROM rapid_runs                 WHERE run_id IN (:run_ids)
-DELETE FROM slot_executions            WHERE run_id IN (:run_ids) AND status IN ('SUCCEEDED','FAILED','ABORTED')
-DELETE FROM parallel_runs              WHERE run_id = :run_id AND status IN ('COMPLETED','ABORTED')  -- 子孫から 1 行ずつ
+DELETE FROM slot_executions            WHERE run_id IN (:run_ids) AND (status IN ('SUCCEEDED','FAILED','ABORTED') OR run_id IN (:vanished_run_ids))
+DELETE FROM parallel_runs              WHERE run_id = :run_id AND (status IN ('COMPLETED','ABORTED') OR run_id IN (:vanished_run_ids))  -- 子孫から 1 行ずつ
 COMMIT
 ```
 
+- `:vanished_run_ids` は、判定 UC で途中で消えた foreground と判定した run_id。この実行だけは、run ディレクトリを移す前に、管理 DB の RUNNING / STARTED の行を FAILED / COMPLETED へ更新できないため(ハウスキープ専用ロールは UPDATE を持たない)、手順 4 を手順 1 より先に行う。4 が失敗したら成果物は残り、次回にやり直す
 - `:run_ids` は単位内のすべての run_id(成果物だけで判定した実行も含む)。off の期間に作られた実行でも、off 以外の期間の hang-detector が書いた monitor_records を一緒に消す
 - parallel_runs は、単位内の親子関係での深さが深いものから削除する。同じ深さは run_id の降順。parent_run_id の自己参照外部キーが RESTRICT のため
 - 状態の条件は、判定のあとで終わっていない行が加わった場合に、その行を消さないための条件である。残った行が parallel_runs を参照していれば parallel_runs の DELETE が外部キー違反になり、トランザクション全体がロールバックする
@@ -142,7 +143,7 @@ COMMIT
 
 | 項目 | 規則 |
 |---|---|
-| 対象 | `hang-detector-notified/` 直下で、名前が `<run_id>.` で始まり `<run_id>` が run_id 形式に合うエントリ。合わない名前は触らない |
+| 対象 | `hang-detector-notified/` 直下で、名前が `<run_id>.` で始まり `<run_id>` が run_id 形式に合うエントリ(`<run_id>.foreground.<kind>` などを含む)。合わない名前(`management-db` など)は触らない |
 | 孤立の条件 | その run_id の run ディレクトリが `facade/` に無く、管理 DB に接続しているときは parallel_runs 行も無い |
 | 手順 | 名前の昇順(バイト順)に、`housekeep-pending/notified-<元の名前>` へ rename してから削除する |
 | 失敗 | rename は `error: artifact move failed run_id=<run_id> path: ...`、削除は `error: artifact delete failed path: ...`。次のエントリへ続ける |
@@ -229,4 +230,9 @@ Feature: 成果物と管理 DB の履歴を削除する - 実行監視・復旧�
     And 前回の実行の残りとして housekeep-pending/20260830T110000-JOB001-3f9a1c2e/ と housekeep-pending/notified-20260830T110000-JOB001-3f9a1c2e.green がある
     When `housekeep.sh` を実行する
     Then 終了コード 2 で stdout は 0 行で、housekeep-pending/ の 2 つのエントリは残る
+
+  Scenario: foreground の異常の印も実行と一緒に消し、管理 DB の印は残す
+    Given 削除対象の run 20260830T110000-JOB001-3f9a1c2e に hang-detector-notified/20260830T110000-JOB001-3f9a1c2e.foreground.receiver-lost があり、hang-detector-notified/management-db もある
+    When `housekeep.sh` を実行する
+    Then 前者は無くなり、management-db は残る
 ```

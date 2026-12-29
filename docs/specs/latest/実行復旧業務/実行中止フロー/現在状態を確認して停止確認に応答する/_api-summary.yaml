@@ -22,14 +22,16 @@ x_cli_commands:
         description: "停止確認プロンプトを省略して yes とみなす"
     stdin: "停止確認の応答 1 行(yes 完全一致のみ肯定。--yes 指定時は読まない)"
     stdout: "現在状態(固定順): run_id, job_id, role, mode, status, pid, started_at, artifact_dir。出典は成果物ファイル(execution-spec.json / started-at.txt / exitcode.txt / aborted.txt。pid は RAPID_CROSSCHECK_MODE が off 以外のとき slot_executions から補い、off は -)。否定応答時は末尾に status={現在状態}"
-    stderr: "プロンプト『対象ジョブのプロセスは強制終了してありますか？ [yes/no]: 』/ error: run not found run_id=... role=blue(execution-spec.json なし)/ info: aborted by operator; status not changed"
+    stderr: "プロンプト『対象ジョブを停止しますか？ [yes/no]: 』(停止未確認の slot への再実行では『対象ジョブのプロセスは強制終了してありますか？ [yes/no]: 』)/ error: run not found run_id=... role=blue(execution-spec.json なし)/ info: aborted by operator; status not changed"
     exit_codes:
       - code: 0
-        meaning: "yes 応答後に状態更新が完了した(後半 UC。RAPID_CROSSCHECK_MODE が off 以外なら加えて rapid_crosscheck_requests を条件付き UPDATE(WHERE run_id=? AND status='REQUESTED')で ABORTED にする。0 件は正常。競合窓の保険。CLAIMED / RUNNING の依頼は変更しない。REQUESTED / CLAIMED / RUNNING の速報比較依頼の明示中止は abort-rapid-crosscheck.sh)"
+        meaning: "yes 応答後に処理を止め、停止を確かめて状態更新が完了した(後半 UC。RAPID_CROSSCHECK_MODE が off 以外なら加えて rapid_crosscheck_requests を条件付き UPDATE(WHERE run_id=? AND status='REQUESTED')で ABORTED にする。0 件は正常。競合窓の保険。CLAIMED / RUNNING の依頼は変更しない。REQUESTED / CLAIMED / RUNNING の速報比較依頼の明示中止は abort-rapid-crosscheck.sh)"
       - code: 2
         meaning: "--run-id 欠落・形式不正 / 未知オプション / 非 TTY で --yes なし"
       - code: 3
         meaning: "対象 run が無い(execution-spec.json なし)/ 応答が yes 以外 / 中止不可(後半 UC)。RAPID_CROSSCHECK_MODE=off でも成果物ファイルから現在状態を表示する"
+      - code: "6(停止未確認)"
+        meaning: "停止未確認(後半 UC)"
       - code: 6
         meaning: "成果物ファイル読み取り失敗 / 管理 DB 接続・SQL 失敗(off 以外)"
   - name: "abort-green.sh"
@@ -59,6 +61,8 @@ x_cli_commands:
         meaning: "引数不正 / 非 TTY で --yes なし"
       - code: 3
         meaning: "対象 run が無い / 応答が yes 以外 / 中止不可(off でも成果物ファイルから表示する)"
+      - code: "6(停止未確認)"
+        meaning: "停止未確認(後半 UC)"
       - code: 6
         meaning: "成果物ファイル読み取り失敗 / 管理 DB 接続・SQL 失敗(off 以外)"
   - name: "abort-rapid-crosscheck.sh"
@@ -80,7 +84,7 @@ x_cli_commands:
         description: "停止確認プロンプトを省略して yes とみなす"
     stdin: "停止確認の応答 1 行(--yes 指定時は読まない)"
     stdout: "現在状態(固定順): run_id, job_id, role, status, worker_id, lease_until, started_at。否定応答時は末尾に status={現在状態}"
-    stderr: "プロンプト・info・interactive confirmation required は abort-blue.sh と同じ。error: request not found run_id=...(3)/ error: request is not abortable run_id=... role=rapid-crosscheck status=...(3。依頼が SUCCEEDED / FAILED / ABORTED の終端状態のときだけ。REQUESTED / CLAIMED / RUNNING は中止可)/ error: management db is not configured (RAPID_CROSSCHECK_MODE=off) run_id=...(3。依頼レコードは管理 DB にしか無い)"
+    stderr: "プロンプト『対象ジョブのプロセスは強制終了してありますか？ [yes/no]: 』/ info・interactive confirmation required は abort-blue.sh と同じ。error: request not found run_id=...(3)/ error: request is not abortable run_id=... role=rapid-crosscheck status=...(3。依頼が SUCCEEDED / FAILED / ABORTED の終端状態のときだけ。REQUESTED / CLAIMED / RUNNING は中止可)/ error: management db is not configured (RAPID_CROSSCHECK_MODE=off) run_id=...(3。依頼レコードは管理 DB にしか無い)"
     exit_codes:
       - code: 0
         meaning: "yes 応答後に状態更新が完了した"
@@ -109,7 +113,7 @@ x_cli_commands:
         description: "停止確認プロンプトを省略して yes とみなす"
     stdin: "停止確認の応答 1 行(--yes 指定時は読まない)"
     stdout: "現在状態(固定順): run_id, job_id(常に -), role, status, worker_id, lease_until, started_at"
-    stderr: "abort-blue.sh と同じ。管理 DB なしの文言は error: management db is not configured run_id=...(final-crosscheck.env / FINAL_DB_CONN_REF の有無だけで判定。ファイルが無い、または FINAL_DB_CONN_REF が欠落(キーが無い、または値が空)なら管理 DB なし。housekeep.sh の判定と同じ規則。RAPID_CROSSCHECK_MODE は参照しない。この判定は final-crosscheck.env が入力の守備範囲の検査を通った後に行う)。final-crosscheck.env の入力の守備範囲の違反は config_input_rules の文言(同じキーの重複は error: duplicate key key=<KEY> lines=<n1,n2,...> path: ...)で 2"
+    stderr: "プロンプトは abort-rapid-crosscheck.sh と同じ。管理 DB なしの文言は error: management db is not configured run_id=...(final-crosscheck.env / FINAL_DB_CONN_REF の有無だけで判定。ファイルが無い、または FINAL_DB_CONN_REF が欠落(キーが無い、または値が空)なら管理 DB なし。housekeep.sh の判定と同じ規則。RAPID_CROSSCHECK_MODE は参照しない。この判定は final-crosscheck.env が入力の守備範囲の検査を通った後に行う)。final-crosscheck.env の入力の守備範囲の違反は config_input_rules の文言(同じキーの重複は error: duplicate key key=<KEY> lines=<n1,n2,...> path: ...)で 2"
     exit_codes:
       - code: 0
         meaning: "yes 応答後に状態更新が完了した"

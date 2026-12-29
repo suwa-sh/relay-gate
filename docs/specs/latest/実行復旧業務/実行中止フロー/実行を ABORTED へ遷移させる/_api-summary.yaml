@@ -14,7 +14,7 @@ x_cli_commands:
         type: "string"
         required: true
         default: ""
-        description: "対象 run_id。slots.blue.mode が background かつファイル導出 status が RUNNING のとき facade/<run_id>/blue/aborted.txt を書き、RAPID_CROSSCHECK_MODE が off 以外なら slot_executions(run_id, slot='blue') も ABORTED へ。対象 run に REQUESTED で未着手の速報比較依頼があればそれも ABORTED にする(競合窓の保険。条件「slot 中止可否判定」)"
+        description: "対象 run_id。slots.blue.mode が off でなくファイル導出 status が RUNNING(結果不明・停止未確認を含む)のとき、処理を止めて停止を確かめてから facade/<run_id>/blue/aborted.txt を書き(blue が foreground なら同じ run のもう一方の slot も止める)、RAPID_CROSSCHECK_MODE が off 以外なら slot_executions(run_id, slot='blue') も ABORTED へ。対象 run に REQUESTED で未着手の速報比較依頼があればそれも ABORTED にする(競合窓の保険。条件「slot 中止可否判定」)"
       - name: "--yes"
         type: "boolean"
         required: false
@@ -27,14 +27,16 @@ x_cli_commands:
         description: "info を stderr に出す"
     stdin: "前半 UC と同一"
     stdout: "(現在状態の後に)status=ABORTED / aborted_at={ローカル日時}"
-    stderr: "error: run is not abortable run_id=... role=blue mode=... status=... / error: run is not abortable (state changed concurrently) ... / error: management db update failed ... + hint: rerun abort-blue.sh --run-id ... to reapply / warn: aborted.txt already published; management db updated"
+    stderr: "error: stop not confirmed run_id=... role=blue(6)/ error: run is not abortable run_id=... role=blue mode=... status=... / error: run is not abortable (state changed concurrently) ... / error: management db update failed ... + hint: rerun abort-blue.sh --run-id ... to reapply / warn: aborted.txt already published; management db updated"
     exit_codes:
       - code: 0
-        meaning: "aborted.txt を .tmp → mv で公開した(off 以外は加えて slot_executions を ABORTED に更新し、parallel_runs が STARTED / RUNNING なら併せて ABORTED。COMPLETED は変更しない。管理 DB の UPDATE 0 件は WARN のみ)。RAPID_CROSSCHECK_MODE が off 以外なら加えて rapid_crosscheck_requests を条件付き UPDATE(WHERE run_id=? AND status='REQUESTED')で ABORTED(completed_at=now)にする。0 件は正常(依頼が無い、または CLAIMED / RUNNING / 終端済み)。CLAIMED / RUNNING の依頼は変更しない(明示中止は abort-rapid-crosscheck.sh)。off では aborted.txt だけで完了"
+        meaning: "処理を止め、停止を確かめて aborted.txt を .tmp → mv で公開した(off 以外は加えて slot_executions を ABORTED に更新し、parallel_runs が STARTED / RUNNING なら併せて ABORTED。COMPLETED は変更しない。管理 DB の UPDATE 0 件は WARN のみ)。RAPID_CROSSCHECK_MODE が off 以外なら加えて rapid_crosscheck_requests を条件付き UPDATE(WHERE run_id=? AND status='REQUESTED')で ABORTED(completed_at=now)にする。0 件は正常(依頼が無い、または CLAIMED / RUNNING / 終端済み)。CLAIMED / RUNNING の依頼は変更しない(明示中止は abort-rapid-crosscheck.sh)。off では aborted.txt だけで完了"
       - code: 3
-        meaning: "中止不可(background かつ RUNNING でない: 終端済み・中止済み・未起動・foreground / off)/ 再確認で exitcode.txt または aborted.txt を検出(競合)"
+        meaning: "中止不可(RUNNING でない: 終端済み・中止済み・未起動・off)/ 再確認で exitcode.txt または aborted.txt を検出(競合)"
       - code: 6
         meaning: "aborted.txt 書き込み失敗 / 管理 DB 接続・SQL 失敗(aborted.txt は残す)"
+      - code: "6(停止未確認)"
+        meaning: "停止未確認。停止処理の後に止まったことを確かめられない。aborted.txt は書かない"
   - name: "abort-green.sh"
     tier: "tier-ops"
     role: "uses"
@@ -46,7 +48,7 @@ x_cli_commands:
         type: "string"
         required: true
         default: ""
-        description: "対象 run_id。slots.green.mode が background かつファイル導出 status が RUNNING のとき facade/<run_id>/green/aborted.txt を書き、RAPID_CROSSCHECK_MODE が off 以外なら slot_executions(run_id, slot='green') も ABORTED へ。対象 run に REQUESTED で未着手の速報比較依頼があればそれも ABORTED にする(abort-blue.sh と同じ)"
+        description: "対象 run_id。slots.green.mode が off でなくファイル導出 status が RUNNING(結果不明・停止未確認を含む)のとき、処理を止めて停止を確かめてから facade/<run_id>/green/aborted.txt を書き(green が foreground なら同じ run のもう一方の slot も止める)、RAPID_CROSSCHECK_MODE が off 以外なら slot_executions(run_id, slot='green') も ABORTED へ。対象 run に REQUESTED で未着手の速報比較依頼があればそれも ABORTED にする(abort-blue.sh と同じ)"
       - name: "--yes"
         type: "boolean"
         required: false
@@ -62,11 +64,13 @@ x_cli_commands:
     stderr: "abort-blue.sh と同じ(role=green)"
     exit_codes:
       - code: 0
-        meaning: "aborted.txt を公開した(off 以外は管理 DB も ABORTED。REQUESTED の速報比較依頼も ABORTED。abort-blue.sh と同じ)"
+        meaning: "処理を止め、停止を確かめて aborted.txt を公開した(off 以外は管理 DB も ABORTED。REQUESTED の速報比較依頼も ABORTED。abort-blue.sh と同じ)"
       - code: 3
         meaning: "中止不可 / 競合"
       - code: 6
         meaning: "aborted.txt 書き込み失敗 / 管理 DB 失敗"
+      - code: "6(停止未確認)"
+        meaning: "停止未確認(abort-blue.sh と同じ)"
   - name: "abort-rapid-crosscheck.sh"
     tier: "tier-ops"
     role: "uses"

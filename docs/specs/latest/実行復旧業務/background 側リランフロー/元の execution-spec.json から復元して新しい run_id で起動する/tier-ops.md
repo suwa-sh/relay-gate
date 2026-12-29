@@ -111,6 +111,7 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
 
 ## 設定契約
 
+- **relay-gate.env**(background-rerun.sh と同じディレクトリ。無ければ LAUNCH_WITH=host): `LAUNCH_WITH` / `RELAY_GATE_IMAGE` / `JOB_IMAGE` と slot ごとの指定 / `CONTAINER_ARGS_FILE` と、設定・成果物・実行ログの場所を読む
 - **環境変数**: `RELAY_GATE_CONFIG_DIR`(feature-flag.env / rapid-crosscheck.env の所在)/ `RELAY_GATE_ARTIFACT_ROOT`(`facade/<run_id>/` の親)/ `RELAY_GATE_LOG_DIR`(実行ログ)/ `RELAY_GATE_NOW`(テスト専用の現在時刻注入。契約 `environment_variables.RELAY_GATE_NOW`)
 - **`RELAY_GATE_NOW` の適用先**: 新 run_id の時刻部(プロセスのローカルタイムゾーンへ変換した値。spec の例示は TZ=UTC 前提)、`restored_at`(UTC Z 付きのまま。ローカル変換しない)、`parallel_runs.requested_at`、`slot_executions.started_at`(日時はホストで生成して SQL にバインド値で渡す。RELAY_GATE_NOW 設定時はその変換値。conventions.datetime_generation)。未設定なら実時刻
 - **runner へ引き継ぐ環境変数**: `RELAY_GATE_CONFIG_DIR` / `RELAY_GATE_ARTIFACT_ROOT` / `RELAY_GATE_LOG_DIR` / `RAPID_CROSSCHECK_MODE` の 4 つ(background-rerun が feature-flag.env から解決済みの実効値)に加え、RAPID_CROSSCHECK_MODE が off 以外のとき `RAPID_CROSSCHECK_RUNNER`(完了通知の送信先実体)。`BLUE_IMPL` / `GREEN_IMPL` は渡さない(復元起動では impl_version を spec から読む)。`RELAY_GATE_NOW` は設定時のみ追加で引き継ぐ(値を変えない)。ジョブマップの場所(`BLUE_JOB_MAP_CSV` / `GREEN_JOB_MAP_CSV`)は feature-flag.env から読まず、runner へも渡さない(復元起動の runner はジョブマップを読まない。契約 `config_files.feature-flag.env.job_map_location`)。facade.sh の通常起動と同じ規則(契約 facade.sh notes / runner IF environment。通常起動だけが BLUE_IMPL / GREEN_IMPL とジョブマップの場所を渡す)
@@ -119,6 +120,7 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
 ## ビジネスルール
 
 - 最新のジョブマップを再解決せず元の execution-spec.json から復元する(条件「リランの実行設定復元」、LP-018)
+- relay-gate.env の LAUNCH_WITH が podman / docker のときは、runner を検証用のコンテナの中で起動する。background-rerun.sh 自身はホストで動き、検査・復元・管理 DB の記録をホストで行う。コンテナの作りと起動の失敗の扱いは、契約 `background-rerun.sh` の `container_launch` に従う(条件「runner の起動先」。置き場は仮置き。実機では確かめていない)
 - 新 run の parent_run_id には直前のリラン元 run_id を設定する(条件「リラン系譜の追跡」)
 - リランは常に新しい run_id を発行し、Runner Result を新しい成果物ディレクトリへ出力する(CTP-004、条件「Runner Result 完備条件」)
 - execution-spec.json は一時ファイル → リネームで一度だけ作成する(条件「成果物公開判定」、LP-006 と同じ規則)

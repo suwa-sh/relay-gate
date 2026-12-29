@@ -1,4 +1,4 @@
-# digest of arch/latest/arch-design.yaml section data_architecture (L1234-2478); source_sha256: c53102258eb87c109a5e44ec19daf68de60dc5770785d80c474f31b1cf8d9879
+# digest of arch/latest/arch-design.yaml section data_architecture (L1234-2478); source_sha256: 2154d8131cad67a2f66950fb5a6fe8f390abfe58e07b609fef3767e98e6f2e1c
 # 派生物。正本は arch-design.yaml。編集しない
 data_architecture:
   entities:
@@ -561,7 +561,7 @@ data_architecture:
           primary_key: false
         - name: "status"
           type: "string"
-          description: "RUNNING / SUCCEEDED / FAILED / ABORTED(ファイル正本から導出: exitcode.txt があれば SUCCEEDED(0)/ FAILED(非 0)、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING。速報有効時は管理 DB の slot_executions.status に aborted.txt または exitcode.txt の公開時点の状態を条件付き更新(RUNNING のときだけ)で一度だけ書く。abort-blue / abort-green で ABORTED にした後に実装が走り切って exitcode.txt を公開した場合、管理 DB は ABORTED のまま残し、ファイル正本の導出値(exitcode.txt 優先)へ再同期しない。管理 DB の値は条件「中止済み run の比較依頼作成除外」の判定材料として使う)"
+          description: "RUNNING / SUCCEEDED / FAILED / ABORTED(ファイル正本から導出: exitcode.txt があれば SUCCEEDED(0)/ FAILED(非 0)、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING。結果不明・停止未確認は、中止なら ABORTED、中止していなければ RUNNING。速報有効時は管理 DB の slot_executions.status に aborted.txt または exitcode.txt の公開時点の状態を条件付き更新(RUNNING のときだけ)で一度だけ書く。abort-blue / abort-green で ABORTED にした後に実装が走り切って exitcode.txt を公開した場合、管理 DB は ABORTED のまま残し、ファイル正本の導出値(exitcode.txt 優先)へ再同期しない。管理 DB の値は条件「中止済み run の比較依頼作成除外」の判定材料として使う)"
           nullable: false
           primary_key: false
       relationships:
@@ -1182,7 +1182,7 @@ data_architecture:
       confidence: "high"
     - entity_id: "E-021"
       storage_type: "rdb"
-      reason: "監視記録は管理 DB(接続先はハング検知定期ジョブ設定の管理 DB 接続参照名)に保持し、monitor_status の 6 値と通知後・中止後の終端を含めて警告傾向の確認と hang_detect_limit_minutes の調整根拠にし、通知済みの異常を再び通知しない判定にも使う。RAPID_CROSSCHECK_MODE=off ではファイルのみで監視し、記録は実行ログに残し、通知済みかどうかは成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル。一時ファイル → リネームで書く。置き場所とファイル名は仕様で確定)で判定する。監視記録の行と通知済みの印は、保持日数を過ぎた実行の単位とともにハウスキープが削除する"
+      reason: "監視記録は管理 DB(接続先はハング検知定期ジョブ設定の管理 DB 接続参照名)に保持し、monitor_status の 6 値と通知後・中止後の終端を含めて警告傾向の確認と hang_detect_limit_minutes の調整根拠にする。RAPID_CROSSCHECK_MODE=off ではファイルのみで監視し、記録は実行ログに残す。通知済みかどうかは、モードによらず成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル。一時ファイル → リネームで書く。置き場所とファイル名は仕様で確定)で判定する。監視記録の行と通知済みの印は、保持日数を過ぎた実行の単位とともにハウスキープが削除する"
       confidence: "medium"
     - entity_id: "E-023"
       storage_type: "rdb"

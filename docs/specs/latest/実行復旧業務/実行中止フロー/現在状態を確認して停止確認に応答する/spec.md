@@ -2,7 +2,7 @@
 
 ## 概要
 
-運用者がハング検知ジョブの標準エラーの alert 行・監視記録やジョブスケジューラの実行結果から中止対象の run_id を特定し、`abort-blue.sh` / `abort-green.sh` / `abort-rapid-crosscheck.sh` / `abort-final-crosscheck.sh` を `--run-id` 付きで起動する。スクリプトは対象の現在状態を plain 形式で表示し、「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」を stdin から読む。slot 系(abort-blue / abort-green)の現在状態は成果物ファイルから導出する(mode は `execution-spec.json` の `slots.<role>.mode`、status は条件「slot 実行の状態導出規則」: exitcode.txt があれば SUCCEEDED / FAILED、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING、started-at.txt が無ければ未起動)。RAPID_CROSSCHECK_MODE が off 以外なら管理 DB の `slot_executions` から PID を補う。依頼系(abort-rapid-crosscheck / abort-final-crosscheck)の現在状態は管理 DB の依頼レコード(status / worker_id / lease_until)から取る。運用者はプロセス・Pod・SSH 接続先の処理を自身で強制終了したことを確認して `yes` または yes 以外で応答する。本 UC は 4 スクリプト共通の前半(状態表示と対話確認)であり、`yes` 以降の状態更新は UC「実行を ABORTED へ遷移させる」が担う。
+運用者がハング検知ジョブの標準エラーの alert 行・監視記録やジョブスケジューラの実行結果から中止対象の run_id を特定し、`abort-blue.sh` / `abort-green.sh` / `abort-rapid-crosscheck.sh` / `abort-final-crosscheck.sh` を `--run-id` 付きで起動する。スクリプトは対象の現在状態を plain 形式で表示し、slot 系は「対象ジョブを停止しますか？ [yes/no]」、停止未確認の slot への再実行と依頼系は「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」と確認して、応答を stdin から読む。slot 系(abort-blue / abort-green)の現在状態は成果物ファイルから導出する(mode は `execution-spec.json` の `slots.<role>.mode`、status は条件「slot 実行の状態導出規則」: exitcode.txt があれば SUCCEEDED / FAILED、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING、started-at.txt が無ければ未起動)。RAPID_CROSSCHECK_MODE が off 以外なら管理 DB の `slot_executions` から PID を補う。依頼系(abort-rapid-crosscheck / abort-final-crosscheck)の現在状態は管理 DB の依頼レコード(status / worker_id / lease_until)から取る。停止未確認の slot と依頼系では、運用者はプロセス・Pod・SSH 接続先の処理を自身で強制終了したことを確認して `yes` または yes 以外で応答する。本 UC は 4 スクリプト共通の前半(状態表示と対話確認)であり、`yes` 以降の状態更新は UC「実行を ABORTED へ遷移させる」が担う。
 
 ## データフロー
 
@@ -111,7 +111,7 @@ sequenceDiagram
     alt --yes 指定
       Pres->>Domain: answer=yes(--yes)
     else 対話
-      Pres-->>Ops: stderr 対象ジョブのプロセスは強制終了してありますか？ [yes/no]:
+      Pres-->>Ops: stderr 対象ジョブを停止しますか？ [yes/no]:(停止未確認の slot と依頼系は「対象ジョブのプロセスは強制終了してありますか？ [yes/no]:」)
       Ops->>Pres: stdin 1 行
       Pres->>Domain: StopConfirmationAnswer 判定(yes 完全一致のみ肯定)
     end
@@ -128,7 +128,7 @@ sequenceDiagram
 
 | バリエーション名 | 値 | 処理内容 | 適用 tier | 適用箇所 |
 |----------------|---|---------|----------|---------|
-| 中止対象種別 | background slot 実行 | `abort-blue.sh` / `abort-green.sh`。`execution-spec.json` の mode と成果物ファイルから導出した status、成果物ディレクトリ、started-at.txt の開始時刻、(off 以外)`slot_executions.pid` を表示 | tier-ops | abort-blue.sh / abort-green.sh |
+| 中止対象種別 | slot 実行(foreground / background) | `abort-blue.sh` / `abort-green.sh`。`execution-spec.json` の mode と成果物ファイルから導出した status、成果物ディレクトリ、started-at.txt の開始時刻、(off 以外)`slot_executions.pid` を表示 | tier-ops | abort-blue.sh / abort-green.sh |
 | 中止対象種別 | 速報比較依頼 | `abort-rapid-crosscheck.sh`。`rapid_crosscheck_requests` の status / worker_id / lease_until を表示。REQUESTED / CLAIMED / RUNNING の依頼はいずれも停止確認へ進む(REQUESTED には worker プロセスが無いが確認は省略しない。可否判定は後半 UC の条件「依頼中止可否判定」) | tier-ops | abort-rapid-crosscheck.sh |
 | 中止対象種別 | 確報比較依頼 | `abort-final-crosscheck.sh`。`final_crosscheck_requests` の status / worker_id / lease_until を表示(中止可は RUNNING のみ。可否判定は後半 UC) | tier-ops | abort-final-crosscheck.sh |
 | 停止確認応答 | yes | 小文字完全一致のみ肯定。後半 UC(状態更新)へ進む | tier-ops | 4 スクリプト共通のプロンプト処理 |
@@ -144,9 +144,9 @@ sequenceDiagram
 
 | 条件名 | 判定ルール | 適用 tier | 適用箇所 | BDD Scenario |
 |--------|----------|----------|---------|-------------|
-| 停止確認応答 | 現在状態を表示した後に「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」を stderr へ出し stdin を 1 行読む。`yes`(完全一致)のみ肯定。それ以外は状態を変更せず終了コード 3。`--yes` は `yes` とみなしプロンプトを省略する。非 TTY で `--yes` なしは終了コード 2 | tier-ops | 4 スクリプト共通 presentation(`confirm_stop`)/ domain(`is_affirmative`) | no と答えると状態は変わらない / 非 TTY で --yes なし |
+| 停止確認応答 | 現在状態を表示した後に、abort-blue / abort-green は「対象ジョブを停止しますか？ [yes/no]」、停止未確認の slot への再実行と依頼系は「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」を stderr へ出し stdin を 1 行読む。`yes`(完全一致)のみ肯定。それ以外は状態を変更せず終了コード 3。`--yes` は `yes` とみなしプロンプトを省略する。非 TTY で `--yes` なしは終了コード 2 | tier-ops | 4 スクリプト共通 presentation(`confirm_stop`)/ domain(`is_affirmative`) | no と答えると状態は変わらない / 非 TTY で --yes なし |
 | CLI による提示 | 現在状態は stdout に `key=value` 固定順で出し、プロンプトは stderr に出す(stdout をパイプしても混ざらない)。UI 画面は提供しない | tier-ops | 4 スクリプト共通 presentation | 現在状態を表示して yes と答える |
-| slot 実行の状態導出規則 | slot 系の現在状態は成果物ファイルから導出する: `exitcode.txt` があれば 0 = SUCCEEDED / 非 0 = FAILED、無く `aborted.txt` があれば ABORTED、どちらも無ければ RUNNING。`started-at.txt` が無ければ未起動(`status=-`)。両方あるときは exitcode.txt を優先する | tier-ops | repository `resolve_slot_state` / domain `AbortTargetState` | RAPID_CROSSCHECK_MODE=off でも成果物ファイルから現在状態を表示する / aborted.txt がある slot は ABORTED と表示する |
+| slot 実行の状態導出規則 | slot 系の現在状態は成果物ファイルから導出する: `exitcode.txt` があれば 0 = SUCCEEDED / 非 0 = FAILED、無く `aborted.txt` があれば ABORTED、どちらも無ければ RUNNING。`started-at.txt` が無ければ未起動(`status=-`)。両方あるときは exitcode.txt を優先する。結果不明・停止未確認(outcome.txt)の slot は、exitcode.txt より先に aborted.txt(ABORTED)を見て、無ければ RUNNING | tier-ops | repository `resolve_slot_state` / domain `AbortTargetState` | RAPID_CROSSCHECK_MODE=off でも成果物ファイルから現在状態を表示する / aborted.txt がある slot は ABORTED と表示する |
 | 速報クロスチェック有効判定 | abort-blue / abort-green は RAPID_CROSSCHECK_MODE によらず成果物ファイルから現在状態を表示する(off 以外は `slot_executions.pid` を補う。off は `pid=-`)。abort-rapid-crosscheck は依頼レコードが管理 DB にしか無いため、off では管理 DB 接続前に `error: management db is not configured (RAPID_CROSSCHECK_MODE=off) run_id=...` で終了コード 3。abort-final-crosscheck は RAPID_CROSSCHECK_MODE を参照せず、`final-crosscheck.env` の FINAL_DB_CONN_REF の有無だけで管理 DB 有無を判定する(ファイルが無い、またはキーが無い・値が空なら `error: management db is not configured run_id=...` で 3。housekeep.sh が確報クロスチェックを使う設置かを判定する規則と同じ) | tier-ops | abort-blue.sh / abort-green.sh の pid 補完判定、abort-rapid-crosscheck.sh の管理 DB 接続前判定(abort-final-crosscheck.sh は final-crosscheck.env の読み取り) | RAPID_CROSSCHECK_MODE=off でも成果物ファイルから現在状態を表示する / off では速報比較依頼を中止できない / 確報の中止は速報モードに依存しない |
 
 ## 計算ルール一覧
@@ -184,7 +184,7 @@ sequenceDiagram
 | バリエーション | 速報クロスチェックモード | foreground / background は pid を管理 DB から補い、off は成果物ファイルだけで表示する |
 | 画面 | abort 現在状態確認出力(→ CLI 出力: 4 スクリプトの stdout `key=value` と stderr プロンプト) | 運用者が読む出力 |
 | イベント | 中止対象 run_id の特定 | 外部システム: ジョブスケジューラ(実行結果、ハング検知ジョブの警告終了・失敗) |
-| イベント | 実行先ホストのプロセス停止確認 | 外部システム: リモート実行ホスト(SSH)。運用者が自身で行う(スクリプトは停止しない) |
+| イベント | 実行先ホストのプロセス停止確認 | 外部システム: リモート実行ホスト(SSH)。停止未確認の slot と依頼系だけ、運用者が自身で行う |
 | 外部システム | ジョブスケジューラ | run_id の特定元(実行結果・実行履歴) |
 | 外部システム | リモート実行ホスト(SSH) | 運用者がプロセスを強制終了する対象 |
 | 内部データストア | ジョブキュー兼管理 DB(RDB) | 依頼系の現在状態と slot 系の pid の参照先(BUC.tsv 上の紐づけは後半 UC 側) |
@@ -209,10 +209,9 @@ Feature: 現在状態を確認して停止確認に応答する
     Given RAPID_CROSSCHECK_MODE=background で facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の job_id が JOB001、slots.green.mode が background である
     And facade/20260830T113000-JOB001-3f9a1c2e/green/started-at.txt の中身が 2026-08-30T11:30:05Z で、exitcode.txt と aborted.txt は無い
     And slot_executions に run_id=20260830T113000-JOB001-3f9a1c2e slot=green pid=12345 がある
-    And 運用者 ops01 が green の実行プロセスを実行先ホストで強制終了した
     When 運用者が TTY から `abort-green.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行し、プロンプトに `yes` と入力する
     Then stdout の先頭 8 行が run_id=20260830T113000-JOB001-3f9a1c2e / job_id=JOB001 / role=green / mode=background / status=RUNNING / pid=12345 / started_at=2026-08-30T11:30:05 / artifact_dir: /var/relay-gate/facade/20260830T113000-JOB001-3f9a1c2e/green である
-    And stderr に `対象ジョブのプロセスは強制終了してありますか？ [yes/no]: ` が出る
+    And stderr に `対象ジョブを停止しますか？ [yes/no]: ` が出る
     And UC「実行を ABORTED へ遷移させる」の処理へ進む
     And 実行ログ abort-green.sh.log に `operator=ops01 answer=yes run_id=20260830T113000-JOB001-3f9a1c2e role=green` を含む INFO 行が残る
 
@@ -221,7 +220,7 @@ Feature: 現在状態を確認して停止確認に応答する
     And facade/20260830T113000-JOB001-3f9a1c2e/blue/started-at.txt の中身が 2026-08-30T11:30:05Z で、exitcode.txt と aborted.txt は無い
     When 運用者が TTY から `abort-blue.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行する
     Then stdout の先頭 8 行が run_id=20260830T113000-JOB001-3f9a1c2e / job_id=JOB001 / role=blue / mode=background / status=RUNNING / pid=- / started_at=2026-08-30T11:30:05 / artifact_dir: /var/relay-gate/facade/20260830T113000-JOB001-3f9a1c2e/blue で、管理 DB への接続は行われない
-    And stderr に `対象ジョブのプロセスは強制終了してありますか？ [yes/no]: ` が出る
+    And stderr に `対象ジョブを停止しますか？ [yes/no]: ` が出る
 
   Scenario: 速報比較依頼の現在状態を表示して --yes で確認を省略する
     Given RAPID_CROSSCHECK_MODE=background で rapid_crosscheck_requests に run_id=20260830T113000-JOB001-3f9a1c2e job_id=JOB001 status=RUNNING worker_id=worker-01 lease_until=2026-08-30T12:10:00 started_at=2026-08-30T11:46:00 がある(日時はローカル時刻。TZ=UTC 前提)
