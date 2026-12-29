@@ -84,7 +84,7 @@
 | foreground の slot の必須キー欠落・空(green が foreground のとき) | `error: option required option=GREEN_IMPL path: /etc/relay-gate/feature-flag.env` |
 | 相対パスの foreground の runner 実体なし・実行不可(`BLUE_RUNNER=./blue-runner.sh`、設定ファイルが /etc/relay-gate/feature-flag.env) | `error: file not executable key=BLUE_RUNNER path=/etc/relay-gate/./blue-runner.sh` |
 | foreground の runner 実体なし・実行不可 | `error: file not executable key=BLUE_RUNNER path=/opt/relay-gate/runners/blue-runner.sh` |
-| 成果物の置き場に run ディレクトリを作れない(本番は動かす) | `warn: artifact root is not writable; foreground runs in a temporary area path: /var/relay-gate` |
+| 成果物の置き場に run ディレクトリを作れない(本番は動かす) | `warn: artifact root is not writable; foreground runs without records path: /var/relay-gate` |
 | 違反が 2 つ以上(`BLUE_RUNNER=relative/blue-runner.sh` の実体なしと GREEN_IMPL の欠落。設定ファイルが /etc/relay-gate/feature-flag.env) | `error: file not executable key=BLUE_RUNNER path=/etc/relay-gate/relative/blue-runner.sh` の 1 行だけ(`error: option required option=GREEN_IMPL ...` は出さない。green が background のとき、GREEN_IMPL は本番を止める違反ではない。契約 facade.sh `config_violation_report`) |
 | 未知キー(warn。終了コードは変えない。error 行があるときは error 行より前) | `warn: unknown key key=CONFIG_VERSION path: /etc/relay-gate/feature-flag.env` |
 | 管理 DB 接続失敗(off 以外) | stderr に出さない。検証の受け持ちの実行ログに `ERROR management db connection failed run_id=... conn_ref=<RAPID_DB_CONN_REF>` を残し、比較を行わない |

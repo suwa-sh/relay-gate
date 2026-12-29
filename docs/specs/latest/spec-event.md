@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20261229_130141_feedback_production_first_policy |
-| Created At | 2026-12-29T13:01:41Z |
-| Source | Spec 差分更新(design 無しモード。本番を優先する動き方への変更 CR-PF-001〜008)。本番(foreground)を先に起動し、管理 DB への登録・background の起動・foreground 側の完了通知を切り離した検証の受け持ちに移した。コンテナの番人(entrypoint.sh)、起動先の切り替え、処理を止める中止、SSH 切断を結果不明として返すこと、置き場に書けないときの記録なしの実行、管理 DB 停止中の見回り、本番に関わる異常の検知、異常の一覧(list-anomalies.sh)、使うコマンドの一覧、ジョブごとの検証の有無を加えた。relay-gate が自分で返す終了コードは 0 / 2 / 3 / 6 だけとした。設定の既定値は仮置き。実装は変えていない |
+| Event ID | 20261229_151304_feedback_production_path_impl |
+| Created At | 2026-12-29T15:13:04Z |
+| Source | Spec 差分更新(design 無しモード。本番の経路 relay-gate.sh / facade.sh / 標準の slot runner を実装したときに見つかった、仕様の中の食い違い 4 件の反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない |
 | UC 総数 | 36 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |

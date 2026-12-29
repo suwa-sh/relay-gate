@@ -58,7 +58,7 @@ slot runner の presentation(runner IF の引数解析)、usecase(解決フロ�
 - **stdout / stderr**: runner はプロセスの stdout / stderr に出さない。すべて成果物ファイルと実行ログへ出す
 - **実行ログの行形式**: `_cross-cutting/ux-ui/ui-design.md` のログ行形式 `{script} {run_id} {ローカル出力日時} {LEVEL} {message}` に従う。情報「実行ログ」の属性「出力日時」はこの ローカル時刻列に対応する
 - **実行ログ**: `INFO job map resolved job_id=... slot=... host=... map_version=...`(解決成功。ローカル実行なら `host=-`、map_version 列が無ければ `map_version=-`)/ `WARN unknown column column=... path: ...`(未知列)/ `WARN duplicate job_id in job map job_id=... lines=<n1,n2,...>`(重複行は先頭採用。lines= は validate-config.sh の重複報告と同じ規則で、その job_id が現れた全行の物理行番号を初出行を含めて出現順に並べる)/ `ERROR job_id=... not found in job map slot=... map=...`(未定義。stderr.log と同文。exitcode.txt=2)/ `ERROR option required option=--job-id`
-- **成果物(未定義・解決失敗時)**: `facade/<run_id>/<role>/stdout.log`(空)、`stderr.log`(`error:` 1 行)、`exitcode.txt`(`2`)。`started-at.txt` も出力する(起動時刻。ハング検知が「exitcode.txt あり・非 0」で実行エラーと判定できるように)
+- **成果物(未定義・解決失敗時)**: `facade/<run_id>/<role>/stdout.log`(空)、`stderr.log`(`error:` 1 行)、`exitcode.txt`(`2`)。`started-at.txt` は書かない(実装を起動していないため。書くのは実装を起動する直前だけで、検証の受け持ちはこれが無いまま `exitcode.txt` ができたことで「本番が始まらなかった」と判断する。CLI 契約 shared_rules.verification_worker.order)。ハング検知は「exitcode.txt あり・非 0」だけで実行エラーと判定する
 - **終了コード**:
 
 | コード | 意味 | 条件 |
@@ -89,7 +89,7 @@ slot runner の presentation(runner IF の引数解析)、usecase(解決フロ�
 - **確認プロンプト**: なし
 - **冪等性**: 読み取りのみ。同じ入力なら同じ ExecutionTarget を返す。未定義時の 3 ファイルは既存があれば上書きしない(既にこの run の成果物がある = 二重起動。実行ログに WARN)
 - **エラーハンドリング**: 解決失敗は usecase が 1 回だけ実行ログに ERROR を出し、gateway で 3 ファイルを揃えてから終了コード 2 で終了する。3 ファイルの書き込み自体に失敗したら終了コード 6(exitcode.txt が無い状態。ハング検知が上限超過でハング疑いとして拾う)
-- **クラッシュ耐性**: 解決フェーズは副作用を持たない(ファイル書き込みは失敗時のみ)。途中で落ちても成果物は `started-at.txt` だけが残り、ハング検知の対象となる。再実行はジョブスケジューラの正規ジョブ(新 run_id)
+- **クラッシュ耐性**: 解決フェーズは副作用を持たない(ファイル書き込みは失敗時のみ)。途中で落ちても成果物のファイルは残らない(facade が作った role のディレクトリだけが残る)。再実行はジョブスケジューラの正規ジョブ(新 run_id)
 
 ## 設定契約
 
@@ -109,7 +109,6 @@ RDB テーブルは触らない。
 
 | ファイル | 型 | 説明 | 変更種別 |
 |---|---|---|---|
-| `facade/<run_id>/<role>/started-at.txt` | UTC ISO 8601 秒精度 Z 付き 1 行(Runner Result Contract。中身だけは UTC のまま) | 起動時刻 | 追加 |
 | `facade/<run_id>/<role>/stdout.log` | 空 | 実装未実行 | 追加 |
 | `facade/<run_id>/<role>/stderr.log` | text | `error:` 1 行 | 追加 |
 | `facade/<run_id>/<role>/exitcode.txt` | 数値 1 行 | `2` | 追加 |
@@ -192,11 +191,11 @@ Feature: ジョブマップで JOB_ID から実行先を解決する - facade / 
     Then 戻り値は 0 以外で、RUNNER_RESOLVE_EXIT_CODE は 0 である
     And 成果物ディレクトリのファイルは変わらない
 
-  Scenario: runner は job_id 未定義のとき 3 ファイルと started-at.txt を揃えて終了コード 2 で終了する
+  Scenario: runner は job_id 未定義のとき 3 ファイルを揃え started-at.txt を書かずに終了コード 2 で終了する
     Given RELAY_GATE_CONFIG_DIR/green-job-map.csv に JOB999 の行が無い
     When `<runner> --run-id 20260830T113000-JOB999-a1b2c3d4 --job-id JOB999 --role green --mode background` を実行する
     Then 終了コード 2 で終了する
-    And RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB999-a1b2c3d4/green/ に started-at.txt stdout.log stderr.log exitcode.txt が揃う
+    And RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB999-a1b2c3d4/green/ に stdout.log stderr.log exitcode.txt が揃い、started-at.txt は無い
     And exitcode.txt は "2" の 1 行、stderr.log は "error: job_id=JOB999 not found in job map slot=green map=<RELAY_GATE_CONFIG_DIR>/green-job-map.csv" を含む
     And 同ディレクトリに .tmp サフィックスのファイルは残っていない
 

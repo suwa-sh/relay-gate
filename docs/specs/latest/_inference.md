@@ -757,3 +757,11 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 仮置き: 停止の待ち時間 60 秒、終了コードが分かった異常を一覧に残す日数 7 日、置き場に書けるかを確かめる大きさ 64 KiB、完了通知の打ち切り 30 秒、foreground の開始を待つ時間 300 秒、SSH の接続の上限 30 秒と通信の確認 15 秒 4 回。実装の前に利用者が確定する
 - 元の方針資料との照合: 方針資料(`tmp/`)は Git に入っていないため、この差分更新では原文と照合していない。仕様に引用されている方針との食い違いは、見回りの終わり方(警告終了を既定にしない)、中止の確認文(slot は「停止しますか」)の 2 点で、変更要求(CR-PF-005 / 008)を優先した
 - 実装(`src/`)とテストは変えていない。`docs/impl/` の記録は旧い仕様に対するものである
+
+## 20261229_151304_feedback_production_path_impl
+
+- 本番の経路の実装で見つかった仕様の中の食い違い 4 件の反映。動きの方針・受入基準は変えない
+- UC「ジョブマップで JOB_ID から実行先を解決する」の tier-facade.md: 解決に失敗したとき started-at.txt も出力すると書いていたのを、書かない、にそろえた。CLI 契約の verification_worker.order(実装を起動する直前だけに書き、検証の受け持ちはこれが無いまま exitcode.txt があれば「本番は始まらなかった」とみなす)と食い違っていたため。シナリオの名前と結果の行も合わせた。
+- UC「slot 実行モードを選択して runner を起動する」の tier-facade.md のメッセージ表: 置き場に書けないときの warn を、CLI 契約と同じ `foreground runs without records path:` にそろえた。
+- CLI 契約 shared_rules.running_lock: running.lock の中身(foreground の role の 1 行)を明記した。facade が消えた後に、どちらの role の成果物を見るかを決めるために要る。
+- CLI 契約 commands の relay-gate.sh の手順 4: exitcode.txt が無く aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値を使わないと明記した。止めた実装の終了コード(143 など)を業務処理の結果として返さないため。
