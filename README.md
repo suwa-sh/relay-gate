@@ -7,7 +7,7 @@ A strangler-facade execution gateway for running a legacy (blue) and a new (gree
 
 [日本語 README](README.ja.md) — Internal documentation (`docs/`, code comments) is written in Japanese.
 
-> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests, records for dropped SSH connections) and the configuration check are implemented. Cross-checks, operations commands such as the anomaly list, and optional containers are specified but not implemented yet.
+> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests, records for dropped SSH connections), the configuration check, and the anomaly list (`list-anomalies.sh`) are implemented. The patrol that finds the anomalies to list (`hang-detector.sh`), cross-checks, the abort and rerun commands, and optional containers are specified but not implemented yet.
 
 ## Overview
 
@@ -51,7 +51,7 @@ flowchart LR
 
 ## Getting Started
 
-The runtime is only partly implemented: the production path (`relay-gate.sh`, the facade, the standard runner) and the configuration check exist; cross-checks and operations commands do not yet. What you can do today is explore the full specification set:
+The runtime is only partly implemented: the production path (`relay-gate.sh`, the facade, the standard runner), the configuration check, and the anomaly list exist; the patrol that finds anomalies, cross-checks, and the other operations commands do not yet. What you can do today is explore the full specification set:
 
 ```bash
 git clone https://github.com/suwa-sh/relay-gate.git

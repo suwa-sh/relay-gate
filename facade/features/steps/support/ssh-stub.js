@@ -7,6 +7,7 @@
 //            記録の置き場 $HOME/.relay-gate は、一時ディレクトリの下の home に作る。
 //            paths に挙げた仕様の例示の絶対パスは、sandbox で一時ディレクトリの下へ読み替える
 //            noRecord … 接続先に setsid が無い
+//            silentHosts … つながったあと何も答えない接続先のホスト名
 //   body   … 実装の起動だけ、渡した本文を行う(記録の置き場の確認には "relay-gate-record=yes"、片づけには終了コード 0)
 // remote は、<base>.cut ができると実装を動かしたまま 255 で終わり(実行中の切断)、<base>.down があるとつながらない。
 'use strict';
@@ -35,10 +36,13 @@ function bodyOf(base, kind, options) {
         `if [ -e '${base}.down' ]; then`,
         ...REFUSE,
         'fi',
+        ...(options.silentHosts || []).map((host) => `if [ "\${target#*@}" = '${host}' ]; then exec sleep 60; fi`),
         ...(options.paths || []).map((specPath) => `cmd="\${cmd//${specPath.replace(/\//g, '\\/')}/${options.sandbox(specPath)}}"`),
         `export HOME='${homeOf(base)}'`,
         ...(options.noRecord ? [`PATH='${base}.no-setsid:'"$PATH"`] : []),
-        'sh -c "$cmd" &',
+        // 本物の ssh と同じく、-n が無ければ標準入力を接続先のコマンドに渡す
+        'if [ "$1" = -n ]; then exec </dev/null; fi',
+        'sh -c "$cmd" <&0 &',
         'while kill -0 "$!" 2>/dev/null; do',
         `  if [ -e '${base}.cut' ]; then exit 255; fi`,
         '  sleep 0.05',
@@ -60,7 +64,10 @@ function install(binDir, base, kind, options = {}) {
   }
   const lines = [
     '#!/usr/bin/env bash',
-    `{ echo call; printf 'arg=%s\\n' "$@"; } >>'${base}'`,
+    // 同時に呼ばれても記録が混ざらないよう、1 回で書く
+    'record=call',
+    'for arg in "$@"; do record+=$\'\\n\'"arg=$arg"; done',
+    `printf '%s\\n' "$record" >>'${base}'`,
     'cmd="${@: -1}"',
     'target="${@: -2:1}"',
     ...bodyOf(base, kind, options),
@@ -85,9 +92,12 @@ function readCalls(file) {
   return calls;
 }
 
-// 呼び出しの用事: prepare(記録の置き場の確認)/ cleanup(片づけ)/ stop(停止)/ launch(実装の起動)
+// 呼び出しの用事: status(異常の一覧が記録を読む)/ prepare(記録の置き場の確認)/ cleanup(片づけ)/ stop(停止)/ launch(実装の起動)
 function purposeOf(args) {
   const command = args[args.length - 1];
+  if (command.includes('relay-gate-state=')) {
+    return 'status';
+  }
   if (command.includes('relay-gate-record=')) {
     return 'prepare';
   }

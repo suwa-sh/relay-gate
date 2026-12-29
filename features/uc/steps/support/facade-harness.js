@@ -561,6 +561,7 @@ module.exports = {
   stopManagementDb,
   dbRows,
   psqlCalled,
+  sshBinDir,
   installSsh,
   runnerPath,
   sshCalls,
