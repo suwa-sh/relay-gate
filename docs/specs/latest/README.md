@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261229_151304_feedback_production_path_impl`(design 無しモード。UI 画面なし。2026-12-29: 本番の経路の実装で見つかった仕様の中の食い違い 4 件の反映。1 つ前の `20261229_130141_feedback_production_first_policy` で、本番を優先する動き方へ変えた)。UC 36 件 / BUC 8 件。
+> 最新イベント: `20261229_152953_feedback_ssh_disconnect_impl`(design 無しモード。UI 画面なし。2026-12-29: SSH が切れたときの記録と結果不明の返し方の実装で見つかった食い違い 1 件と、書かれていなかった値の反映。1 つ前は `20261229_151304_feedback_production_path_impl`)。UC 36 件 / BUC 8 件。
 
 ## UC 仕様
 
@@ -33,7 +33,7 @@
 | 実装切替業務 | 実装切替ジョブ実行フロー | [foreground slot の結果をジョブスケジューラへ中継する](実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [slot 実行モードを選択して runner を起動する](実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md) | 0 | 無 | 20261229_151304_feedback_production_path_impl |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [ジョブマップで JOB_ID から実行先を解決する](実装切替業務/実装切替ジョブ実行フロー/ジョブマップで JOB_ID から実行先を解決する/spec.md) | 0 | 無 | 20261229_151304_feedback_production_path_impl |
-| 実装切替業務 | 実装切替ジョブ実行フロー | [実装スクリプトを実行して Runner Result を出力する](実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md) | 0 | 有 | 20261229_130141_feedback_production_first_policy |
+| 実装切替業務 | 実装切替ジョブ実行フロー | [実装スクリプトを実行して Runner Result を出力する](実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md) | 0 | 有 | 20261229_152953_feedback_ssh_disconnect_impl |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [業務ジョブの実行結果を確認する](実装切替業務/実装切替ジョブ実行フロー/業務ジョブの実行結果を確認する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 適用構成業務 | 適用構成定義フロー | [feature flag を設定する](適用構成業務/適用構成定義フロー/feature flag を設定する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 適用構成業務 | 適用構成定義フロー | [slot runner の実体スクリプトを割り当てる](適用構成業務/適用構成定義フロー/slot runner の実体スクリプトを割り当てる/spec.md) | 0 | 有 | 20261229_130141_feedback_production_first_policy |

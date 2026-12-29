@@ -294,5 +294,5 @@ Feature: 実装スクリプトを実行して Runner Result を出力する - fa
   Scenario: 同じ run の再起動で前の実装が動いていれば起動しない
     Given runner が消え、SSH 先の記録に pid があって実装は動き続けており、exitcode.txt は無い
     When 同じ run_id / role で runner を通常起動する
-    Then 実装は新しく起動されず、実装が 0 で終わると exitcode.txt に 0 が公開される
+    Then 実装は新しく起動されず、runner は待たずに outcome.txt=result-unknown と exitcode.txt=6 を公開し、SSH 先の実装は動き続けて接続先の記録に終了コードを残す
 ```

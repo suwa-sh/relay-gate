@@ -765,3 +765,11 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - UC「slot 実行モードを選択して runner を起動する」の tier-facade.md のメッセージ表: 置き場に書けないときの warn を、CLI 契約と同じ `foreground runs without records path:` にそろえた。
 - CLI 契約 shared_rules.running_lock: running.lock の中身(foreground の role の 1 行)を明記した。facade が消えた後に、どちらの role の成果物を見るかを決めるために要る。
 - CLI 契約 commands の relay-gate.sh の手順 4: exitcode.txt が無く aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値を使わないと明記した。止めた実装の終了コード(143 など)を業務処理の結果として返さないため。
+
+## 20261229_152953_feedback_ssh_disconnect_impl
+
+- SSH が切れたときの記録と結果不明の返し方の実装で見つかった食い違い 1 件と、書かれていなかった値の反映。動きの方針・受入基準は変えない
+- UC「実装スクリプトを実行して Runner Result を出力する」の tier-facade.md: シナリオ「同じ run の再起動で前の実装が動いていれば起動しない」の結果を、前の実装の終わりを待って値を公開する、から、待たずに結果不明とする、に直した。CLI 契約 shared_rules.remote_record.steps(exists なら起動せず結果不明)と食い違っていたため。
+- CLI 契約 shared_rules.stop_processing.steps: SSH 先では停止から確認までを 1 回の接続の中で行うことと、その打ち切り(STOP_TIMEOUT_SEC + 20 秒)、番号の記録を待つ時間(5 秒)を書いた(値は仮置き)。
+- CLI 契約 shared_rules.remote_record.cleanup: 片づけの接続を 10 秒で打ち切ること(値は仮置き)と、停止した実行の記録も残すことを書いた。
+- CLI 契約 runner IF の execution_log: 切断・記録を残せない接続先・片づけの失敗の WARN の文言を書いた。

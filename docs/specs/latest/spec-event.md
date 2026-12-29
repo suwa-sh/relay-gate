@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20261229_151304_feedback_production_path_impl |
-| Created At | 2026-12-29T15:13:04Z |
-| Source | Spec 差分更新(design 無しモード。本番の経路 relay-gate.sh / facade.sh / 標準の slot runner を実装したときに見つかった、仕様の中の食い違い 4 件の反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない |
+| Event ID | 20261229_152953_feedback_ssh_disconnect_impl |
+| Created At | 2026-12-29T15:29:53Z |
+| Source | Spec 差分更新(design 無しモード。SSH が切れたときの記録と結果不明の返し方を実装したときに見つかった、食い違い 1 件と書かれていなかった値の反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない |
 | UC 総数 | 36 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |

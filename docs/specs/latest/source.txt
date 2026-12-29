@@ -1,11 +1,11 @@
-Spec 差分更新(design 無しモード。本番の経路 relay-gate.sh / facade.sh / 標準の slot runner を実装したときに見つかった、仕様の中の食い違い 4 件の反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない。
+Spec 差分更新(design 無しモード。SSH が切れたときの記録と結果不明の返し方を実装したときに見つかった、食い違い 1 件と書かれていなかった値の反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない。
 
-previous_event_ref: 20261229_130141_feedback_production_first_policy
+previous_event_ref: 20261229_151304_feedback_production_path_impl
 
-- UC「ジョブマップで JOB_ID から実行先を解決する」の tier-facade.md: 解決に失敗したとき started-at.txt も出力すると書いていたのを、書かない、にそろえた。CLI 契約の verification_worker.order(実装を起動する直前だけに書き、検証の受け持ちはこれが無いまま exitcode.txt があれば「本番は始まらなかった」とみなす)と食い違っていたため。シナリオの名前と結果の行も合わせた。
-- UC「slot 実行モードを選択して runner を起動する」の tier-facade.md のメッセージ表: 置き場に書けないときの warn を、CLI 契約と同じ `foreground runs without records path:` にそろえた。
-- CLI 契約 shared_rules.running_lock: running.lock の中身(foreground の role の 1 行)を明記した。facade が消えた後に、どちらの role の成果物を見るかを決めるために要る。
-- CLI 契約 commands の relay-gate.sh の手順 4: exitcode.txt が無く aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値を使わないと明記した。止めた実装の終了コード(143 など)を業務処理の結果として返さないため。
+- UC「実装スクリプトを実行して Runner Result を出力する」の tier-facade.md: シナリオ「同じ run の再起動で前の実装が動いていれば起動しない」の結果を、前の実装の終わりを待って値を公開する、から、待たずに結果不明とする、に直した。CLI 契約 shared_rules.remote_record.steps(exists なら起動せず結果不明)と食い違っていたため。
+- CLI 契約 shared_rules.stop_processing.steps: SSH 先では停止から確認までを 1 回の接続の中で行うことと、その打ち切り(STOP_TIMEOUT_SEC + 20 秒)、番号の記録を待つ時間(5 秒)を書いた(値は仮置き)。
+- CLI 契約 shared_rules.remote_record.cleanup: 片づけの接続を 10 秒で打ち切ること(値は仮置き)と、停止した実行の記録も残すことを書いた。
+- CLI 契約 runner IF の execution_log: 切断・記録を残せない接続先・片づけの失敗の WARN の文言を書いた。
 
 変更要求の番号と packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
 元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。
