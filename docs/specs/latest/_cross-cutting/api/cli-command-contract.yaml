@@ -913,7 +913,7 @@ commands:
         description: "info を stderr にも出す(info: claimed ... / info: no request to claim ...)"
     stdin: "なし"
     stdout: "出力しない(常駐ログは実行ログ final-crosscheck-worker.sh.log へ。比較ツールの stdout は依頼レコードの stdout 列に保存)"
-    stderr: "error: management db connection failed worker_id=... conn_ref=...(6。速報 worker と同文)/ error: management db query failed ...(6)/ error: management db update failed final_crosscheck_id=...(6)/ error: compare tool launch failed final_crosscheck_id=... command=...(6。依頼は FAILED exit_code=6 error_summary=`launch failed`。速報 worker と同じ値)/ error: config file not found path: ... / error: config file is not readable path: ... / error: option required option=FINAL_DB_CONN_REF path: ... / error: option required option=FINAL_COMPARE_COMMAND path: ... / error: invalid value key=FINAL_LEASE_MINUTES|FINAL_WORKER_POLL_INTERVAL_SEC value=... path: ... + hint: use a positive integer(2。検査の順は config_files.final-crosscheck.env note)/ hint:。終端 UPDATE 0 件(比較中に ABORTED)は stderr に出さず実行ログ `WARN request already terminal final_crosscheck_id=... status=ABORTED` のみ(継続、終了コード 0)。比較ツールの stderr は流さない"
+    stderr: "error: management db connection failed worker_id=... conn_ref=...(6。速報 worker と同文)/ error: management db query failed worker_id=...(6。依頼を取り出す SQL の失敗)/ error: management db update failed final_crosscheck_id=...(6)/ error: temporary directory is not writable path: ...(6。依頼を取り出す前に確かめる)/ error: compare tool launch failed final_crosscheck_id=... command=...(6。依頼は FAILED exit_code=6 error_summary=`launch failed`。速報 worker と同じ値)/ error: config file not found path: ... / error: config file is not readable path: ... / error: option required option=FINAL_DB_CONN_REF path: ... / error: option required option=FINAL_COMPARE_COMMAND path: ... / error: invalid value key=FINAL_LEASE_MINUTES|FINAL_WORKER_POLL_INTERVAL_SEC value=... path: ... + hint: use a positive integer(2。検査の順は config_files.final-crosscheck.env note)/ hint:。終端 UPDATE 0 件(比較中に ABORTED)は stderr に出さず実行ログ `WARN request already terminal final_crosscheck_id=... status=ABORTED` のみ(継続、終了コード 0)。比較ツールの stderr は流さない"
     exit_codes:
       - code: 0
         meaning: "1 サイクル完了(claim して終端まで保存した / 依頼が無かった、のどちらも 0)。比較ツールの非 0 は反映しない。終端 UPDATE が 0 件(比較中に abort-final-crosscheck.sh で ABORTED)の場合は実行ログに `WARN request already terminal final_crosscheck_id=... status=ABORTED` を残して 0(stderr には出さない)。常駐は SIGTERM で 0"
@@ -923,7 +923,7 @@ commands:
         condition: "未知のオプション、--worker-id の文字種不正、final-crosscheck.env 不在または worker が使う必須キー(FINAL_DB_CONN_REF / FINAL_COMPARE_COMMAND)の欠落・空、FINAL_LEASE_MINUTES / FINAL_WORKER_POLL_INTERVAL_SEC の値が正の整数でない"
       - code: 6
         meaning: "実行エラー"
-        condition: "管理 DB 接続・SQL 失敗、比較ツール起動失敗(依頼は FAILED exit_code=6 を保存)、内部エラー"
+        condition: "管理 DB 接続・SQL 失敗(--once)、比較ツール起動失敗(--once。依頼は FAILED exit_code=6 を保存)、一時ファイルを作れない、内部エラー。常駐時は、管理 DB の失敗と起動失敗では終了せず、次の poll で続ける"
     idempotency: "条件付き UPDATE による claim。RUNNING 到達後(started_at あり)は lease 失効でも戻さない(中止は abort-final-crosscheck.sh)。終端 UPDATE は `WHERE final_crosscheck_id=? AND status='RUNNING'`(0 件 = 中止済み)。runner の polling は status 列のみを読み、終端検知後に 1 回だけ status / exit_code / stdout / stderr の 4 列を SELECT する"
     notes:
       - "worker が読む入力は DB の依頼レコード(final_crosscheck_requests)と自身の設定ファイル(final-crosscheck.env)だけ。runner と worker は別ネットワークセグメントで動く"
@@ -1557,7 +1557,7 @@ external_interfaces:
   - name: "比較ツール(確報)"
     invoked_by: "final-crosscheck-worker.sh"
     launch: "final-crosscheck.env の FINAL_COMPARE_COMMAND(1 行の文字列。プレースホルダ無し)を shared_rules.compare_command_argv に従って引数の並びに分け、その並びをそのまま渡して起動する(置換はしない。文字列をシェルに解釈させない)。ファイルパス(対象カタログ)は渡さない"
-    stdout_stderr: "依頼レコード(final_crosscheck_requests)の stdout / stderr 列へ保存する(final-crosscheck-runner.sh が無加工中継する。成果物ファイルには保存しない)"
+    stdout_stderr: "依頼レコード(final_crosscheck_requests)の stdout / stderr 列へ保存する(final-crosscheck-runner.sh が無加工中継する。成果物ファイルには保存しない)。管理 DB の文字列に入らない出力の扱いは速報と同じ"
     exit_code_contract: "速報と同じ(0 / 3 / 6 / その他)。依頼レコードの exit_code に保存し、確報 runner がジョブスケジューラへそのまま返す"
   - name: "SSH(実装スクリプトの実行)"
     invoked_by: "slot runner"

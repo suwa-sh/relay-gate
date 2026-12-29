@@ -61,7 +61,8 @@
 - **確認プロンプト**: なし
 - **冪等性**: RUNNING 遷移は `WHERE status='CLAIMED' AND worker_id=?` の条件付き UPDATE。更新件数 0(lease 失効で別 worker に回収済み。abort-final-crosscheck.sh は RUNNING のみ中止できるため CLAIMED が ABORTED になる経路は無い)なら比較ツールを起動せず `WARN request not claimable status changed` を残して終了コード 0。終端遷移は `WHERE status='RUNNING'`。更新件数 0(比較中に abort-final-crosscheck.sh で ABORTED)は中止済みとみなし、`WARN request already terminal final_crosscheck_id=... status=ABORTED` を残して終了コード 0(依頼は変更しない)
 - **比較ツールの起動**: cli-command-contract.yaml external_interfaces「比較ツール(確報)」と shared_rules.compare_command_argv のとおり `FINAL_COMPARE_COMMAND`(1 行、プレースホルダ無し)を空白区切りで引数の並びに分け(クォート・`$`・`;` 等のシェル記法は解釈しない)、その並びをそのまま渡して起動する(`"${argv[@]}"` 相当。`eval` / `bash -c` / `sh -c` / 引用符なし展開を使わない)。worker は固定オプション・ファイルパスを追記しない(比較対象は比較ツール側が定義する)。比較ツールの stdout / stderr を受け取り、exit_code は `$?`。受け取った stdout / stderr / exit_code は依頼レコードの列へ保存する(ファイルへは保存しない)
-- **エラーハンドリング**: 比較ツールの非 0 は例外ではなく結果(CLR-003)。起動失敗・DB 失敗は `error:` 1 回 + 終了コード 6。DB の終端 UPDATE に失敗した場合、依頼は RUNNING のまま残る(`abort-final-crosscheck.sh` で整理し正規ジョブを再実行)
+- **エラーハンドリング**: 比較ツールの非 0 は例外ではなく結果(CLR-003)。起動失敗・DB 失敗は `error:` 1 回 + 終了コード 6。DB の終端 UPDATE に失敗したら、5 秒おきに合わせて 3 回まで試し(仮置き)、それでも保存できなければ依頼は RUNNING のまま残る(`abort-final-crosscheck.sh` で整理し正規ジョブを再実行)
+- **実装で決めた値と扱い(仮置きの値は適用時に見直してよい)**: 管理 DB の 1 回の処理は 30 秒で打ち切る(仮置き。runner も同じ)。比較の途中で SIGTERM を受けた worker は、比較ツールが終わるのを待って結果を保存してから終わる(比較ツールへは送らない)。比較ツールの標準入力は空にする
 - **クラッシュ耐性**: RUNNING 遷移後に worker が落ちると依頼は RUNNING のまま残り、lease 回収の対象外(started_at あり)。hang-detector は確報依頼を走査しない(cli-command-contract.yaml `hang-detector.sh` の監視対象は background slot と速報比較依頼のみ。方針資料 C2 図の HangDetector → FinalQueue 破線とは差異があり、確報依頼のハング監視は runner の polling 上限で代替する仮採用として rdra-feedback で記録する)ため、runner の polling 上限超過(終了コード 6)で運用者に伝わる
 - **速報と確報のモデル分離**: 確報の結果は依頼レコードの stdout / stderr / exit_code 列だけで保持する(速報・確報とも比較結果の独立テーブルは持たない)
 
@@ -88,7 +89,7 @@
 | 比較ツール起動失敗 | No | No | FAILED(exit_code=6、error_summary="launch failed")を保存し worker は 6 で終了 |
 | RUNNING 遷移 UPDATE 0 件 | No | No | lease 失効で別 worker に回収済み。比較ツールを起動せず終了コード 0 |
 | 終端 UPDATE 0 件(ABORTED 競合) | No | No | 中止済み。依頼は ABORTED のまま。終了コード 0 |
-| DB UPDATE 失敗(終端。SQL エラー) | No | No | 6 で終了。依頼は RUNNING のまま。運用者が abort → 正規ジョブ再実行 |
+| DB UPDATE 失敗(終端。SQL エラー) | Yes(5 秒おきに合わせて 3 回。仮置き) | No | 続けて失敗したら 6 で終了(常駐時は次の poll へ)。依頼は RUNNING のまま。運用者が abort → 正規ジョブ再実行 |
 
 ## データモデル変更
 
