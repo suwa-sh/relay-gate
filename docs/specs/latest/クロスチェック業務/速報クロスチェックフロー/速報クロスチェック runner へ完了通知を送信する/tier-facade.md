@@ -24,7 +24,7 @@ slot runner(`$BLUE_RUNNER` / `$GREEN_RUNNER`)の usecase `publish_runner_result`
 
 ## 出力契約
 
-- **stdout / stderr**: slot runner は通知先の stdout / stderr を自身の stdout / stderr に流さない(実行ログに記録する)。stdout.log / stderr.log / exitcode.txt は実装の出力のまま変更しない。通知失敗時も stderr.log へは追記しない(foreground slot では facade が stderr.log をジョブスケジューラへ中継するため、追記は「速報クロスチェックの失敗は foreground の応答を変更しない」に反する。また exitcode.txt は 3 ファイル契約の完了マーカーとして最後に公開済みで、公開後の変更は認めない)。通知失敗は実行ログの `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` にのみ残す(条件「完了通知失敗の扱い」)
+- **stdout / stderr**: slot runner は通知先の stdout / stderr を自身の stdout / stderr に流さず捨てる(同じ内容は、通知先の実行ログ rapid-crosscheck-runner.sh.log に残る。送る側の実行ログには、送信の開始と、終了コードまたは失敗の理由だけを残す)。stdout.log / stderr.log / exitcode.txt は実装の出力のまま変更しない。通知失敗時も stderr.log へは追記しない(foreground slot では facade が stderr.log をジョブスケジューラへ中継するため、追記は「速報クロスチェックの失敗は foreground の応答を変更しない」に反する。また exitcode.txt は 3 ファイル契約の完了マーカーとして最後に公開済みで、公開後の変更は認めない)。通知失敗は実行ログの `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` にのみ残す(条件「完了通知失敗の扱い」)
 - **終了コード**: slot runner の終了コードは `exitcode.txt` と一致させる。通知の成否は反映しない
   | コード | 意味 | 条件 |
   |-------|------|------|

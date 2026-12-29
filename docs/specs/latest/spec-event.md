@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20261229_165935_feedback_container_impl |
-| Created At | 2026-12-29T16:59:35Z |
-| Source | Spec 差分更新(design 無しモード。コンテナで動かす形を実装したときに見つかった、書かれていなかった決まりの反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない |
+| Event ID | 20261229_174355_feedback_rapid_crosscheck_impl |
+| Created At | 2026-12-29T17:43:55Z |
+| Source | Spec 差分更新(design 無しモード。速報クロスチェックと見回りの残りを実装したときに見つかった、食い違いの修正と書かれていなかった決まりの反映)。動きの方針は変えない。上流は usdm の受入基準の古い記述 3 件と rdra の説明 1 件だけを直した |
 | UC 総数 | 36 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |

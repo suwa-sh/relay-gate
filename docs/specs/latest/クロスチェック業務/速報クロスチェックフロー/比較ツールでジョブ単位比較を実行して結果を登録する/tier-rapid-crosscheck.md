@@ -97,6 +97,14 @@ claim UC(`../速報比較依頼を claim する/tier-rapid-crosscheck.md`)と同
 | completed_at | datetime | COMPLETED 遷移時(ホストのローカルタイムゾーン。タイムゾーン指示子なし) | 追加(更新) |
 | parent_run_id | string | 判定に参照(NULL なら本 UC は更新しない) | 追加(参照) |
 
+### 実装で決めた値と扱い(仮置きの値は適用時に見直してよい)
+
+- 管理 DB の 1 回の処理は 30 秒で打ち切る(仮置き)。結果を保存できないときは 5 秒おきに合わせて 3 回まで試し(仮置き)、それでも保存できなければ `error: management db update failed run_id=...` を出して 6。
+- 比較の途中で SIGTERM を受けた worker は、比較ツールが終わるのを待って結果を保存してから終わる(比較ツールへは送らない)。
+- error_summary は、比較ツールの標準エラーが空なら NULL。
+- parameters は文字列だけの JSON 配列。ほかの型の項目があれば `invalid request value: parameters`。
+- 標準出力・標準エラーの保存で変える文字は、CLI 契約 external_interfaces「比較ツール(速報)」のとおり。
+
 ## ビジネスルール
 
 - 依頼状態遷移規則: CLAIMED → RUNNING(条件付き UPDATE)→ SUCCEEDED(0)/ FAILED(非 0・起動失敗)

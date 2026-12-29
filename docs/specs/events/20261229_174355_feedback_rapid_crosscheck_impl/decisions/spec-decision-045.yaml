@@ -1,0 +1,46 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-045"
+title: "facade を介さない起動で RAPID_CROSSCHECK_MODE が届かない・範囲外なら、保存の段で設定検証エラーとして止める"
+status: "approved"
+generated_at: "2026-12-15T13:10:00Z"
+context: |
+  - slot runner の保存の段は、環境変数 RAPID_CROSSCHECK_MODE の値を execution-spec.json の run 単位キー rapid_crosscheck_mode に書く。仕様はこの値を foreground / background / off の列挙と定めていた。
+  - facade.sh は feature-flag.env を検査した値を必ず渡すため、値が無い・範囲外になるのは facade を介さずに runner を起動したときだけ。この場合の扱い(止めるか、終了コード、stderr.log の文言、検査の順)は仕様に無かった。
+  - 実装は、自 slot の BLUE_IMPL / GREEN_IMPL の欠落と同じ設定検証エラーとして止めている。最初の実装は null を保存しており、独立した検証の指摘で改めた経緯がある。
+  - 元の方針資料は、RAPID_CROSSCHECK_MODE を feature flag の 3 値とし、off を運用者が速報クロスチェックを止めるために選ぶ値として書く。execution-spec.json は run 開始時に一度だけ確定するリランの正本。値が無いことを off とみなす扱いや、値の無い記録を確定する扱いは方針と合わない。
+  - 利用者は 2026-12-15 に案 A(いまの実装どおり止める。終了コード 2、execution-spec.json を書かない、hint の行なし、*_IMPL → RAPID_CROSSCHECK_MODE の順で既存の読み込みより先)を選んだ。
+decision: |
+  1. 通常起動(--execution-spec 無し)の保存の段で、RAPID_CROSSCHECK_MODE が未設定・空・範囲外(foreground / background / off 以外)なら、設定検証エラーとして止める。
+     - Runner Result を揃えて exitcode.txt=2、runner は終了コード 2。
+     - execution-spec.json を作らず、既存のファイルも変えない(null や既定値で埋めて保存しない。値が無いことを off とみなさない)。
+     - 復元起動は保存しないため対象外。
+  2. stderr.log の 1 行:
+     - 未設定・空: error: option required option=RAPID_CROSSCHECK_MODE
+     - 範囲外: error: invalid value env=RAPID_CROSSCHECK_MODE value=<値>(値の制御文字は conventions.output_format.control_chars の可視表記)
+     - hint の行は付けない。*_IMPL の欠落の文言と、環境変数の値の不正の既存の文言(error: invalid value env=RELAY_GATE_NOW value=...)に揃えた。
+  3. 検査の順: 自 slot の BLUE_IMPL / GREEN_IMPL → RAPID_CROSSCHECK_MODE。最初に当たった 1 つだけを stderr.log に出す。どちらも lock を取って既存の execution-spec.json を読むより先に行う。
+  4. 自 slot の節が既にあり exitcode.txt がまだ無い再起動でも、値が不正なら終了コード 2(既存のファイルは変えない)。
+  5. facade 経由の起動の動き(facade.sh が検査済みの値を必ず渡す)と、facade.sh / validate-config.sh の文言(key= と hint の行)は変えない。
+  6. 直した箇所: UC「execution-spec.json を確定保存する」の tier-facade.md(環境変数の検査の表・終了コード表・バリデーション・設定契約・データモデル)と spec.md(概要・処理フロー・分岐条件・スキーマの注記)と _api-summary.yaml、CLI 契約の slot runner の exit_codes(code 2 の条件)と environment。
+  7. ティア完了条件に、未設定・空(Scenario Outline)、範囲外で既存のファイルを変えない、両方欠けたときは *_IMPL の行だけ、既存の節がある再起動でも 2、の場面を足した。既存の場面の期待値は変えない。
+  8. 細部で決めたこと(2026-12-15 の利用者の指示「枝葉は推奨案で自律」による):
+     - 保存の段は、解決の段(ジョブマップの検査)と二重起動の判定の後、実装の実行の段の検査(RAPID_CROSSCHECK_MODE が off 以外のときの RAPID_CROSSCHECK_RUNNER と rapid-crosscheck.env)の前に行う、と明記した(範囲外の値は「off 以外」にも当たるため、どちらの行が出るかを 1 つに決めるため)。
+     - exitcode.txt が既にある再起動は、二重起動の判定が既存の値で先に終える(この検査には届かない)と明記した。
+     - ティア完了条件の前提として、断りの無い場面は facade.sh 経由と同じく正しい値が渡されていることを書き添え、ローカル実行の場面の起動条件に RAPID_CROSSCHECK_MODE=off を足した(期待値は変えない)。
+     - この検査で止めたときの実行ログの行は約束しない。結果の正本は stderr.log と exitcode.txt とした(自 slot の *_IMPL の欠落でも実行ログの行を定めていないため、同じ扱いにそろえた)。
+     - RELAY_GATE_NOW の形式の検査はこの検査の表に含めない(spec-decision-044 の 9)。
+     - spec.md の分岐条件の名前は RDRA の条件を増やさないよう「保存前の環境変数の検査(条件「速報クロスチェック有効判定」の前提)」とした。
+consequences:
+  positive:
+    - "必須の値が欠けた記録をリランの正本に残さない"
+    - "運用者が選んでいないのに速報クロスチェックが止まることがない"
+    - "実装とテストを変えない。runner を自作する利用者や運用者が、facade を介さない起動の失敗を仕様から読み取れる"
+  negative:
+    - "facade を介さない起動では、*_IMPL に加えて RAPID_CROSSCHECK_MODE も渡す必要がある"
+alternatives_considered:
+  - name: "止めたうえで、範囲外のときに hint: use foreground, background or off の行を足す"
+    reason_rejected: "facade.sh の文言(key=)と runner の文言(env=)の形が混ざる。実装とテストの変更が要る。利用者決定(2026-12-15)は案 A"
+  - name: "未設定・空は off とみなして保存し、範囲外だけを設定検証エラーにする"
+    reason_rejected: "運用者が選んでいないのに速報クロスチェックが止まる。方針資料の『off は feature flag で選ぶ値』と合わない"

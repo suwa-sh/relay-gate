@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261229_165935_feedback_container_impl`(design 無しモード。UI 画面なし。2026-12-29: コンテナで動かす形の実装で見つかった、書かれていなかった決まりの反映。1 つ前は `20261229_162829_feedback_housekeep_impl`)。UC 36 件 / BUC 8 件。
+> 最新イベント: `20261229_174355_feedback_rapid_crosscheck_impl`(design 無しモード。UI 画面なし。2026-12-29: 速報クロスチェックと見回りの残りの実装で見つかった食い違いと、書かれていなかった決まりの反映。1 つ前は `20261229_165935_feedback_container_impl`)。UC 36 件 / BUC 8 件。
 
 ## UC 仕様
 
@@ -12,8 +12,8 @@
 | クロスチェック業務 | 確報クロスチェックフロー | [確報比較依頼を claim する](クロスチェック業務/確報クロスチェックフロー/確報比較依頼を claim する/spec.md) | 0 | 有 | 20261105_112000_feedback_single_management_db |
 | クロスチェック業務 | 確報クロスチェックフロー | [確報比較依頼を登録して終端状態まで待機する](クロスチェック業務/確報クロスチェックフロー/確報比較依頼を登録して終端状態まで待機する/spec.md) | 0 | 有 | 20261105_112000_feedback_single_management_db |
 | クロスチェック業務 | 速報クロスチェックフロー | [両系成功時に速報比較依頼を作成する](クロスチェック業務/速報クロスチェックフロー/両系成功時に速報比較依頼を作成する/spec.md) | 0 | 有 | 20261101_125000_feedback_mail_removal_housekeeping |
-| クロスチェック業務 | 速報クロスチェックフロー | [比較ツールでジョブ単位比較を実行して結果を登録する](クロスチェック業務/速報クロスチェックフロー/比較ツールでジョブ単位比較を実行して結果を登録する/spec.md) | 0 | 有 | 20261101_125000_feedback_mail_removal_housekeeping |
-| クロスチェック業務 | 速報クロスチェックフロー | [速報クロスチェック runner へ完了通知を送信する](クロスチェック業務/速報クロスチェックフロー/速報クロスチェック runner へ完了通知を送信する/spec.md) | 0 | 有 | 20261229_130141_feedback_production_first_policy |
+| クロスチェック業務 | 速報クロスチェックフロー | [比較ツールでジョブ単位比較を実行して結果を登録する](クロスチェック業務/速報クロスチェックフロー/比較ツールでジョブ単位比較を実行して結果を登録する/spec.md) | 0 | 有 | 20261229_174355_feedback_rapid_crosscheck_impl |
+| クロスチェック業務 | 速報クロスチェックフロー | [速報クロスチェック runner へ完了通知を送信する](クロスチェック業務/速報クロスチェックフロー/速報クロスチェック runner へ完了通知を送信する/spec.md) | 0 | 有 | 20261229_174355_feedback_rapid_crosscheck_impl |
 | クロスチェック業務 | 速報クロスチェックフロー | [速報比較依頼を claim する](クロスチェック業務/速報クロスチェックフロー/速報比較依頼を claim する/spec.md) | 0 | 有 | 20261115_164000_feedback_runner_relative_path |
 | クロスチェック業務 | 速報クロスチェックフロー | [速報比較結果を参照する](クロスチェック業務/速報クロスチェックフロー/速報比較結果を参照する/spec.md) | 0 | 無 | 20261010_204000_feedback_impl_feedback_dcd8234d |
 | ハウスキープ業務 | ハウスキープフロー | [保持日数を過ぎた終了済みの実行と確報比較依頼を判定する](ハウスキープ業務/ハウスキープフロー/保持日数を過ぎた終了済みの実行と確報比較依頼を判定する/spec.md) | 0 | 無 | 20261229_162829_feedback_housekeep_impl |
@@ -27,8 +27,8 @@
 | 実行監視業務 | background 実行監視フロー | [background 実行の経過時間と終了状態を判定する](実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/spec.md) | 0 | 有 | 20261229_160418_feedback_hang_detector_impl |
 | 実行監視業務 | background 実行監視フロー | [hang_detect_limit_minutes をジョブごとに調整する](実行監視業務/background 実行監視フロー/hang_detect_limit_minutes をジョブごとに調整する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実行監視業務 | background 実行監視フロー | [ハング検知ジョブの異常終了を確認する](実行監視業務/background 実行監視フロー/ハング検知ジョブの異常終了を確認する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
-| 実行監視業務 | background 実行監視フロー | [ハング疑い・実行エラー・比較異常を通知する](実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md) | 0 | 無 | 20261229_160418_feedback_hang_detector_impl |
-| 実行監視業務 | background 実行監視フロー | [監視記録を保存する](実行監視業務/background 実行監視フロー/監視記録を保存する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
+| 実行監視業務 | background 実行監視フロー | [ハング疑い・実行エラー・比較異常を通知する](実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md) | 0 | 無 | 20261229_174355_feedback_rapid_crosscheck_impl |
+| 実行監視業務 | background 実行監視フロー | [監視記録を保存する](実行監視業務/background 実行監視フロー/監視記録を保存する/spec.md) | 0 | 無 | 20261229_174355_feedback_rapid_crosscheck_impl |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [execution-spec.json を確定保存する](実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [foreground slot の結果をジョブスケジューラへ中継する](実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [slot 実行モードを選択して runner を起動する](実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md) | 0 | 無 | 20261229_151304_feedback_production_path_impl |

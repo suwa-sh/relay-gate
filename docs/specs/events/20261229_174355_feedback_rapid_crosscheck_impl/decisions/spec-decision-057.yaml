@@ -1,0 +1,28 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-057"
+title: "コマンドを調べる専用のスクリプトを置かず、作成ガイドの一覧と Containerfile のテンプレートの確認の行にする"
+status: "approved"
+generated_at: "2026-12-29T13:01:41Z"
+context: |
+  - relay-gate が使うコマンドがそろっているかを確かめる手段が要る。
+  - 調べるのはイメージを作るときと導入するときだけで、日々の運用では使わない。2026-12-29 に利用者が、Containerfile のテンプレートかガイドで済むと指摘した。
+  - 関連: spec-decision-052、変更要求 CR-PF-002。
+decision: |
+  1. 調べる専用のスクリプトは作らない。一覧の正本は CLI 契約の runtime_prerequisites.required_commands とし、作成ガイドに同じ一覧を載せる。
+  2. 一覧は、必ず要るもの、SSH 先を使うときの ssh、管理 DB を使うときの psql に分ける。
+  3. Containerfile のテンプレートに確認の行を入れ、足りなければ名前を全部出してイメージの作成を失敗させる。
+  4. コンテナを使わない導入では、同じ確認の行を relay-gate を動かすサーバーで実行する。行は POSIX シェルだけで動く形にする。
+consequences:
+  positive:
+    - "保守するスクリプトと操作が 1 つ減る"
+    - "足りないイメージは、作る時点で見つかる"
+  negative:
+    - "使うコマンドを増やすときに、契約、ガイド、テンプレートの一覧を一緒に直す必要がある"
+    - "導入の後にコマンドが無くなっても、自動では気づかない"
+alternatives_considered:
+  - name: "調べる専用のスクリプトを提供する"
+    reason_rejected: "使うのがイメージの作成時と導入時だけで、テンプレートの 1 行で足りるため"
+  - name: "facade の起動のたびに調べる"
+    reason_rejected: "起動が遅くなり、検証だけに要るコマンドの不足で本番を止めかねないため"
