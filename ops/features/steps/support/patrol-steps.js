@@ -1,12 +1,12 @@
 // 見回り(hang-detector.sh)の 2 つの UC の step。tier BDD(ops/features)と UC BDD(features/uc)が、それぞれの feature で register する。
-// 1 つの step に複数の前提・期待が並ぶため、文から「事実」を 1 つずつ取り出して適用する。取り出した残りに英数字の語が
-// 残れば失敗にする(読み落とした前提・期待を、合格にしない)。
+// step の文の読み方は fact-steps.js。
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const p = require('./patrol-scene');
 const anomaly = require('./anomaly-scene');
+const factSteps = require('./fact-steps');
 
 const RUN = '20260830T113000-JOB001-3f9a1c2e';
 const RUN2 = '20260830T114000-JOB002-5e6f7a8b';
@@ -14,21 +14,6 @@ const RID = '\\d{8}T\\d{6}-JOB\\d{3}-[0-9a-f]{8}';
 const UTC = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\dZ';
 const BASE = '(?:\\$RELAY_GATE_ARTIFACT_ROOT|/var/relay-gate)/';
 const re = (source) => new RegExp(source.replace(/RID/g, RID).replace(/UTC/g, UTC).replace(/BASE/g, BASE));
-
-// ---- 文から事実を取り出す ----
-
-function apply(facts, scene, text, ...extra) {
-  let rest = text;
-  for (const [pattern, action] of facts) {
-    for (let m = rest.match(pattern); m; m = rest.match(pattern)) {
-      if (action) {
-        action(scene, m, ...extra);
-      }
-      rest = `${rest.slice(0, m.index)} ; ${rest.slice(m.index + m[0].length)}`;
-    }
-  }
-  assert.ok(!/[A-Za-z0-9]{2,}/.test(rest), `the step has parts that no rule covers: ${rest}`);
-}
 
 // 印の中身の書き方(`"X" + CR + LF` など)をバイト列にする
 function contentOf(text) {
@@ -521,39 +506,15 @@ function marks(scene) {
 
 // feature の step の文のうち、ほかの step 定義が受け持たないもの(except が false のもの)を登録する。
 // defaults: true の feature は、共通の前提(2 つの run が正常終了している)を置いてから始める。sceneOf は World から scene を返す
-function register(cucumber, featureFiles, { sceneOf, except = () => false }) {
-  const seen = new Set();
-  const tables = { Given: GIVEN, When: WHEN, Then: THEN };
-  for (const { file, defaults } of featureFiles) {
-    let keyword = 'Given';
-    const lines = fs.readFileSync(file, 'utf8').split('\n');
-    for (const [index, line] of lines.entries()) {
-      const m = line.match(/^ +(Given|When|Then|And) (.*)$/);
-      if (!m) {
-        continue;
-      }
-      keyword = m[1] === 'And' ? keyword : m[1];
-      const text = m[2];
-      if (seen.has(text) || except(text)) {
-        continue;
-      }
-      seen.add(text);
-      const pattern = text.split(/<(?:line|key|value|content|状態|kind|内容|行数)>/).map((part) => part.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')).join('.*');
-      const facts = tables[keyword];
-      const run = (world, rows) => {
-        const scene = sceneOf(world);
-        prepare(scene, facts, defaults);
-        apply(facts, scene, world.stepText, rows);
-        // 終了コードだけを見る step は、ほかの UC の step 定義と共有する
-        world.result = scene.patrol;
-      };
-      // 表がある step だけ、引数を 1 つ受け取る(cucumber は引数の数を確かめる)
-      const body = /^ +\|/.test(lines[index + 1] || '')
-        ? function (table) { run(this, table.raw().map((row) => row[0]).filter((row) => row !== '行')); }
-        : function () { run(this); };
-      cucumber[keyword](new RegExp(`^${pattern}$`), { timeout: 60000 }, body);
-    }
-  }
+function register(cucumber, featureFiles, { sceneOf, except }) {
+  factSteps.register(cucumber, featureFiles, {
+    tables: { Given: GIVEN, When: WHEN, Then: THEN },
+    placeholders: ['line', 'key', 'value', 'content', '状態', 'kind', '内容', '行数'],
+    sceneOf,
+    except,
+    prepare: (scene, keyword, { defaults }) => prepare(scene, { Given: GIVEN, When: WHEN, Then: THEN }[keyword], defaults),
+    resultOf: (scene) => scene.patrol,
+  });
 }
 
 function prepare(scene, facts, defaults) {

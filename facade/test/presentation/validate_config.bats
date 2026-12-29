@@ -24,7 +24,7 @@ setup() {
 
 	# Assert
 	[ "$status" -eq 2 ]
-	[ "${lines[0]}" = "error: option required option=--feature-flag|--job-map|--rapid-crosscheck|--final-crosscheck" ]
+	[ "${lines[0]}" = "error: option required option=--feature-flag|--job-map|--rapid-crosscheck|--final-crosscheck|--housekeep" ]
 }
 
 @test "validate-config_sh_検証種別オプションを2つ指定した場合_排他違反で終了コード2であること" {

@@ -578,18 +578,61 @@ use_cases:
   business: ハウスキープ業務
   buc: ハウスキープフロー
   uc: 保持日数を過ぎた終了済みの実行と確報比較依頼を判定する
+  uc_english_name: Judge expired finished runs and final crosscheck requests
+  branch_slug: judge-expired-executions
   path: docs/specs/latest/ハウスキープ業務/ハウスキープフロー/保持日数を過ぎた終了済みの実行と確報比較依頼を判定する
   tiers:
   - tier-facade
   - tier-ops
-  atdd_scenarios: []
-  atdd_confirmed: false
+  atdd_scenarios:
+  - SPEC-014-01-1
+  - SPEC-014-01-2
+  - SPEC-014-01-3
+  - SPEC-014-01-4
+  - SPEC-014-02-1
+  - SPEC-014-02-2
+  - SPEC-014-02-3
+  - SPEC-014-02-4
+  - SPEC-014-03-1
+  - SPEC-014-03-2
+  - SPEC-014-03-3
+  - SPEC-014-03-4
+  - SPEC-014-03-5
+  - SPEC-014-03-6
+  - SPEC-014-03-7
+  - SPEC-014-03-8
+  - SPEC-014-03-9
+  - SPEC-014-03-10
+  - SPEC-014-03-11
+  - SPEC-014-04-1
+  - SPEC-014-04-2
+  - SPEC-014-04-3
+  - SPEC-014-04-4
+  - SPEC-014-07-4
+  - SPEC-014-07-5
+  - SPEC-014-08-1
+  - SPEC-014-08-2
+  - SPEC-014-08-3
+  - SPEC-014-08-4
+  atdd_confirmed: true
 - uc_id: 11f3d6b8
   business: ハウスキープ業務
   buc: ハウスキープフロー
   uc: 成果物と管理 DB の履歴を削除する
+  uc_english_name: Delete artifacts and management DB history
+  branch_slug: delete-expired-history
   path: docs/specs/latest/ハウスキープ業務/ハウスキープフロー/成果物と管理 DB の履歴を削除する
   tiers:
   - tier-ops
-  atdd_scenarios: []
-  atdd_confirmed: false
+  atdd_scenarios:
+  - SPEC-014-05-1
+  - SPEC-014-05-2
+  - SPEC-014-05-3
+  - SPEC-014-05-4
+  - SPEC-014-06-1
+  - SPEC-014-06-2
+  - SPEC-014-06-3
+  - SPEC-014-07-1
+  - SPEC-014-07-2
+  - SPEC-014-07-3
+  atdd_confirmed: true

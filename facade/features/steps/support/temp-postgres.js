@@ -14,8 +14,8 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const SCHEMA_JSON = path.resolve(__dirname, '../../../../packages/contracts/management-db/schema.json');
-// facade.sh が書く表(と外部キーの参照先)と、hang-detector.sh が読む表。作る順は参照先が先
-const TABLES = ['parallel_runs', 'slot_executions', 'rapid_runs', 'rapid_crosscheck_requests', 'monitor_records'];
+// facade.sh が書く表(と外部キーの参照先)と、hang-detector.sh / housekeep.sh が読む表。作る順は参照先が先
+const TABLES = ['parallel_runs', 'slot_executions', 'rapid_runs', 'rapid_crosscheck_requests', 'final_crosscheck_requests', 'monitor_records'];
 const SUPERUSER = 'postgres';
 const PORT = '5432';
 
@@ -80,7 +80,7 @@ function ensureStarted() {
   state.socketDir = fs.mkdtempSync('/tmp/rgpg-');
   const dataDir = path.join(state.root, 'data');
   run('initdb', ['-D', dataDir, '-A', 'trust', '-U', SUPERUSER, '--no-locale', '-E', 'UTF8']);
-  run('pg_ctl', ['-D', dataDir, '-o', `-k ${state.socketDir} -c listen_addresses='' -p ${PORT}`, '-l', path.join(state.root, 'server.log'), '-w', 'start']);
+  run('pg_ctl', ['-D', dataDir, '-o', `-k ${state.socketDir} -c listen_addresses='' -c log_connections=on -p ${PORT}`, '-l', path.join(state.root, 'server.log'), '-w', 'start']);
   state.started = true;
 }
 
@@ -109,6 +109,12 @@ function query(db, sql) {
   return out.split('\n').filter((line) => line.length > 0);
 }
 
+// データベースへの接続の記録(サーバーのログの行)。user を省略すると、すべての利用者
+function connections(db, user = '\\S+') {
+  const pattern = new RegExp(`connection authorized: user=${user} database=${db.dbname}(?: |$)`);
+  return fs.readFileSync(path.join(state.root, 'server.log'), 'utf8').split('\n').filter((line) => pattern.test(line));
+}
+
 function stopTempPostgres() {
   if (!state.started) {
     return;
@@ -119,4 +125,4 @@ function stopTempPostgres() {
   state.started = false;
 }
 
-module.exports = { createDatabase, writeServiceFile, query, stopTempPostgres, which };
+module.exports = { createDatabase, writeServiceFile, query, connections, stopTempPostgres, which };

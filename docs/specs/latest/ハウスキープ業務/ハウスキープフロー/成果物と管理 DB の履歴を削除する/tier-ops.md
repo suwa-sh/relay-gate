@@ -66,7 +66,7 @@
 | run を削除し終えた(単位の COMMIT 後。単位内の run_id ごとに 1 行) | 削除した run_id | `INFO run deleted root_run_id=<run_id> latest_completed_at=<ローカル日時>` |
 | 確報比較依頼を削除し終えた | final_crosscheck_id | `INFO final crosscheck request deleted completed_at=<ローカル日時>` |
 | 終了 | `-` | `INFO housekeep finished` に stdout の 3〜8 行目と同じ key=value を空白区切りで続ける |
-| 失敗 | 該当 run_id または `-` | stderr と同じ文言を ERROR で残す |
+| 失敗 | 該当 run_id または `-`(単位の管理 DB の削除の失敗は root_run_id) | stderr と同じ文言を ERROR で残す |
 
 - **終了コード**:
 

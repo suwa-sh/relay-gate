@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261229_160418_feedback_hang_detector_impl`(design 無しモード。UI 画面なし。2026-12-29: 見回り(hang-detector.sh)の最小版の実装で見つかった、書かれていなかった決まりの反映。1 つ前は `20261229_154211_feedback_list_anomalies_impl`)。UC 36 件 / BUC 8 件。
+> 最新イベント: `20261229_162829_feedback_housekeep_impl`(design 無しモード。UI 画面なし。2026-12-29: 古い記録の削除(housekeep.sh)の実装で見つかった、書かれていなかった決まりの反映。1 つ前は `20261229_160418_feedback_hang_detector_impl`)。UC 36 件 / BUC 8 件。
 
 ## UC 仕様
 
@@ -16,8 +16,8 @@
 | クロスチェック業務 | 速報クロスチェックフロー | [速報クロスチェック runner へ完了通知を送信する](クロスチェック業務/速報クロスチェックフロー/速報クロスチェック runner へ完了通知を送信する/spec.md) | 0 | 有 | 20261229_130141_feedback_production_first_policy |
 | クロスチェック業務 | 速報クロスチェックフロー | [速報比較依頼を claim する](クロスチェック業務/速報クロスチェックフロー/速報比較依頼を claim する/spec.md) | 0 | 有 | 20261115_164000_feedback_runner_relative_path |
 | クロスチェック業務 | 速報クロスチェックフロー | [速報比較結果を参照する](クロスチェック業務/速報クロスチェックフロー/速報比較結果を参照する/spec.md) | 0 | 無 | 20261010_204000_feedback_impl_feedback_dcd8234d |
-| ハウスキープ業務 | ハウスキープフロー | [保持日数を過ぎた終了済みの実行と確報比較依頼を判定する](ハウスキープ業務/ハウスキープフロー/保持日数を過ぎた終了済みの実行と確報比較依頼を判定する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
-| ハウスキープ業務 | ハウスキープフロー | [成果物と管理 DB の履歴を削除する](ハウスキープ業務/ハウスキープフロー/成果物と管理 DB の履歴を削除する/spec.md) | 0 | 無 | 20261104_092000_feedback_external_review_fixes |
+| ハウスキープ業務 | ハウスキープフロー | [保持日数を過ぎた終了済みの実行と確報比較依頼を判定する](ハウスキープ業務/ハウスキープフロー/保持日数を過ぎた終了済みの実行と確報比較依頼を判定する/spec.md) | 0 | 無 | 20261229_162829_feedback_housekeep_impl |
+| ハウスキープ業務 | ハウスキープフロー | [成果物と管理 DB の履歴を削除する](ハウスキープ業務/ハウスキープフロー/成果物と管理 DB の履歴を削除する/spec.md) | 0 | 無 | 20261229_162829_feedback_housekeep_impl |
 | 実行復旧業務 | background 側リランフロー | [リラン対象を検証する](実行復旧業務/background 側リランフロー/リラン対象を検証する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 | 実行復旧業務 | background 側リランフロー | [リラン結果を parent_run_id で追跡する](実行復旧業務/background 側リランフロー/リラン結果を parent_run_id で追跡する/spec.md) | 0 | 無 | 20260908_062000_feedback_spec_machine_readable |
 | 実行復旧業務 | background 側リランフロー | [元の execution-spec.json から復元して新しい run_id で起動する](実行復旧業務/background 側リランフロー/元の execution-spec.json から復元して新しい run_id で起動する/spec.md) | 0 | 有 | 20261229_130141_feedback_production_first_policy |

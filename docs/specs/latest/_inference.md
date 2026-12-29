@@ -791,3 +791,10 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - UC「ハング疑い・実行エラー・比較異常を通知する」の tier-ops.md: 通知コマンドの出力は捨てると書いた。
 - CLI 契約 foreground_kinds.follow_up: 続報の接続を「1 件につき 1 回」から「接続先ごとに 1 回」にまとめ、時間と同時数の上限を書いた。
 - CLI 契約 commands[hang-detector.sh]: 走査前の検査の順に NOTIFY_COMMAND と BACKGROUND_ALERT_EXIT_CODE を加え、最後に見回った日時を書けないときを終了コード 6 の条件に加えた。
+
+## 20261229_162829_feedback_housekeep_impl
+
+- 古い記録の削除(housekeep.sh)の実装で見つかった、書かれていなかった決まりの反映。動きの方針・受入基準は変えない
+- UC「保持日数を過ぎた終了済みの実行と確報比較依頼を判定する」の tier-ops.md: 管理 DB の 1 回の呼び出しの上限(300 秒)、印の置き場を読めないときの error 行、削除待ちの置き場を作れないときの扱い、run_id 形式に合わない行、foreground の role の決め方、cutoff が西暦 1000 年より前になるときの扱い、未知キーの warn を出す時点を書いた。
+- 同 UC の tier-ops.md の完了条件: 2 つのシナリオに、管理 DB を使う設置で必須の HOUSEKEEP_DB_CONN_REF の前提を補った(無いと設定エラーで終わる)。
+- UC「成果物と管理 DB の履歴を削除する」の tier-ops.md: 管理 DB の削除に失敗したときの実行ログの run_id 欄を root_run_id と書いた。

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
-# domain: 見回りの判定(経過時間、background の判定表、再通知しない規則、run_id の日時)。
+# domain: 見回りの判定(経過時間、background の判定表、再通知しない規則)。
 # 仕様: docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md「判定表」/
 #       ハング疑い・実行エラー・比較異常を通知する/tier-ops.md「再通知しない規則」/ cli-command-contract.yaml shared_rules.hang_alert・state_codes
 # この層は I/O を持たない。結果はグローバル変数で返す(サブシェルを使わない)。
-# 依存: domain/relay_gate_clock.sh
 # shellcheck disable=SC2034  # 結果のグローバル(ほかの層が読む)
 
 # 経過分(1 分未満は切り捨て。時計のずれで始まりが先になったときは 0)。結果は HANG_ELAPSED_MINUTES
@@ -14,22 +13,6 @@ hang_judgement_elapsed() {
   if [ "$1" -lt "$2" ]; then
     HANG_ELAPSED_MINUTES=0
   fi
-}
-
-# run_id の先頭の日時(ローカル時刻)を epoch 秒にする。結果は HANG_RUN_ID_EPOCH
-# 引数: run_id
-# 戻り値: 0 … 変換した / 1 … 暦に無い日時
-HANG_RUN_ID_EPOCH=""
-hang_judgement_run_id_epoch() {
-  local id="$1" offset utc
-  relay_gate_clock_parse_utc "${id:0:4}-${id:4:2}-${id:6:2}T${id:9:2}:${id:11:2}:${id:13:2}Z" || return 1
-  utc="$RELAY_GATE_CLOCK_EPOCH"
-  HANG_RUN_ID_EPOCH="$utc"
-  # その日時の UTC との差を引く(差は、求めた時刻でもう一度確かめる)
-  for _ in 1 2; do
-    printf -v offset '%(%z)T' "$HANG_RUN_ID_EPOCH"
-    HANG_RUN_ID_EPOCH=$((utc - (${offset:0:1}1) * (10#${offset:1:2} * 3600 + 10#${offset:3:2} * 60)))
-  done
 }
 
 # background の slot 実行の判定。結果は HANG_JUDGEMENT(state_codes.hang_judgement)

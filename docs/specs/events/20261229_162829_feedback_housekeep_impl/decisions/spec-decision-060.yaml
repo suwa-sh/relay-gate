@@ -1,0 +1,31 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-060"
+title: "業務ジョブの入口を relay-gate.sh の 1 つにし、facade.sh を内部の部品にする"
+status: "approved"
+generated_at: "2026-12-29T13:01:41Z"
+context: |
+  - これまでの案では、ジョブスケジューラが facade.sh を直接呼ぶ形と、起動スクリプトの例(relay-gate.sh)を通す形の両方を認めていた。どちらで呼ぶかで、facade が落ちたときに返る値と、コンテナへ移るときのジョブ定義の変更の有無が変わった。
+  - 利用者は、入口を 1 つにすると決めた(2026-12-29)。まだリリースしていないので、facade.sh を直接呼ぶ設置は無い。
+  - 関連: spec-decision-052 / 054、変更要求 CR-PF-003。
+decision: |
+  1. ジョブスケジューラの業務ジョブ定義と運用者の手作業は、relay-gate.sh JOB_ID [PARAM...] だけを起動する。facade.sh は relay-gate.sh(コンテナでは entrypoint.sh)から呼ばれる内部の部品とする。
+  2. relay-gate.sh は、直して使う例ではなく正式な提供物とする。環境の差は relay-gate.env で合わせる。新旧の業務処理が別のイメージにあるときの slot ごとのイメージの指定と、コンテナを作るコマンドに足す引数のファイルを、任意の設定として加える(仮置き)。
+  3. ジョブ定義は、コンテナのあるなし、運用モードによらず同じにする。
+  4. facade だけが先に消えたときは、どの構成でも、本番の終わりを待って本当の終了コードを返す。
+  5. relay-gate.sh と relay-gate.env は同じディレクトリに置く。
+  6. facade.sh を --run-id / --only なしで動かす経路は、部品として単独で動かすとき(テストなど)のために残す。
+consequences:
+  positive:
+    - "コンテナなしからコンテナへの移行が、設定の変更だけで済む"
+    - "facade が落ちたときに返る値の場合分けが無くなる"
+  negative:
+    - "relay-gate.sh 自身が壊れると、本番を起動できない。小さく保つ必要がある"
+    - "relay-gate.sh 自身が強制終了されたときは、本当の終了コードは呼び出し元に返らない"
+    - "検証を切り離す処理が、relay-gate.sh と、facade.sh を単独で動かすときの 2 か所に残る"
+alternatives_considered:
+  - name: "facade.sh の直接の起動も認める"
+    reason_rejected: "落ちたときに返る値とジョブ定義が、呼び方で変わるため"
+  - name: "facade.sh の中に、待つ処理とコンテナの起動を入れて入口にする"
+    reason_rejected: "facade 自身が落ちたときに待つ役がいなくなり、入口が大きくなるため"

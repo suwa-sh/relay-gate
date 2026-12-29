@@ -3,7 +3,6 @@
 # 出典: 見回りの判定 UC tier-ops.md「判定表」、通知 UC tier-ops.md「再通知しない規則」
 
 setup() {
-	source "$BATS_TEST_DIRNAME/../../src/domain/relay_gate_clock.sh"
 	source "$BATS_TEST_DIRNAME/../../src/domain/hang_judgement.sh"
 }
 
@@ -44,14 +43,4 @@ setup() {
 	! hang_judgement_should_alert HANG_SUSPECTED_NOTIFIED EXEC_ERROR_NOTIFIED || false
 	! hang_judgement_should_alert EXEC_ERROR_NOTIFIED COMPLETED || false
 	! hang_judgement_should_alert "" MONITORING || false
-}
-
-@test "run_idの日時_ローカルタイムゾーンの場合_その時刻のepoch秒であること" {
-	local zone
-	for zone in UTC Asia/Tokyo America/New_York Asia/Kolkata; do
-		export TZ="$zone"
-		hang_judgement_run_id_epoch 20260830T113000-JOB001-3f9a1c2e
-		[ "$HANG_RUN_ID_EPOCH" -eq "$(date -d '2026-08-30 11:30:00' +%s)" ]
-	done
-	! hang_judgement_run_id_epoch 20261330T113000-JOB001-3f9a1c2e || false
 }

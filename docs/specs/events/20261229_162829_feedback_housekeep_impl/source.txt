@@ -1,0 +1,10 @@
+Spec 差分更新(design 無しモード。古い記録の削除(housekeep.sh)を実装したときに見つかった、書かれていなかった決まりの反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない。
+
+previous_event_ref: 20261229_160418_feedback_hang_detector_impl
+
+- UC「保持日数を過ぎた終了済みの実行と確報比較依頼を判定する」の tier-ops.md: 管理 DB の 1 回の呼び出しの上限(300 秒)、印の置き場を読めないときの error 行、削除待ちの置き場を作れないときの扱い、run_id 形式に合わない行、foreground の role の決め方、cutoff が西暦 1000 年より前になるときの扱い、未知キーの warn を出す時点を書いた。
+- 同 UC の tier-ops.md の完了条件: 2 つのシナリオに、管理 DB を使う設置で必須の HOUSEKEEP_DB_CONN_REF の前提を補った(無いと設定エラーで終わる)。
+- UC「成果物と管理 DB の履歴を削除する」の tier-ops.md: 管理 DB の削除に失敗したときの実行ログの run_id 欄を root_run_id と書いた。
+
+変更要求の番号と packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
+元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。

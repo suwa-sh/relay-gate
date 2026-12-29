@@ -4,9 +4,9 @@
 #       ハング疑い・実行エラー・比較異常を通知する/tier-ops.md「処理手順」/ cli-command-contract.yaml shared_rules.hang_alert
 # 知らせるだけで、実行・成果物・依頼を変えない。書くのは、通知済みの印・最後に見回った日時・実行ログだけ。
 # 速報比較の依頼の判定、依頼の行による比較の抜け、監視記録の保存は、速報比較を作る段で加える。
-# 依存: domain(visible_text / relay_gate_clock / execution_spec_reader / anomaly / remote_status / hang_judgement)、
+# 依存: domain(visible_text / relay_gate_clock / local_time / execution_spec_reader / anomaly / remote_status / hang_judgement)、
 #       repository(notified_mark / slot_artifact)、gateway(execution_log / local_process / ssh_probe / rdb_client / notify_command)、
-#       usecase(hang_detector_config)
+#       usecase(command_config / hang_detector_config)
 
 # foreground の started-at.txt から、検証が始まらないと判断するまでに足す秒数
 DETECT_HANG_VERIFICATION_MARGIN_SEC=300
@@ -120,11 +120,11 @@ detect_hang_judge_unstarted() {
       fi
     done
   done
-  hang_judgement_run_id_epoch "$1" || return 0
-  if [ $((DETECT_HANG_NOW - HANG_RUN_ID_EPOCH)) -lt "$DETECT_HANG_UNSTARTED_GRACE_SEC" ]; then
+  local_time_epoch "$1" || return 0
+  if [ $((DETECT_HANG_NOW - LOCAL_TIME_EPOCH)) -lt "$DETECT_HANG_UNSTARTED_GRACE_SEC" ]; then
     return 0
   fi
-  if [ "$HANG_RUN_ID_EPOCH" -lt "$DETECT_HANG_CUTOFF" ] && ! detect_hang_is_followed "$1" "$2"; then
+  if [ "$LOCAL_TIME_EPOCH" -lt "$DETECT_HANG_CUTOFF" ] && ! detect_hang_is_followed "$1" "$2"; then
     return 0
   fi
   if ! detect_hang_lock_is_released "$2/running.lock" || ! detect_hang_lock_is_released "$2/receiver.lock" \
@@ -133,7 +133,7 @@ detect_hang_judge_unstarted() {
   fi
   DETECT_HANG_RUN_COUNT=$((DETECT_HANG_RUN_COUNT + 1))
   slot_artifact_repo_foreground_role "$2"
-  detect_hang_add_kind "$1" "$SLOT_ARTIFACT_ROLE" "$1.foreground.run-vanished" run-vanished true "$HANG_RUN_ID_EPOCH"
+  detect_hang_add_kind "$1" "$SLOT_ARTIFACT_ROLE" "$1.foreground.run-vanished" run-vanished true "$LOCAL_TIME_EPOCH"
 }
 
 # 走査の窓より古くても見る run か(ハング疑いを知らせたまま、または知らせた異常を追いかけ終えていない)
@@ -263,7 +263,7 @@ detect_hang_read_started() {
 
 # 引数: run_id line
 detect_hang_warn() {
-  hang_detector_report "$1" "$2"
+  command_report "$1" "$2"
 }
 
 # 1 つの run を判定する
@@ -293,8 +293,8 @@ detect_hang_judge_run() {
     return 0
   fi
   if [ -z "$latest" ]; then
-    hang_judgement_run_id_epoch "$run_id" || return 0
-    latest="$HANG_RUN_ID_EPOCH"
+    local_time_epoch "$run_id" || return 0
+    latest="$LOCAL_TIME_EPOCH"
   fi
   if [ "$latest" -lt "$DETECT_HANG_CUTOFF" ] && ! detect_hang_is_followed "$run_id" "$run_dir"; then
     return 0
@@ -495,7 +495,7 @@ detect_hang_follow_up() {
 # 引数: 文言 run_id role mark
 detect_hang_fail_mark() {
   visible_text "$DETECT_HANG_MARK_DIR/$4"
-  hang_detector_report "$2" "error: $1 run_id=$2 role=$3 path: $VISIBLE_TEXT"
+  command_report "$2" "error: $1 run_id=$2 role=$3 path: $VISIBLE_TEXT"
   DETECT_HANG_RESULT=6
 }
 
@@ -564,7 +564,7 @@ detect_hang_run_notify_command() {
   if [ "$NOTIFY_COMMAND_EXIT_CODE" -eq 0 ]; then
     execution_log_write "$EXECUTION_LOG_NO_RUN_ID" INFO "notify command finished exit_code=0"
   else
-    hang_detector_report "$EXECUTION_LOG_NO_RUN_ID" "warn: notify command failed exit_code=$NOTIFY_COMMAND_EXIT_CODE"
+    command_report "$EXECUTION_LOG_NO_RUN_ID" "warn: notify command failed exit_code=$NOTIFY_COMMAND_EXIT_CODE"
   fi
 }
 
@@ -574,7 +574,7 @@ detect_hang_finish_scan() {
   relay_gate_clock_format_datetime "$DETECT_HANG_NOW"
   if ! notified_mark_repo_save_last_run "$1" "$RELAY_GATE_CLOCK_TEXT"; then
     visible_text "$1/$NOTIFIED_MARK_LAST_RUN_FILE"
-    hang_detector_report "$EXECUTION_LOG_NO_RUN_ID" "error: last run save failed path: $VISIBLE_TEXT"
+    command_report "$EXECUTION_LOG_NO_RUN_ID" "error: last run save failed path: $VISIBLE_TEXT"
     DETECT_HANG_RESULT=6
   fi
 }
@@ -589,7 +589,7 @@ detect_hang_run() {
   DETECT_HANG_CUTOFF=$((DETECT_HANG_NOW - HANG_CONFIG_WINDOW_HOURS * 3600))
   if ! detect_hang_load_marks "$root"; then
     visible_text "$DETECT_HANG_MARK_DIR"
-    hang_detector_report "$EXECUTION_LOG_NO_RUN_ID" "error: notified mark dir is not readable path: $VISIBLE_TEXT"
+    command_report "$EXECUTION_LOG_NO_RUN_ID" "error: notified mark dir is not readable path: $VISIBLE_TEXT"
     return 6
   fi
   if [ "$HANG_CONFIG_MODE" = off ]; then
@@ -601,12 +601,12 @@ detect_hang_run() {
     detect_hang_check_db
   fi
   for line in ${HANG_CONFIG_WARNINGS[@]+"${HANG_CONFIG_WARNINGS[@]}"}; do
-    hang_detector_report "$EXECUTION_LOG_NO_RUN_ID" "$line"
+    command_report "$EXECUTION_LOG_NO_RUN_ID" "$line"
   done
   if ! detect_hang_scan "$root"; then
     scanned=false
     visible_text "$root/facade"
-    hang_detector_report "$EXECUTION_LOG_NO_RUN_ID" "error: artifact root is not readable path: $VISIBLE_TEXT"
+    command_report "$EXECUTION_LOG_NO_RUN_ID" "error: artifact root is not readable path: $VISIBLE_TEXT"
     DETECT_HANG_RESULT=6
   fi
   for line in ${DETECT_HANG_JUDGED_LINES[@]+"${DETECT_HANG_JUDGED_LINES[@]}"}; do

@@ -263,16 +263,20 @@ Given(literal('設定所有区分'), function () {
   assert.ok(this.configFiles.length > 0, 'CLI contract should define config_files');
 });
 
-When(literal('速報クロスチェック設定の所有者を確認する'), function () {
-  const entries = this.configFiles.filter((entry) => entry.file === 'rapid-crosscheck.env');
-  assert.equal(entries.length, 1, 'CLI contract should define exactly one rapid-crosscheck.env');
-  this.rapidOwner = String(entries[0].owner);
-});
+// SPEC-014-01-4(ハウスキープ設定)も同じ文
+for (const [label, file] of [['速報クロスチェック設定', 'rapid-crosscheck.env'], ['ハウスキープ設定', 'housekeep.env']]) {
+  When(literal(`${label}の所有者を確認する`), function () {
+    const entries = this.configFiles.filter((entry) => entry.file === file);
+    assert.equal(entries.length, 1, `CLI contract should define exactly one ${file}`);
+    this.setting = { label, owner: String(entries[0].owner) };
+  });
+}
 
 Then(literal('基盤適用設計者である'), function () {
-  assert.ok(this.rapidOwner.startsWith('基盤適用設計者'), `owner: ${this.rapidOwner}`);
-  assert.ok(this.rapidOwner.includes('設定所有区分: 速報クロスチェック設定'), `owner: ${this.rapidOwner}`);
-  assert.ok(!this.rapidOwner.includes('運用者'), `owner should be only the platform designer: ${this.rapidOwner}`);
+  const { label, owner } = this.setting;
+  assert.ok(owner.startsWith('基盤適用設計者'), `owner: ${owner}`);
+  assert.ok(owner.includes(`設定所有区分: ${label}`), `owner: ${owner}`);
+  assert.ok(!owner.includes('運用者'), `owner should be only the platform designer: ${owner}`);
 });
 
 // ---- SPEC-005-06-4(@atdd_SPEC-005-06-4) ----
@@ -283,12 +287,21 @@ Given(literal('速報クロスチェック設定'), function () {
 });
 
 When(literal('内容を確認する'), function () {
+  if (this.contractKeys) {
+    // ハウスキープ設定(SPEC-014-07-3。housekeep.steps.js の Given)は、契約のキーの一覧で見る
+    return;
+  }
   this.rapidEnvText = fs.readFileSync(path.join(this.configDir, 'rapid-crosscheck.env'), 'utf8');
   // この設定で facade が管理 DB に接続できること(参照名だけで足りること)も確かめる
   h.runRelayGate(this, ['JOB001']);
 });
 
 Then(literal('認証情報の値は含まれず管理 DB 接続の参照名だけがある'), function () {
+  if (this.contractKeys) {
+    assert.deepEqual(this.contractKeys.map((key) => key.name), ['HOUSEKEEP_RETENTION_DAYS', 'HOUSEKEEP_DB_CONN_REF']);
+    assert.match(this.contractKeys[1].description, /参照名/);
+    return;
+  }
   const settings = h.parseEnv(this.rapidEnvText);
   assert.deepEqual(Object.keys(settings).sort(), ['RAPID_DB_CONN_REF', 'RAPID_LEASE_SEC', 'RAPID_POLL_INTERVAL_SEC']);
   assert.match(settings.RAPID_DB_CONN_REF, /^[A-Za-z0-9_-]+$/);

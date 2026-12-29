@@ -18,6 +18,8 @@ RELAY_GATE_LOG_DIR="${RELAY_GATE_LOG_DIR:-$RELAY_GATE_HOME/log}"
 source "$HANG_DETECTOR_SRC_DIR/domain/visible_text.sh"
 # shellcheck source=../domain/relay_gate_clock.sh
 source "$HANG_DETECTOR_SRC_DIR/domain/relay_gate_clock.sh"
+# shellcheck source=../domain/local_time.sh
+source "$HANG_DETECTOR_SRC_DIR/domain/local_time.sh"
 # shellcheck source=../domain/execution_spec_reader.sh
 source "$HANG_DETECTOR_SRC_DIR/domain/execution_spec_reader.sh"
 # shellcheck source=../domain/anomaly.sh
@@ -42,6 +44,8 @@ source "$HANG_DETECTOR_SRC_DIR/gateway/ssh_probe.sh"
 source "$HANG_DETECTOR_SRC_DIR/gateway/rdb_client.sh"
 # shellcheck source=../gateway/notify_command.sh
 source "$HANG_DETECTOR_SRC_DIR/gateway/notify_command.sh"
+# shellcheck source=../usecase/command_config.sh
+source "$HANG_DETECTOR_SRC_DIR/usecase/command_config.sh"
 # shellcheck source=../usecase/hang_detector_config.sh
 source "$HANG_DETECTOR_SRC_DIR/usecase/hang_detector_config.sh"
 # shellcheck source=../usecase/detect_hang.sh
@@ -66,7 +70,7 @@ USAGE
 # 引数: 文言 値の名前 値
 hang_detector_reject() {
   visible_text "$3"
-  hang_detector_config_reject "error: $1 $2=$VISIBLE_TEXT" || exit 2
+  command_reject "error: $1 $2=$VISIBLE_TEXT" || exit 2
 }
 
 hang_detector_main() {

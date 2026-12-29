@@ -84,7 +84,7 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 
 | 条件 | 行 |
 |---|---|
-| housekeep.env に未知のキーがある | `warn: unknown key key=<KEY> path: ...` |
+| housekeep.env に未知のキーがある(走査前の検査をすべて通ったあとに出す。設定エラーのときは出さない) | `warn: unknown key key=<KEY> path: ...` |
 | 管理 DB を一切使わない設置(要否の表の順 4)で `HOUSEKEEP_DB_CONN_REF` が無い・空(起動のたびに 1 行) | `warn: management db is not configured; database rows are not deleted (HOUSEKEEP_DB_CONN_REF not set)` |
 
 - **stderr**(判定の継続。終了コードに影響しない。その実行を含む単位を残す):
@@ -104,7 +104,8 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 | 管理 DB の接続に失敗 | `error: management db connection failed conn_ref=<参照名>` | 単位・確報比較依頼・孤立した印を処理しない |
 | 単位を作るための SELECT に失敗 | `error: management db query failed table=<table>` | 同上 |
 | 確報比較依頼の SELECT に失敗 | `error: management db query failed table=final_crosscheck_requests` | 確報比較依頼だけを処理せず、孤立した印へ進む |
-| `facade/` が読めない | `error: artifact root is not readable path: $RELAY_GATE_ARTIFACT_ROOT/facade` | 単位・確報比較依頼・孤立した印を処理しない |
+| `facade/`、または成果物ルート自体が読めない | `error: artifact root is not readable path: $RELAY_GATE_ARTIFACT_ROOT/facade` | 単位・確報比較依頼・孤立した印を処理しない |
+| 印の置き場 `hang-detector-notified/` が読めない | `error: notified mark dir is not readable path: $RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified` | 印は消さず、単位と確報比較依頼の処理は続ける |
 
 - **stderr**(`--verbose` のときだけ。単位の判定順に 1 単位 1 行):
   - `info: unit kept root_run_id=<run_id> reason=unfinished|within_retention|undeterminable`
@@ -117,6 +118,10 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 ## UC ロジック
 
 ### 処理の順序
+
+- 手順 4 で削除待ちの置き場を作れないときは、手順 5 以降を行わない(管理 DB に接続せず、`warn: management db is not configured ...` も出さない)
+- 管理 DB の 1 回の呼び出しは 300 秒で打ち切り、接続の失敗と同じに扱う。管理 DB が応答しないときに、定期ジョブが終わらなくなることを防ぐ
+
 
 1. 引数を検証する。
 2. housekeep.env と feature-flag.env を読み、保持日数と接続参照名を確定する。off で接続参照名が無い・空なら final-crosscheck.env の `FINAL_DB_CONN_REF` の有無も読み、接続参照名の要否を決める(要否の表)。`RELAY_GATE_ARTIFACT_ROOT` があることも確かめる。ここまでの失敗は終了コード 2 で、手順 3 以降を行わない(契約 housekeep.sh `processing_order` の手順 0)。検査は 引数 → housekeep.env → feature-flag.env → 接続参照名の要否(必要なときだけ final-crosscheck.env)→ `RELAY_GATE_ARTIFACT_ROOT` の順に行い、最初に設定エラーを見つけた段で止める(以降の段は検査しない)。
@@ -143,7 +148,7 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 | 対象 | 規則 |
 |---|---|
 | run ディレクトリ | 契約 `shared_rules.artifact_root_entries.run_dir_enumeration` に合う `facade/` 直下のディレクトリだけ。`.tmp` で終わる名前と run_id 形式に合わない名前は無視する。`facade/` が無ければ run ディレクトリ 0 件とする |
-| 管理 DB の実行 | parallel_runs の全行。あわせて slot_executions の全行と rapid_crosscheck_requests の全行の判定列を読む。1 日 1 回の起動で、行数は保持日数分に限られる |
+| 管理 DB の実行 | parallel_runs の全行。あわせて slot_executions の全行と rapid_crosscheck_requests の全行の判定列を読む。1 日 1 回の起動で、行数は保持日数分に限られる。run_id 形式に合わない run_id の行は扱わない(パスに使わない) |
 | 確報比較依頼 | status が SUCCEEDED / FAILED / ABORTED で completed_at < cutoff の行 |
 
 ### 実行の単位の組み立て(domain `build_run_units`)
@@ -176,6 +181,7 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 | 上記に当たらず、終端状態の行の completed_at に NULL がある | 判定できない(warn: run kept completed_at missing) |
 | 上記に当たらない | 終わっている。終了日時 = parallel_runs・slot_executions・rapid_crosscheck_requests の completed_at と、途中で消えた foreground の running.lock の更新時刻の最大 |
 
+- foreground の role は、slot_executions の mode が foreground の行で決める。その行が無ければ execution-spec.json の `slots` で決める
 - 途中で消えた foreground の行と parallel_runs の行は、completed_at が NULL でも判定できるものとする。DELETE の状態の条件にもこの実行の run_id を加える
 - slot_executions 行が 0 件の実行(速報比較依頼だけのリランで作られた run)は slot の条件を満たすものとする
 - rapid_crosscheck_requests 行が無い実行は依頼の条件を満たすものとする
@@ -215,6 +221,7 @@ stdout の 8 行と削除の失敗行は UC「成果物と管理 DB の履歴を
 | 管理 DB に接続しない(管理 DB を一切使わない設置) | 判定しない(接続参照名が無いことは、起動時の `warn: management db is not configured ...` で知らせる) |
 
 - `RAPID_CROSSCHECK_MODE=off` でも、確報クロスチェックを使う設置では接続参照名が必須のため、管理 DB に接続して同じ規則で判定する
+- 保持日数が大きく cutoff が西暦 1000 年より前になるときは、当てはまる依頼が無いものとして問い合わせない(管理 DB の日時として渡せない)
 
 ### バリデーション・冪等性・競合
 
@@ -329,7 +336,7 @@ Feature: 保持日数を過ぎた終了済みの実行と確報比較依頼を�
     And 管理 DB には接続しない
 
   Scenario: 管理 DB の判定は slot_executions を成果物より優先する
-    Given RAPID_CROSSCHECK_MODE=background で run_id=20260601T100000-JOB004-0a0b0c0d の green/exitcode.txt はあるが slot_executions の green が RUNNING のままである
+    Given RAPID_CROSSCHECK_MODE=background で housekeep.env に HOUSEKEEP_DB_CONN_REF=relay_gate_housekeep があり、run_id=20260601T100000-JOB004-0a0b0c0d の green/exitcode.txt はあるが slot_executions の green が RUNNING のままである
     When `housekeep.sh --verbose` を実行する
     Then stderr に "info: unit kept root_run_id=20260601T100000-JOB004-0a0b0c0d reason=unfinished" が出る
 
@@ -380,7 +387,7 @@ Feature: 保持日数を過ぎた終了済みの実行と確報比較依頼を�
     Then run ディレクトリと、hang-detector-notified/ のその run の印が無くなる
 
   Scenario Outline: 途中で消えた foreground の実行は running.lock の更新から保持日数を過ぎたら消す
-    Given RAPID_CROSSCHECK_MODE=background で、foreground に exitcode.txt も aborted.txt も無く、管理 DB の foreground の slot_executions と parallel_runs は RUNNING のままで、running.lock は更新から保持日数を過ぎていて <ロック>
+    Given RAPID_CROSSCHECK_MODE=background で housekeep.env に HOUSEKEEP_DB_CONN_REF=relay_gate_housekeep があり、foreground に exitcode.txt も aborted.txt も無く、管理 DB の foreground の slot_executions と parallel_runs は RUNNING のままで、running.lock は更新から保持日数を過ぎていて <ロック>
     When `housekeep.sh` を実行する
     Then その実行の成果物・管理 DB の行・印は <結果>
 

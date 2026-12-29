@@ -7,7 +7,7 @@ A strangler-facade execution gateway for running a legacy (blue) and a new (gree
 
 [日本語 README](README.ja.md) — Internal documentation (`docs/`, code comments) is written in Japanese.
 
-> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests, records for dropped SSH connections), the configuration check, the patrol that finds anomalies (`hang-detector.sh`, except the checks on rapid cross-check requests and the monitoring records), and the anomaly list (`list-anomalies.sh`) are implemented. Cross-checks, the abort and rerun commands, and optional containers are specified but not implemented yet.
+> **Status**: Specification phase complete; implementation is in progress (spec-driven, tests-first — the CI test gates stay red until each use case is implemented). The production path (the `relay-gate.sh` entry point, the facade, the standard runner, stop requests, records for dropped SSH connections), the configuration check, the patrol that finds anomalies (`hang-detector.sh`, except the checks on rapid cross-check requests and the monitoring records), the anomaly list (`list-anomalies.sh`), and the cleanup of old records (`housekeep.sh`) are implemented. Cross-checks, the abort and rerun commands, and optional containers are specified but not implemented yet.
 
 ## Overview
 
@@ -27,6 +27,7 @@ RelayGate targets air-gapped, on-premises Linux environments. It is built around
 - **Two-stage verification** — asynchronous per-job rapid cross-checks for investigation, plus daily full-volume final cross-checks as the formal release evidence
 - **Patrol without side effects** — a periodic detector alerts on stuck or failed background runs and on production-side anomalies (lost receiver, vanished run, unknown result, unconfirmed stop); it never aborts or reruns anything automatically
 - **Anomaly list** — `list-anomalies.sh` shows unresolved anomalies, whether the job is still running, and its real exit code, even while the management database is down
+- **Housekeeping** — a daily job (`housekeep.sh`) deletes the artifacts and database rows of finished runs after a retention period (90 days by default); unfinished runs are never deleted
 - **Traceable reruns** — background reruns reuse the original frozen `execution-spec.json` and chain `run_id` → `parent_run_id` for a full audit trail
 - **Containers are optional** — the default is to run directly on the host; running in containers (Podman, Docker, and the like) can be selected by configuration, with a small first process (`entrypoint.sh`) and an image-building guide
 
@@ -51,7 +52,7 @@ flowchart LR
 
 ## Getting Started
 
-The runtime is only partly implemented: the production path (`relay-gate.sh`, the facade, the standard runner), the configuration check, the patrol that finds anomalies, and the anomaly list exist; cross-checks, and the other operations commands do not yet. What you can do today is explore the full specification set:
+The runtime is only partly implemented: the production path (`relay-gate.sh`, the facade, the standard runner), the configuration check, the patrol that finds anomalies, the anomaly list, and the cleanup of old records exist; cross-checks and the other operations commands do not yet. What you can do today is explore the full specification set:
 
 ```bash
 git clone https://github.com/suwa-sh/relay-gate.git
