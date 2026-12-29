@@ -907,6 +907,10 @@ After(function () {
       // 既に終わっている
     }
   }
+  // 合図を待ったままの実装(SSH 先の代わりで動くものを含む)。この Scenario の一時ディレクトリの名前を持つものに限る
+  if (this.workDir) {
+    spawnSync('pkill', ['-KILL', '-f', '--', `${this.workDir}/impl-bin/`]);
+  }
   if (this.readOnlyDir && fs.existsSync(this.readOnlyDir)) {
     fs.chmodSync(this.readOnlyDir, 0o755);
   }
