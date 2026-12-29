@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261229_152953_feedback_ssh_disconnect_impl`(design 無しモード。UI 画面なし。2026-12-29: SSH が切れたときの記録と結果不明の返し方の実装で見つかった食い違い 1 件と、書かれていなかった値の反映。1 つ前は `20261229_151304_feedback_production_path_impl`)。UC 36 件 / BUC 8 件。
+> 最新イベント: `20261229_154211_feedback_list_anomalies_impl`(design 無しモード。UI 画面なし。2026-12-29: 異常の一覧(list-anomalies.sh)の実装で見つかった食い違い 1 件と、書かれていなかった決まりの反映。1 つ前は `20261229_152953_feedback_ssh_disconnect_impl`)。UC 36 件 / BUC 8 件。
 
 ## UC 仕様
 
@@ -40,7 +40,7 @@
 | 適用構成業務 | 適用構成定義フロー | [slot ごとのジョブマップを定義する](適用構成業務/適用構成定義フロー/slot ごとのジョブマップを定義する/spec.md) | 0 | 無 | 20261123_201000_feedback_impl_feedback_7c41c7cd |
 | 適用構成業務 | 適用構成定義フロー | [クロスチェックのジョブマップと比較定義を定義する](適用構成業務/適用構成定義フロー/クロスチェックのジョブマップと比較定義を定義する/spec.md) | 0 | 無 | 20261110_153000_feedback_impl_feedback_dcd8234d |
 | 適用構成業務 | 適用構成定義フロー | [切り替えた運用モードで業務ジョブを実行する](適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
-| 実行監視業務 | background 実行監視フロー | [片付いていない異常を一覧で見る](実行監視業務/background 実行監視フロー/片付いていない異常を一覧で見る/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
+| 実行監視業務 | background 実行監視フロー | [片付いていない異常を一覧で見る](実行監視業務/background 実行監視フロー/片付いていない異常を一覧で見る/spec.md) | 0 | 無 | 20261229_154211_feedback_list_anomalies_impl |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [コンテナで業務ジョブを見届ける](実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/spec.md) | 0 | 無 | 20261229_130141_feedback_production_first_policy |
 
 ## BUC 仕様

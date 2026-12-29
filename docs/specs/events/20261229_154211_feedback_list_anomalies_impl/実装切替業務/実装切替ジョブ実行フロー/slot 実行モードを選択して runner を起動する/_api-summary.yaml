@@ -1,0 +1,67 @@
+uc: "slot 実行モードを選択して runner を起動する"
+business: "実装切替業務"
+buc: "実装切替ジョブ実行フロー"
+paths: []
+x_cli_commands:
+  - name: "facade.sh"
+    tier: "tier-facade"
+    role: "defines"
+    synopsis: "facade.sh [--run-id <run_id>] [--only foreground|background] JOB_ID [PARAM...]"
+    invoked_by: "relay-gate.sh(業務ジョブの入口)、またはコンテナの番人(entrypoint.sh)。ジョブスケジューラと運用者は直接呼ばない(テストで部品として単独で動かすときを除く)"
+    args:
+      - name: "JOB_ID"
+        type: "string"
+        required: true
+        description: "業務ジョブ識別子。英数字・アンダースコア・ハイフンのみ"
+      - name: "PARAM..."
+        type: "string[]"
+        required: false
+        description: "追加引数。順序を変えずに runner へ -- の後ろに渡す"
+    options:
+      - name: "--run-id"
+        type: "string"
+        required: false
+        description: "relay-gate.sh が発行した run_id。形式と JOB_ID の一致を検証する。無ければ facade が発行する(部品として単独で動かすとき)"
+      - name: "--only"
+        type: "enum"
+        required: false
+        description: "foreground は本番だけ、background は検証の受け持ちだけを動かす(--run-id が必須)。無ければ本番を起動した後で検証の受け持ちを切り離して起動する"
+      - name: "--help"
+        type: "boolean"
+        required: false
+        default: "false"
+        description: "使い方を stdout に出して終了コード 0"
+      - name: "--verbose"
+        type: "boolean"
+        required: false
+        default: "false"
+        description: "info を実行ログに出す(stderr には出さない)"
+    stdin: "なし"
+    stdout: "facade 自身は出力しない。foreground slot の stdout.log を無加工で中継する(UC: foreground slot の結果をジョブスケジューラへ中継する)"
+    stderr: "本番に必要な検証・実行エラーのみ error: 1 行(+ hint: 1 行)。本番に必要な設定の違反が 2 つ以上あるときは、検証コマンドの error 行の順で最初の違反の 1 行(+ hint)だけを出す。検証に必要な設定の違反は foreground を止めず、実行ログと異常の一覧に残す(CLI 契約 facade.sh の config_violation_report)。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す"
+    exit_codes:
+      - code: "foreground の exitcode.txt の値"
+        meaning: "foreground slot の終了コードをそのまま中継する"
+      - code: 2
+        meaning: "JOB_ID 欠落・形式不正 / --run-id・--only の不正 / mode 列挙外 / foreground slot がちょうど 1 つでない / foreground slot の実装版・runner の不備 / feature flag ファイルなし。background slot の不備、RAPID_CROSSCHECK_MODE の列挙外、速報クロスチェックの実体や rapid-crosscheck.env の不備は foreground を止めない(--only background では 2)"
+      - code: 6
+        meaning: "foreground の runner 起動失敗、run_id 発行失敗。管理 DB の書き込み失敗と background の起動失敗は検証の受け持ちの中だけの失敗とし、終了コードに反映しない"
+      - code: "6(結果不明 / 停止未確認)"
+        meaning: "結果不明 / 停止未確認(区別の正本は標準エラーの最後の状態行)"
+      - code: "6(中断)"
+        meaning: "中断して停止を確かめた(TERM / INT)"
+  - name: "$BLUE_RUNNER / $GREEN_RUNNER"
+    tier: "tier-facade"
+    role: "uses"
+    synopsis: "<runner> --run-id <run_id> --job-id <JOB_ID> --role blue|green --mode foreground|background [--execution-spec <path>] [--help] -- [PARAM...]"
+    invoked_by: "facade.sh(foreground)と検証の受け持ち(background)の内部呼び出し。環境変数 RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR / RAPID_CROSSCHECK_MODE(foreground の runner には off を渡す)に加え、background で off 以外なら RAPID_CROSSCHECK_RUNNER、通常起動なら自 slot の BLUE_IMPL / GREEN_IMPL と、自 slot のジョブマップの場所 BLUE_JOB_MAP_CSV / GREEN_JOB_MAP_CSV を渡す"
+    args: []
+    options: []
+    stdin: "なし"
+    stdout: "runner は stdout に出さない(成果物ファイルへ出力)"
+    stderr: "runner は stderr に出さない(stderr.log へ出力)"
+    exit_codes:
+      - code: "exitcode.txt と一致"
+        meaning: "契約は UC「slot runner の実体スクリプトを割り当てる」が定義する"
+async_events: []
+schemas: []

@@ -37,7 +37,8 @@
 | rerun | 業務ジョブを再実行してよいか(yes / check / wait / `-`)。本番に関わる異常で process が running なら wait |
 | next | 次に使うコマンドか確認先 |
 
-- **見分け方**: process と exit_code の組で見る。running と `-` は動いている、stopped と 0 は成功していた、stopped と 0 以外は失敗していた、stopped と `-` は中止した、unknown を含む行は実行先で確かめる\n- **並び順**: level=error を先にし、同じ level では detected_at の古い順、同じ日時では run_id、role の昇順
+- **見分け方**: process と exit_code の組で見る。running と `-` は動いている、stopped と 0 は成功していた、stopped と 0 以外は失敗していた、stopped と `-` は中止した、unknown を含む行は実行先で確かめる
+- **並び順**: level=error を先にし、同じ level では detected_at の古い順、同じ日時では run_id、role の昇順
 - **stderr**: `warn: hang-detector has never run`(見回りが一度も無い)、`error: artifact root is not readable path: ...`、`error: notified mark invalid run_id=... role=... path: ...`(その印を飛ばして続ける)、`warn: process not confirmed host=... reason=<connect\|limit>`(つながらない、または時間切れの接続先ごとに 1 行。終了コードは変えない)
 - **終了コード**:
 
@@ -52,10 +53,12 @@
 - **読む範囲**: `hang-detector-notified/` の印と、印が指す run の成果物だけを読む。すべての run は走査しない
 - **片付いた判定**: spec.md の計算ルール「片付いたとみなす条件」のとおり。7 日と 1 日は、印の更新日時から数える
 - **process の決め方**: 契約 `list-anomalies.sh` の notes のとおり。終わった記録(aborted.txt、outcome.txt の無い exitcode.txt、impl-exitcode.txt、SETTLED の印)があれば接続しない。無ければ、手元は `shared_rules.local_record.alive_check`、SSH 先は `shared_rules.remote_record.alive_check` で確かめる
-- **exit_code の決め方**: outcome.txt の無い exitcode.txt、impl-exitcode.txt、SETTLED の印の値、SSH 先の記録の exitcode の順に見る。SSH 先の分は、process を確かめる同じ 1 回の接続で読む
+- **exit_code の決め方**: outcome.txt の無い exitcode.txt、impl-exitcode.txt、SETTLED の印の値、SSH 先の記録の exitcode の順に見る。中止した実行(aborted.txt があり、outcome.txt の無い exitcode.txt が無い)は、止めたときの終了コード(143 など)が記録にあっても `-` とする。SSH 先の分は、process を確かめる同じ 1 回の接続で読む
 - **待ち時間**: 確かめるのは出力する行だけ。SSH は接続先ごとに 1 回で、その接続先の実行をまとめて調べる。接続先どうしは同時に 8 まで調べ、`BatchMode=yes`、`ConnectTimeout=5`、全体 10 秒で打ち切る(値は仮置き)。つながらない・打ち切った行は process も exit_code も unknown とする
+- **foreground の role**: 本番に関わる異常の role は、running.lock の中身、無ければ execution-spec.json の mode=foreground の slot で決める。どちらも分からなければ `-` とし、process と exit_code は unknown とする
+- **リランの成功**: 「その slot のリランが成功したとき」に外す処理は、background-rerun.sh を作る段で加える(リラン先の run を、すべての run を走査せずに見つける方法をまだ決めていないため)。それまでは、検証側の異常は中止・印の COMPLETED・ハウスキープでだけ外れる
 - **変えないもの**: 結果が分かっても、続報の印や成果物を書かない(書くのは見回り)。シグナルを送らない。接続先の記録も消さない
-- **next の決め方**: result-unknown / run-vanished は実装の実行先(SSH 先のホスト名。手元なら `localhost`)、stop-unconfirmed は `abort-<role>.sh`、receiver-lost は実行中なら終了を待ち、終わっていれば成果物を確かめる、検証側は `abort-<role>.sh` か background のリラン、verification-not-started は設定の確認(`validate-config.sh`)、compare-missing は比較の補い方(comparison-skipped.txt がある run は補えないので `-`)、management-db-unavailable は管理 DB の確認
+- **next の決め方**: result-unknown / run-vanished は実装の実行先(SSH 先のホスト名。手元なら `localhost`、分からなければ `-`)、stop-unconfirmed は `abort-<role>.sh`、receiver-lost は実行中なら `wait`(終了を待つ)、それ以外は確かめる成果物のディレクトリ、hang-suspected と、結果不明・停止未確認のままの background-exec-error は `abort-<role>.sh`、ほかの background-exec-error と rapid-crosscheck-error は `background-rerun.sh`、verification-not-started は設定の確認(`validate-config.sh`)、compare-missing は `background-rerun.sh`(comparison-skipped.txt がある run は補えないので `-`)、management-db-unavailable は `management-db`(管理 DB の確認)
 - **冪等性**: 読み取りだけ。何度実行しても、成果物とプロセスの状態が同じなら同じ一覧になる
 - **実行ログ**: 残さない(読み取りだけのため)
 
@@ -66,7 +69,7 @@ RDB テーブルは触らない(`tables: []`)。
 | ファイル | 操作 | 説明 |
 |---|---|---|
 | `hang-detector-notified/<run_id>.<role>` / `<run_id>.foreground.<kind>` / `<run_id>.<role>.verification-not-started` / `<run_id>.run.compare-missing` / `management-db` | 参照 | 知らせた異常 |
-| `hang-detector-last-run.txt` | 参照 | 最後に見回った日時 |
+| `hang-detector-last-run.txt` | 参照 | 最後に見回った日時(ローカル時刻の `YYYY-MM-DDThh:mm:ss` 1 行。この形で読めなければ、一度も見回っていないとみなす) |
 | `facade/<run_id>/` の `execution-spec.json` / `received.txt`、`<role>/` の `outcome.txt` / `exitcode.txt` / `aborted.txt` | 参照 | 片付いたかどうかの判定 |
 | `facade/<run_id>/running.lock`、`<role>/` の `impl-process.txt` / `impl-exitcode.txt`、SSH 先の `.relay-gate/<run_id>/<role>/` の `pid` / `exitcode` | 参照 | 業務処理が動いているかと終了コードの確認。running.lock は待たずに共有ロックを試してすぐに放す |
 

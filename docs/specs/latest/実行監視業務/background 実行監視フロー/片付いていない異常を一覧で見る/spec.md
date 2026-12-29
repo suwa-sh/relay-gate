@@ -69,7 +69,7 @@ sequenceDiagram
 
 | 計算名 | 入力情報 | 計算式/ロジック | 出力情報 | 適用 tier |
 |--------|---------|---------------|---------|----------|
-| 片付いたとみなす条件 | 通知済みの印、run の状態 | receiver-lost は知らせてから 7 日たったとき。run-vanished / result-unknown / stop-unconfirmed は、中止されたとき、または見回りが終了コードを確かめて続報を出してから 7 日たったとき(7 日は仮置き。契約 `foreground_kinds.list_removed`)。終了コードが分かっただけでは外さない。後の起動でも外さない。どれにも当たらなければ、ハウスキープが実行を消すまで残る。verification-not-started / compare-missing は、知らせてから 1 日たったとき(やり直す操作が無いため)。ほかの検証側の異常は、その slot のリランが成功したとき、中止されたとき、または印が COMPLETED になったとき。管理 DB の停止は回復したとき | 一覧に出すかどうか(--all はすべて出す) | tier-ops |
+| 片付いたとみなす条件 | 通知済みの印、run の状態 | receiver-lost は中止されたとき、または知らせてから 7 日たったとき。run-vanished / result-unknown / stop-unconfirmed は、中止されたとき、または見回りが終了コードを確かめて続報を出してから 7 日たったとき(7 日は仮置き。契約 `foreground_kinds.list_removed`)。終了コードが分かっただけでは外さない。後の起動でも外さない。どれにも当たらなければ、ハウスキープが実行を消すまで残る。verification-not-started / compare-missing は、知らせてから 1 日たったとき(やり直す操作が無いため)。ほかの検証側の異常は、その slot のリランが成功したとき、中止されたとき、または印が COMPLETED になったとき。管理 DB の停止は回復したとき | 一覧に出すかどうか(--all はすべて出す) | tier-ops |
 | 業務処理が動いているか | 実装の記録(手元 / SSH 先)、終了の記録 | 終わった記録があれば接続せずに stopped。無ければプロセスを確かめ、running / stopped。つながらない、時間切れ、記録が無いときは unknown。業務処理の起動に当たらない異常は `-`(契約 `list-anomalies.sh` の notes) | process の列 | tier-ops |
 | 業務処理の終了コード | 実装の記録(手元 / SSH 先)、終了の記録、続報の印 | 実装が返した終了コードの数値。まだ動いているとき、中止したとき、業務処理の起動に当たらない異常は `-`。記録が無い、つながらない、時間切れのときは unknown。結果不明・停止未確認で relay-gate が付けた 6 は使わない(契約 `list-anomalies.sh` の notes) | exit_code の列 | tier-ops |
 | 再実行の可否 | kind、process | 本番に関わる異常は、process が running なら wait(実行中)、それ以外は check(結果を確かめてから決める)、receiver-lost は wait(実行中)または結果しだい、検証側の異常は `-`(業務ジョブの再実行には関係しない) | rerun の列 | tier-ops |

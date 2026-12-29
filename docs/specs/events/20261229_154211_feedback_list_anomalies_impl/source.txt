@@ -1,0 +1,12 @@
+Spec 差分更新(design 無しモード。異常の一覧(list-anomalies.sh)を実装したときに見つかった、食い違い 1 件と書かれていなかった決まりの反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない。
+
+previous_event_ref: 20261229_152953_feedback_ssh_disconnect_impl
+
+- UC「片付いていない異常を一覧で見る」の spec.md: receiver-lost も中止されたときに一覧から外す。CLI 契約 foreground_kinds.list_removed と食い違っていたため。
+- 同 UC の tier-ops.md と CLI 契約: 中止した実行の exit_code は、止めたときの値(143 など)が記録にあっても `-` とする。
+- 同 UC の tier-ops.md: next の列に出す値、foreground の role の決め方を書いた。
+- 同 UC の tier-ops.md: リランの成功で一覧から外す処理は、background-rerun.sh を作る段で加える(リラン先の見つけ方が未決のため)と書いた。
+- CLI 契約 commands[list-anomalies.sh]: 最後に見回った日時のファイルの形と、確かめられない理由(connect / limit)の分け方を書いた。
+
+変更要求の番号と packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
+元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。
