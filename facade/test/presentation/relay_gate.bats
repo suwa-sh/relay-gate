@@ -225,6 +225,31 @@ EOF
 	! grep -q type=image "$CALLS/podman.foreground"
 }
 
+@test "relay_gate_コンテナで停止に時間がかかる場合_操作コマンドへのTERMは1回だけにしコンテナへ送り直すこと" {
+	# Arrange: 操作コマンドの代わり。Docker と同じく、TERM を 3 回受けると自分だけ 1 で終わる。止まるまでに 5 秒かかる
+	write_podman '[ "$1" = run ] || { printf "%s\n" "$*" >>"$CALLS/podman.other"; exit 0; }
+'"$STARTED"'
+count=0
+trap '\''count=$((count + 1)); [ "$count" -lt 3 ] || exit 1'\'' TERM
+while [ "$count" -eq 0 ]; do sleep 0.1; done
+for ((i = 0; i < 50; i++)); do sleep 0.1; done
+echo x >"$blue/aborted.txt"
+exit 6'
+	write_container_env
+	# Act
+	"$LAUNCHER_DIR/relay-gate.sh" JOB001 2>/dev/null &
+	local launcher=$! status=0 i
+	for ((i = 0; i < 100; i++)); do
+		compgen -G "$RELAY_GATE_ARTIFACT_ROOT/facade/*/blue/started-at.txt" >/dev/null && break
+		sleep 0.1
+	done
+	kill -TERM "$launcher"
+	wait "$launcher" || status=$?
+	# Assert
+	[ "$status" -eq 6 ]
+	grep -qx "kill --signal=TERM relay-gate-$(ls "$RELAY_GATE_ARTIFACT_ROOT/facade")" "$CALLS/podman.other"
+}
+
 @test "relay_gate_コンテナを作れない場合_状態行を出して6で終わりrunディレクトリを残さないこと" {
 	# Arrange
 	write_podman '[ "$1" = run ] || exit 0; echo "Error: no such image" >&2; exit 125'

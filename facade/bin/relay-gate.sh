@@ -349,17 +349,21 @@ if [[ ! "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9_-]*$ ]]; then
 fi
 
 # TERM / INT は本番へ渡す。HUP では止めない(無視にすると子へ引き継がれるため、空の処理にする)
-# 引数なし。コンテナでは、番人がシグナルを受ける準備を終える前に届いた TERM が無視されるため、少し後に送り直す
+# 引数なし。コンテナでは、番人がシグナルを受ける準備を終える前に届いた TERM が無視されるため、少し後に送り直す。
+# 送り直す先は、操作コマンドではなくコンテナにする(Docker の操作コマンドは、シグナルを 3 回受けると自分だけ先に終わる)
 stop_foreground() {
   stopping=true
   [ -n "$facade_pid" ] || return 0
-  kill -TERM "$facade_pid" 2>/dev/null || true
-  if [ -n "$container" ] && [ -z "$resender" ]; then
+  if [ -z "$container" ]; then
+    kill -TERM "$facade_pid" 2>/dev/null || true
+  elif [ -z "$resender" ]; then
+    kill -TERM "$facade_pid" 2>/dev/null || true
     (
       trap - TERM INT
       for _ in 1 2 3; do
         sleep 2
-        kill -TERM "$facade_pid" 2>/dev/null || exit 0
+        kill -0 "$facade_pid" 2>/dev/null || exit 0
+        "$launch_with" kill --signal=TERM "$container" || true
       done
     ) >/dev/null 2>&1 9>&- &
     resender=$!
