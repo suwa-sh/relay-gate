@@ -45,10 +45,10 @@ env_file_load() {
     ENV_FILE_ERRORS=("error: config file is not readable path: $ENV_FILE_SHOWN")
     return 1
   fi
-  mapfile -t nul < <(grep -naP '\x00' "$1" | cut -d: -f1)
+  mapfile -t nul < <(LC_ALL=C grep -naP '\x00' "$1" | cut -d: -f1)
   env_file_add_errors "nul byte is not allowed" ${nul[@]+"${nul[@]}"}
   [ "${#ENV_FILE_ERRORS[@]}" -eq 0 ] || return 1
-  mapfile -t encoding < <(grep -navxP "(?:$ENV_FILE_UTF8)*+" "$1" | cut -d: -f1)
+  mapfile -t encoding < <(LC_ALL=C grep -navxP "(?:$ENV_FILE_UTF8)*+" "$1" | cut -d: -f1)
   env_file_add_errors "encoding is not utf-8" ${encoding[@]+"${encoding[@]}"}
   [ "${#ENV_FILE_ERRORS[@]}" -eq 0 ] || return 1
   text="$(<"$1")"
