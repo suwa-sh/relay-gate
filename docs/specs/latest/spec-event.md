@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20261230_050000_feedback_background_order_minimal |
-| Created At | 2026-12-30T05:00:00Z |
-| Source | Spec 差分更新(design 無しモード。検証側(background)の順番の制御を必要最小限にする。REQ-018 の書き直し) |
+| Event ID | 20261230_140000_feedback_container_environment |
+| Created At | 2026-12-30T14:00:00Z |
+| Source | Spec 差分更新(design 無しモード。SELinux と NFS の前提を契約に書き、コンテナでの停止の送り直しの先をコンテナに変える) |
 | UC 総数 | 36 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |

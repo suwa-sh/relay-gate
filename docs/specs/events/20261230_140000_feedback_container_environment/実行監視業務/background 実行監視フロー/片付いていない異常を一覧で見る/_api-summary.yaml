@@ -1,0 +1,36 @@
+uc: "片付いていない異常を一覧で見る"
+business: "実行監視業務"
+buc: "background 実行監視フロー"
+paths: []
+x_cli_commands:
+  - name: "list-anomalies.sh"
+    tier: "tier-ops"
+    role: "defines"
+    synopsis: "list-anomalies.sh [--all] [--limit N] [--help]"
+    invoked_by: "運用者(直接起動)"
+    args: []
+    options:
+      - name: "--all"
+        type: "boolean"
+        required: false
+        description: "片付いた異常も出す"
+      - name: "--limit"
+        type: "integer"
+        required: false
+        description: "異常の行数の上限(1 以上)。無ければすべて出す"
+      - name: "--help"
+        type: "boolean"
+        required: false
+        description: "使い方を stdout に出して終了コード 0"
+    stdin: "なし"
+    stdout: "1 行目に last_patrol_at=<最後に見回った日時。一度も無ければ ->。2 行目に列名、続けて TSV: kind, level, run_id, role, job_id, detected_at, process, exit_code, rerun, next"
+    stderr: "error: artifact root is not readable path: ...(6)/ warn: hang-detector has never run / warn: process not confirmed host=<接続先> reason=<connect|limit>"
+    exit_codes:
+      - code: 0
+        meaning: "一覧を出した(0 件でも 0)"
+      - code: 2
+        meaning: "--limit が正の整数でない / 未知のオプション"
+      - code: 6
+        meaning: "成果物の置き場を読めない"
+async_events: []
+schemas: []

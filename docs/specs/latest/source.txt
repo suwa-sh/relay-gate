@@ -1,11 +1,15 @@
-Spec 差分更新(design 無しモード。検証側(background)の順番の制御を必要最小限にする。REQ-018 の書き直し)。
+Spec 差分更新(design 無しモード。SELinux と NFS の前提を契約に書き、コンテナでの停止の送り直しの先をコンテナに変える)。
 
-previous_event_ref: 20261230_040000_feedback_background_order
+previous_event_ref: 20261230_050000_feedback_background_order_minimal
 
-- 検証側の順番の制御(REQ-018、CLI 契約 shared_rules.background_order)を、必要最小限まで小さくした。利用者決定(2026-12-30。単純に保つことを原則とする)。
-- 検証側の依存の定義(job-order.csv)と validate-config.sh --job-order をやめた。前の検証側が失敗しても、上限まで終わらなくても、次の検証側は必ず起動し、成功しなかった前の実行を記録に残す。
-- 起動しなかった検証側の特別なリラン(いまのジョブマップで解決)と、待っている検証側だけの中止をやめた。やり直しは、前のジョブから順に通常のリランで行う。
-- 残したもの: 前の検証側を待つことと上限、待っている間は異常として知らせないこと、速報比較結果の predecessors_failed、確報が検証側の終わりを待つこと、BACKGROUND_ORDER=off。
+- spec-decision-052 の 6(SELinux は未確認)を、spec-decision-061 で置き換えた。SELinux が有効なサーバーでコンテナを使うときは、マウントする場所にコンテナ用のラベルが付いていることを前提とする。
+- 成果物の置き場を複数のサーバーで共有してよいことと、NFS では lookupcache=positive でマウントする前提を、CLI 契約 shared_rules.artifact_root_entries(shared_between_servers / selinux)に書いた。
+- relay-gate の動きは変えていない(ラベルもマウントの設定も、付けず、確かめない)。要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
+- 確かめた環境: AlmaLinux 9(SELinux Enforcing、rootless の Podman 5.8)、NFS 4.2 の 2 台。Docker と、NFS 以外の共有ファイルシステムは確かめていない。
+- CLI 契約 commands の relay-gate.sh 手順 4: コンテナでの停止の送り直しの先を、操作コマンドからコンテナに変えた。操作コマンドへ TERM を送るのは最初の 1 回だけにする。
+- 理由: Docker の操作コマンドは、シグナルを 3 回受けると本番のコンテナを残して自分だけ 1 で終わる。中断に 4 秒以上かかると、relay-gate.sh が 6 ではなく 1 を返し、本番が止まる前に終わっていた(2026-12-30 に Docker 29.10.2 で確認。Podman では起きない)。
+- 要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
+- SELinux の前提(spec-decision-061、契約 shared_rules.artifact_root_entries.selinux)に、Docker(selinux-enabled を有効にした設定)でも確かめたことを書いた。
 
-変更要求の番号は CR-BO-002(利用者決定 2026-12-30)。packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
+変更要求の番号は無い(利用者決定 2026-12-30。確かめた結果を仕様に戻す。停止の送り直しは、Docker での確認で見つけた不具合の修正)。packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
 元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。

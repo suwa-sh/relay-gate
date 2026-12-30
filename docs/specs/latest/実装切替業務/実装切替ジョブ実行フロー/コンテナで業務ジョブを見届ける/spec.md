@@ -10,6 +10,7 @@ facade だけが異常終了しても、本番を最後まで待ち、本当の�
 停止の要求(TERM / INT)は停止処理へつなぎ、端末の切断(HUP)では実行を続ける。
 番人はコンテナの操作コマンドを呼ばない。
 relay-gate が使うコマンドの一覧と確認の行は、イメージ作成ガイドと Containerfile のテンプレートに載せる(契約 `runtime_prerequisites.required_commands`)。
+SELinux が有効なサーバーでは、マウントする場所にコンテナ用のラベルが付いていることを前提とする(契約 `shared_rules.artifact_root_entries.selinux`、spec-decision-061)。
 
 ## データフロー
 

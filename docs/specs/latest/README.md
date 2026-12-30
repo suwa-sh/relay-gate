@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261230_050000_feedback_background_order_minimal`(design 無しモード。UI 画面なし。2026-12-30: 検証側(background)の順番の制御を必要最小限にした。REQ-018。1 つ前は `20261230_040000_feedback_background_order`)。UC 36 件 / BUC 8 件。
+> 最新イベント: `20261230_140000_feedback_container_environment`(design 無しモード。UI 画面なし。2026-12-30: SELinux と NFS の前提を契約に書き、コンテナでの停止の送り直しの先をコンテナに変えた。spec-decision-061。1 つ前は `20261230_050000_feedback_background_order_minimal`)。UC 36 件 / BUC 8 件。
 
 ## UC 仕様
 

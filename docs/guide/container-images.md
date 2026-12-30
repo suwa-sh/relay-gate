@@ -40,7 +40,7 @@ flowchart LR
 - 本番のコンテナの最初のプロセス(`entrypoint.sh`)は、中の `facade.sh` が落ちても業務処理の終わりを待ち、本当の終了コードを返します
 - 業務処理が終わるとコンテナも終わるので、業務処理が後に残した常駐プロセスは一緒に止まります
 
-重ねて起動するには、Docker なら 28.0 以降と containerd image store が必要です。Podman 4.9.3 と Docker 29.10.2 で動作を確かめています。SELinux が有効な環境では確かめていません。
+重ねて起動するには、Docker なら 28.0 以降と containerd image store が必要です。Podman 4.9.3 と Docker 29.10.2 で動作を確かめています。SELinux が有効なサーバー(AlmaLinux 9。rootless の Podman 5.8 と、`selinux-enabled` を有効にした Docker 29.10.2)でも確かめています。このときは、[マウントする場所にラベルを付けます](#selinux-が有効なサーバー)。
 
 ## 3. イメージを作る
 
@@ -109,6 +109,19 @@ CONTAINER_ARGS_FILE=/srv/relay-gate/container-args
 - 成果物と実行ログの場所は、必ずサーバーのディレクトリにします。コンテナの中だけに書くと、終わったときに消えます
 - コンテナの中の利用者が、成果物と実行ログの場所に書けるようにします。サーバー側の `relay-gate.sh` と見回りも同じファイルを読むので、同じ利用者で動かすのが確実です。Docker では `--user=<uid>:<gid>` を足します
 - サーバーの環境変数は、書いたものだけがコンテナに渡ります
+
+### SELinux が有効なサーバー
+
+SELinux が有効(Enforcing)なサーバーでは、マウントした場所にコンテナ用のラベルが無いと、コンテナの中から読み書きできません。**本番も `error: config file not found` で起動せず、終了コード 2 で終わります。** 設定、成果物、実行ログの 3 つの場所と、`CONTAINER_ARGS_FILE` でマウントする場所に、ラベルを付けます。
+
+```sh
+chcon -R -t container_file_t /srv/relay-gate/config /srv/relay-gate/var /srv/relay-gate/log
+```
+
+- 中に後から作られるファイルは、同じラベルを引き継ぎます
+- ディレクトリを作り直すとラベルは消えます。残したいときは `semanage fcontext` で決まりを登録し、`restorecon -R` で付け直します
+- 付けたら、スモークテストで 1 ジョブ動かして確かめます
+- Docker は、デーモンの設定 `selinux-enabled` が無効(既定)なら、コンテナが SELinux の制限を受けないので、ラベルが無くても動きます。有効にしているときは、Podman と同じくラベルが要ります
 
 ## 6. 運用の決まり
 
