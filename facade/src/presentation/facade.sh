@@ -172,7 +172,7 @@ facade_main() {
 
 # 予期しない終了(未定義の変数の参照など)を 6 に変える(契約 exit_code_notes。1 は使わない)
 FACADE_FINISHED=false
-# shellcheck disable=SC2317  # trap から呼ばれる
+# shellcheck disable=SC2317,SC2329  # trap から呼ばれる
 facade_on_exit() {
   if [ "$FACADE_FINISHED" = false ] && [ "$1" -ne "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR" ]; then
     execution_log_write "${LAUNCH_SLOTS_RUN_ID:-$EXECUTION_LOG_NO_RUN_ID}" ERROR "unexpected exit exit_code=$1" || true
