@@ -69,6 +69,7 @@ less docs/README.md
 | ドキュメント | 要約 |
 |---|---|
 | [`docs/README.md`](docs/README.md) | 全仕様成果物(USDM / RDRA / NFR / アーキテクチャ / インフラ / デザイン / 仕様)の自動生成ナビゲーション |
+| [`docs/guide/job-selection.md`](docs/guide/job-selection.md) | 利用者マニュアル: relay-gate 経由にするジョブの選び方と、本番が入力を片づけるときの扱い |
 | [`docs/guide/rapid-crosscheck.md`](docs/guide/rapid-crosscheck.md) | 利用者マニュアル: 速報クロスチェックの設定、比較ツールの決まり、worker の動かし方、結果の見方 |
 | [`docs/guide/final-crosscheck.md`](docs/guide/final-crosscheck.md) | 利用者マニュアル: リリースの判断に使う日次の確報クロスチェックの設定、動かし方、結果の読み方 |
 | [`docs/guide/background-order.md`](docs/guide/background-order.md) | 利用者マニュアル: 検証側の順番。本番の実績に合わせるしくみと、前の検証側が失敗したときの扱い |

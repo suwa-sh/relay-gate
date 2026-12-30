@@ -69,6 +69,7 @@ RelayGate needs `bash`, `flock`, `setsid`, and common core utilities on the serv
 | Document | Summary |
 |---|---|
 | [`docs/README.md`](docs/README.md) | Auto-generated navigation over all specification artifacts (USDM / RDRA / NFR / architecture / infra / specs) |
+| [`docs/guide/job-selection.md`](docs/guide/job-selection.md) | User manual (Japanese): which scheduler jobs to launch through RelayGate, and how to handle inputs that production removes |
 | [`docs/guide/rapid-crosscheck.md`](docs/guide/rapid-crosscheck.md) | User manual (Japanese): setting up rapid cross-checks, writing the comparison tool, running the worker, and reading the results |
 | [`docs/guide/final-crosscheck.md`](docs/guide/final-crosscheck.md) | User manual (Japanese): setting up the daily full cross-check used for release decisions, and reading its results |
 | [`docs/guide/background-order.md`](docs/guide/background-order.md) | User manual (Japanese): how the verification side follows the production order, and what to do when a predecessor fails |
