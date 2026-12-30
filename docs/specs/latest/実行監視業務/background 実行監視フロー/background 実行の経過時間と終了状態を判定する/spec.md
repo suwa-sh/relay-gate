@@ -168,6 +168,7 @@ sequenceDiagram
 | 速報比較依頼の異常判定 | 依頼 status=FAILED → COMPARE_ERROR / RUNNING かつ elapsed(started_at 起点)> RAPID_HANG_DETECT_LIMIT_MINUTES(hang-detector.env。既定 60)→ HANG_SUSPECTED(状態は変更しない)/ SUCCEEDED → COMPLETED / ABORTED(未終端の監視記録がある依頼のみ走査。abort-rapid-crosscheck による中止と、abort-blue / abort-green による未着手依頼(REQUESTED)の中止を含む)→ COMPLETED(中止済み)/ REQUESTED・CLAIMED・上限以内の RUNNING → MONITORING。判定は依頼の status と exit_code だけで行い、別テーブルを結合しない | tier-ops | `judge_rapid_request`(domain) | FAILED の速報比較依頼を比較異常と判定する / ハング疑い通知後に中止された速報比較依頼を終端する |
 | 速報クロスチェック有効判定 | RAPID_CROSSCHECK_MODE=off なら管理 DB に接続せず、成果物ルート(run ディレクトリと通知済みの印)だけを読む。foreground / background(off 以外)なら管理 DB の依頼・監視記録も走査する | tier-ops | `ScanAndJudgeCommand` / `ArtifactScanRepository` | off では管理 DB なしで成果物だけを走査する |
 | 成果物公開判定 | 確定名の exitcode.txt / aborted.txt が存在するときだけ「あり」とみなす。`exitcode.txt.tmp` / `aborted.txt.tmp` は無視する | tier-ops | ファイルシステム走査アダプタ | 上限超過をハング疑いと判定する(`.tmp` は無視) |
+| 前を待っている検証側 | waiting.txt があり始まっていない background は、待つ上限(waiting.txt の limit_sec)を足した時間を過ぎるまで検証の未開始としない | tier-ops | usecase `detect_hang` / repository `slot_artifact_repo` | 前の実行を待っている検証側は知らせない(SPEC-018-03) |
 
 ## 計算ルール一覧
 
@@ -240,6 +241,7 @@ sequenceDiagram
 | REQ-008 | SPEC-008-03 | off では管理 DB なしで成果物だけを走査する(SPEC-008-03) / ハング疑い通知後に中止された slot 実行を終端する(SPEC-008-03) / ハング疑い通知後の速報比較依頼も再判定する(SPEC-008-02) ※ 比較異常通知済みへの遷移で warning の行が出る受け入れ基準 |
 | REQ-010 | SPEC-010-01 | aborted.txt がある slot 実行は中止済みとして終端する(SPEC-010-01) / off でも aborted.txt がある slot 実行は中止済みとして終端する(SPEC-010-01) |
 | REQ-003 | SPEC-003-04 | 上限超過をハング疑いと判定する(SPEC-008-01) |
+| REQ-018 | SPEC-018-03 | 前の実行を待っている検証側は知らせない(SPEC-018-03) |
 
 > 機械可読の正本は `spec-event.yaml` の `use_cases[].usdm`(本表と同内容)。「対応 BDD Scenario」列は本 UC の `Scenario:` 名(接尾の SPEC ID を含む完全名)を「 / 」で区切って列挙し、Scenario 名以外の補足は「※」以降に置く。区切りは人が読む用で、Scenario 名自体に「 / 」を含むものがあるため機械分割には使わず、機械照合は `spec-event.yaml` の `scenarios[]` を使う。
 
@@ -395,6 +397,11 @@ Feature: background 実行の経過時間と終了状態を判定する
     When `hang-detector.sh --verbose` を起動する
     Then stderr に "info: judged run_id=20260825T020000-JOB001-1a2b3c4d role=green judgement=HANG_SUSPECTED" で始まる行が出る(窓外でも走査する)
     And 通知済みのため alert 行は出ず、終了コード 0 で終了する
+
+  Scenario: 前の実行を待っている検証側は知らせない(SPEC-018-03)
+    Given 次のジョブの検証側が、前の検証側の終わりを待っている
+    When 見回りを動かす
+    Then 待っている検証側は異常として知らせない
 ```
 
 ### 異常系

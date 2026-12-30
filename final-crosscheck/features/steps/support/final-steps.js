@@ -217,7 +217,7 @@ const outOf = (name) => (name === 'stdout' || name === '標準出力' ? 'stdout'
 // 置いた設定のほかに読めるものが無くても動いたことで、ほかの入力を読まないことを見る
 const assertOnlyConfig = (s) => {
   assert.deepEqual(fs.readdirSync(s.configDir), ['final-crosscheck.env']);
-  assert.deepEqual(fs.readdirSync(s.artifactRoot), []);
+  assert.deepEqual(fs.readdirSync(s.artifactRoot, { recursive: true }), ['facade']);
   assert.equal(s.result.status, 0);
 };
 
@@ -295,7 +295,7 @@ const THEN = [
     assertRow(s, { stdout: `${inQuotes(m[1]).join('\n')}\n` });
   }],
   [/更新件数 0 のため比較ツールを起動せず/, (s) => { assert.equal(c.toolCalls(s), 0, c.dump(s)); }],
-  [/成果物ディレクトリ\(facade\/<final_crosscheck_id>\/\)は作成されない/, (s) => { assert.deepEqual(fs.readdirSync(s.artifactRoot), []); }],
+  [/成果物ディレクトリ\(facade\/<final_crosscheck_id>\/\)は作成されない/, (s) => { assert.deepEqual(fs.readdirSync(s.artifactRoot, { recursive: true }), ['facade']); }],
 
   // 依頼の行
   [/final_crosscheck_requests に status=REQUESTED の行が (?:1 件登録され|INSERT され)/, (s) => {

@@ -11,6 +11,7 @@ FINAL_RUNNER_SCRIPT_NAME="final-crosscheck-runner.sh"
 FINAL_RUNNER_SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RELAY_GATE_HOME="${RELAY_GATE_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 RELAY_GATE_CONFIG_DIR="${RELAY_GATE_CONFIG_DIR:-$RELAY_GATE_HOME/config}"
+RELAY_GATE_ARTIFACT_ROOT="${RELAY_GATE_ARTIFACT_ROOT:-$RELAY_GATE_HOME/var}"
 RELAY_GATE_LOG_DIR="${RELAY_GATE_LOG_DIR:-$RELAY_GATE_HOME/log}"
 
 # shellcheck source=../domain/visible_text.sh
@@ -27,10 +28,14 @@ source "$FINAL_RUNNER_SRC_DIR/gateway/execution_log.sh"
 source "$FINAL_RUNNER_SRC_DIR/gateway/rdb_client.sh"
 # shellcheck source=../repository/final_request_repo.sh
 source "$FINAL_RUNNER_SRC_DIR/repository/final_request_repo.sh"
+# shellcheck source=../repository/background_progress.sh
+source "$FINAL_RUNNER_SRC_DIR/repository/background_progress.sh"
 # shellcheck source=../usecase/command_config.sh
 source "$FINAL_RUNNER_SRC_DIR/usecase/command_config.sh"
 # shellcheck source=../usecase/final_config.sh
 source "$FINAL_RUNNER_SRC_DIR/usecase/final_config.sh"
+# shellcheck source=../usecase/wait_for_background.sh
+source "$FINAL_RUNNER_SRC_DIR/usecase/wait_for_background.sh"
 # shellcheck source=../usecase/wait_for_result.sh
 source "$FINAL_RUNNER_SRC_DIR/usecase/wait_for_result.sh"
 
@@ -38,7 +43,8 @@ final_runner_usage() {
   cat <<USAGE
 usage: $FINAL_RUNNER_SCRIPT_NAME [--verbose] [--help]
 
-Requests the daily full comparison, waits until it ends, and returns its stdout, stderr and exit code as they are.
+Waits for the running background slots, requests the daily full comparison, waits until it ends, and returns its stdout,
+stderr and exit code as they are. Background slots that are not succeeded are listed on stderr as warn: lines.
 
 options:
   --verbose    accepted for consistency (details are in the execution log)
@@ -78,8 +84,10 @@ final_runner_main() {
     printf 'warn: log dir is not writable path: %s\n' "$VISIBLE_TEXT" >&2
   fi
   wait_for_result_load_config "$RELAY_GATE_CONFIG_DIR" || return
+  wait_for_background "$RELAY_GATE_ARTIFACT_ROOT"
   wait_for_result_register || return
   wait_for_result_poll || return
+  wait_for_background_print
   wait_for_result_relay
 }
 

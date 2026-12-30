@@ -67,3 +67,8 @@ Feature: 元の execution-spec.json から復元して新しい run_id で起動
     When `background-rerun.sh --source-run-id 20260830T113000-JOB001-3f9a1c2e --role green` を起動する
     Then 終了コード 6 で stderr に `error: artifact dir is not writable path: /var/relay-gate/facade/{新 run_id}` が出る({新 run_id} は `^[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}$` に一致)
     And runner は起動されない
+
+  Scenario: 前の検証側が失敗したときは前から順にリランする(SPEC-018-03)
+    Given 前のジョブの検証側が失敗し、次のジョブの検証側がそのまま動いた
+    When 前のジョブから順に検証側をリランする
+    Then どちらの検証側も正常に終わる

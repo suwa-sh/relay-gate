@@ -5,6 +5,7 @@
 const cucumber = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const order = require('./support/background-order-run');
 const { literal } = require('./support/facade-harness');
 const { attach } = require('./support/rerun-container');
 const a = require('../../../ops/features/steps/support/abort-scene');
@@ -37,7 +38,7 @@ const COMPARE = {
 };
 
 steps.register(cucumber, ['validate-rerun-target', 'restore-execution-spec-and-rerun-with-new-run-id', 'recreate-rapid-crosscheck-request-only']
-  .map((name) => path.join(__dirname, '..', `${name}.feature`)), { sceneOf, except: (text) => shared.includes(text) || Object.values(COMPARE).includes(text) });
+  .map((name) => path.join(__dirname, '..', `${name}.feature`)), { sceneOf, except: (text) => order.owns(text) || shared.includes(text) || Object.values(COMPARE).includes(text) });
 
 cucumber.Given(literal(COMPARE.given), T, function () {
   const scene = sceneOf(this);

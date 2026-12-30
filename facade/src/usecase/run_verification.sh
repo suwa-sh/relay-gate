@@ -6,7 +6,7 @@
 # 本番とは別のプロセスで動き、管理 DB への登録と更新、background の起動だけを行う。中の失敗は実行ログに残して次の手順へ進み、
 # 本番の結果にも標準エラーにも影響しない。running.lock・receiver.lock・received.txt は作らず、持たず、書かない(調べるだけ)。
 # 依存: usecase/launch_slots.sh の文脈と関数、repository/{parallel_run_repo,slot_execution_repo,run_state_repo,rapid_crosscheck_env}.sh、
-#       gateway/{rdb_client,run_lock,pause,filesystem_adapter,execution_log}.sh, usecase/{validate_rapid_crosscheck,runner_notify}.sh
+#       gateway/{rdb_client,run_lock,pause,filesystem_adapter,execution_log}.sh, usecase/{validate_rapid_crosscheck,runner_notify,order_background}.sh
 
 # foreground が片付かないまま running.lock が外れてから、待つのをやめるまでの秒数(契約 verification_worker.settled)
 RUN_VERIFICATION_UNLOCKED_LIMIT_SEC=60
@@ -141,21 +141,61 @@ run_verification_start_background() {
   fi
 }
 
-# foreground が片付くのを待つ(契約 shared_rules.verification_worker.settled)
+# (b) の始まり: 前の実行の検証側を調べ、動いているものがあれば待ち始める。無ければすぐに起動する
+# (foreground はちょうど 1 つなので、background は多くても 1 つ)
+# 引数: job_id [PARAM...]
+RUN_VERIFICATION_WAITING=false
+RUN_VERIFICATION_WAIT_DEADLINE=0
+run_verification_begin_background() {
+  RUN_VERIFICATION_WAITING=false
+  if [ "${#SLOT_LAUNCH_PLAN_BACKGROUND[@]}" -eq 0 ]; then
+    return 0
+  fi
+  order_background_collect "${SLOT_LAUNCH_PLAN_BACKGROUND[0]}"
+  if order_background_refresh; then
+    run_verification_finish_waiting "$@"
+    return 0
+  fi
+  RUN_VERIFICATION_WAITING=true
+  RUN_VERIFICATION_WAIT_DEADLINE=$((SECONDS + JOB_RUNTIME_BACKGROUND_WAIT_LIMIT_SEC))
+  order_background_mark_waiting
+}
+
+# 待っている間の 1 回分: 停止を求められたか、前が片付いたか、待つ上限を過ぎたら、待つのをやめる
+# 引数: job_id [PARAM...]
+run_verification_continue_background() {
+  if run_verification_stop_is_requested "${SLOT_LAUNCH_PLAN_BACKGROUND[0]}"; then
+    RUN_VERIFICATION_WAITING=false
+    run_verification_start_background "${SLOT_LAUNCH_PLAN_BACKGROUND[0]}" "$@"
+  elif order_background_refresh || [ "$SECONDS" -ge "$RUN_VERIFICATION_WAIT_DEADLINE" ]; then
+    RUN_VERIFICATION_WAITING=false
+    run_verification_finish_waiting "$@"
+  fi
+}
+
+# 成功しなかった前の実行を残して、background を起動する
+# 引数: job_id [PARAM...]
+run_verification_finish_waiting() {
+  order_background_record_unsucceeded
+  run_verification_start_background "${SLOT_LAUNCH_PLAN_BACKGROUND[0]}" "$@"
+}
+
+# foreground が片付いたかを 1 回だけ確かめる(契約 shared_rules.verification_worker.settled)
 # 引数: fg_dir
-# 戻り値: 0 … exitcode.txt か aborted.txt ができた / 1 … running.lock が外れてから一定時間たっても、どちらもできない
-run_verification_wait_foreground_settled() {
-  local fg_dir="$1" unlocked_since=""
-  while [ ! -e "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] && [ ! -e "$fg_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; do
-    if ! run_lock_is_released "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RUNNING_LOCK_FILE"; then
-      unlocked_since=""
-    elif [ -z "$unlocked_since" ]; then
-      unlocked_since="$SECONDS"
-    elif [ $((SECONDS - unlocked_since)) -ge "$RUN_VERIFICATION_UNLOCKED_LIMIT_SEC" ]; then
-      return 1
-    fi
-    pause_seconds 1
-  done
+# 戻り値: 0 … exitcode.txt か aborted.txt ができた / 1 … running.lock が外れてから一定時間たっても、どちらもできない / 2 … まだ片付いていない
+RUN_VERIFICATION_UNLOCKED_SINCE=""
+run_verification_check_foreground_settled() {
+  if [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] || [ -e "$1/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
+    return 0
+  fi
+  if ! run_lock_is_released "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RUNNING_LOCK_FILE"; then
+    RUN_VERIFICATION_UNLOCKED_SINCE=""
+  elif [ -z "$RUN_VERIFICATION_UNLOCKED_SINCE" ]; then
+    RUN_VERIFICATION_UNLOCKED_SINCE="$SECONDS"
+  elif [ $((SECONDS - RUN_VERIFICATION_UNLOCKED_SINCE)) -ge "$RUN_VERIFICATION_UNLOCKED_LIMIT_SEC" ]; then
+    return 1
+  fi
+  return 2
 }
 
 # 並行稼働実行の遷移の結果を実行ログに残す
@@ -217,7 +257,7 @@ run_verification_wait_background() {
 # 引数: job_id [PARAM...]
 # 戻り値: 0 … 受け持ちが終わった / 2 … 検証側の設定の不備 / 6 … 停止を求められた
 run_verification() {
-  local job_id="$1" slot message fg_dir="$LAUNCH_SLOTS_RUN_DIR/$SLOT_LAUNCH_PLAN_FOREGROUND" start_status=0 status=0 settled=true
+  local job_id="$1" slot message fg_dir="$LAUNCH_SLOTS_RUN_DIR/$SLOT_LAUNCH_PLAN_FOREGROUND" start_status=0 status=0 settled=true closed=true
   local rapid_path="$RELAY_GATE_CONFIG_DIR/$LAUNCH_SLOTS_RAPID_CROSSCHECK_FILE"
   shift
   RUN_VERIFICATION_REGISTERED=false
@@ -262,22 +302,37 @@ run_verification() {
   if [ -n "$LAUNCH_SLOTS_CONN_REF" ] && run_verification_register "$job_id" "$@"; then
     RUN_VERIFICATION_REGISTERED=true
   fi
-  # (b) background を blue → green の順に起動する
-  for slot in ${SLOT_LAUNCH_PLAN_BACKGROUND[@]+"${SLOT_LAUNCH_PLAN_BACKGROUND[@]}"}; do
-    run_verification_start_background "$slot" "$job_id" "$@"
-  done
+  # (b) background を起動する。前の実行の検証側が動いていれば、終わるのを待ってから((d) と並べて進め、本番の後始末は遅らせない)
+  run_verification_begin_background "$job_id" "$@"
   if [ "$RUN_VERIFICATION_REGISTERED" = true ]; then
     # (c) 並行稼働実行を STARTED → RUNNING
     rdb_client_begin_limit "$JOB_RUNTIME_COMPLETION_NOTICE_LIMIT_SEC"
     parallel_run_repo_mark_running "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" || status=$?
     run_verification_log_parallel_run "$status" STARTED RUNNING
-    # (d) foreground が片付くのを待って、管理 DB を閉じ、完了通知を送る(中止と、片付かないまま消えたときは送らない)
-    run_verification_wait_foreground_settled "$fg_dir" || settled=false
-    run_verification_close "$fg_dir" "$settled"
-    if [ "$settled" = true ] && filesystem_adapter_read_exit_code "$fg_dir"; then
-      notify_slot_completed "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$SLOT_LAUNCH_PLAN_FOREGROUND" "$FILESYSTEM_ADAPTER_EXIT_CODE"
-    fi
+    closed=false
   fi
+  RUN_VERIFICATION_UNLOCKED_SINCE=""
+  while [ "$closed" = false ] || [ "$RUN_VERIFICATION_WAITING" = true ]; do
+    if [ "$RUN_VERIFICATION_WAITING" = true ]; then
+      run_verification_continue_background "$job_id" "$@"
+    fi
+    # (d) foreground が片付くのを待って、管理 DB を閉じ、完了通知を送る(中止と、片付かないまま消えたときは送らない)
+    if [ "$closed" = false ]; then
+      status=0
+      run_verification_check_foreground_settled "$fg_dir" || status=$?
+      if [ "$status" -ne 2 ]; then
+        closed=true
+        [ "$status" -eq 0 ] || settled=false
+        run_verification_close "$fg_dir" "$settled"
+        if [ "$settled" = true ] && filesystem_adapter_read_exit_code "$fg_dir"; then
+          notify_slot_completed "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$SLOT_LAUNCH_PLAN_FOREGROUND" "$FILESYSTEM_ADAPTER_EXIT_CODE"
+        fi
+      fi
+    fi
+    if [ "$closed" = false ] || [ "$RUN_VERIFICATION_WAITING" = true ]; then
+      pause_seconds 1
+    fi
+  done
   run_verification_wait_background
   if [ "$LAUNCH_SLOTS_STOP_SIGNALED" = true ]; then
     return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"

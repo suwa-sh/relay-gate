@@ -102,6 +102,7 @@
 - 確報クロスチェック非起動: feature flag を読まず、facade からは起動されない
 - 依頼状態遷移規則: runner は REQUESTED の作成のみ。CLAIMED / RUNNING / 終端は worker、ABORTED は abort-final-crosscheck が行う
 - polling 上限超過は終了コード 6 で終了し、依頼の状態を変更しない(_inference.md #6)
+- 動いている検証側の待機: 設定の検査のあと、依頼を登録する前に、動いている検証側(background)が終わるのを `FINAL_WAIT_BACKGROUND_LIMIT_SEC` まで待つ。成功していない検証側は、比較ツールの標準エラーを中継する直前に warn 行で出し、終了コードは変えない(契約 commands の final-crosscheck-runner.sh の `background_wait`)
 
 ## ティア完了条件(BDD)
 

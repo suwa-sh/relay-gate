@@ -148,3 +148,10 @@ assert_patrol() {
 @test "hang-detector_実行ログに書けない場合_warnを出して見回りを続けること" {
 	RELAY_GATE_LOG_DIR="$RUN_DIR/received.txt" assert_patrol 0 "warn: log dir is not writable path: $RUN_DIR/received.txt"
 }
+
+@test "hang-detector_前の実行を待っている検証側の場合_待つ上限の分だけ長く見てから知らせること" {
+	drop green/{started-at,exitcode}.txt
+	printf 'limit_sec=3000\nrun_id=x\n' >"$RUN_DIR/green/waiting.txt"
+	RELAY_GATE_NOW=2026-08-30T12:30:05Z assert_patrol 0 ""
+	RELAY_GATE_NOW=2026-08-30T12:30:06Z assert_patrol 0 "alert: level=warning kind=verification-not-started run_id=$RUN role=green job_id=JOB001 elapsed_minutes=60"
+}

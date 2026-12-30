@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20261229_185837_feedback_abort_rerun_impl |
-| Created At | 2026-12-29T18:58:37Z |
-| Source | Spec 差分更新(design 無しモード。中止・リラン・リランの履歴・検知の傾向を実装したときに見つかった、書かれていなかった決まりの反映)。リランした slot の結果を、リランしない側の結果と合わせて速報比較に回す。上流の変更は無い |
+| Event ID | 20261230_050000_feedback_background_order_minimal |
+| Created At | 2026-12-30T05:00:00Z |
+| Source | Spec 差分更新(design 無しモード。検証側(background)の順番の制御を必要最小限にする。REQ-018 の書き直し) |
 | UC 総数 | 36 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |

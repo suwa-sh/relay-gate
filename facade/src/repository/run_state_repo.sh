@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # repository: RunStateRepository(run ディレクトリの印のファイル。Runner Result の 3 ファイル以外)。
 # 仕様: _cross-cutting/api/cli-command-contract.yaml artifact_layout.tree(outcome.txt / stop-requested.txt / skipped.txt /
-#       aborted.txt / impl-exitcode.txt / received.txt / comparison-skipped.txt / running.lock / receiver.lock)
+#       aborted.txt / impl-exitcode.txt / received.txt / comparison-skipped.txt / waiting.txt / predecessors.txt / running.lock / receiver.lock)
 # 書き込みは一時ファイルから rename で公開する。この層はメッセージを出さない。
 # 依存: domain/slot_execution.sh, domain/relay_gate_clock.sh, gateway/filesystem_adapter.sh
 
@@ -14,6 +14,11 @@ RUN_STATE_SKIPPED_FILE="skipped.txt"
 # shellcheck disable=SC2034  # ほかの層が読む
 RUN_STATE_RECEIVED_FILE="received.txt"
 RUN_STATE_COMPARISON_SKIPPED_FILE="comparison-skipped.txt"
+# 前の実行の検証側を待ち始めた印と、成功しなかった前の実行の一覧(動かした後も残す)
+# shellcheck disable=SC2034  # ほかの層が読む
+RUN_STATE_WAITING_FILE="waiting.txt"
+# shellcheck disable=SC2034  # ほかの層が読む
+RUN_STATE_PREDECESSORS_FILE="predecessors.txt"
 
 # 日時 1 行(UTC、Z 付き。started-at.txt と同じ形)のファイルを公開する。既にあれば書き直さない
 # 引数: file

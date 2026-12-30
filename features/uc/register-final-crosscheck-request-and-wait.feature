@@ -52,3 +52,13 @@ Feature: 確報比較依頼を登録して終端状態まで待機する
     Then 終了コード 2 で終了する
     And stderr に "error: unknown option option=--business-date" が出る
     And final_crosscheck_requests に行は登録されない
+
+  Scenario: 動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04)
+    Given 検証側がまだ動いている
+    When 確報クロスチェックを起動する
+    Then 検証側が終わってから、確報比較依頼が登録される
+
+  Scenario: 成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04)
+    Given 検証側が失敗している
+    When 確報クロスチェックを起動する
+    Then 成功していない検証側の run_id が標準エラーに出て、終了コードは比較ツールのままである

@@ -181,3 +181,8 @@ Feature: background 実行の経過時間と終了状態を判定する
     When hang-detector.sh を起動する
     Then 判定は EXEC_ERROR で、実行ログに "WARN invalid exitcode run_id=20260830T113000-JOB001-3f9a1c2e role=green value=abc" が残る
     And stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、終了コード 0 で終了する
+
+  Scenario: 前の実行を待っている検証側は知らせない(SPEC-018-03)
+    Given 次のジョブの検証側が、前の検証側の終わりを待っている
+    When 見回りを動かす
+    Then 待っている検証側は異常として知らせない

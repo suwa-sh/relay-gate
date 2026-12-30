@@ -63,6 +63,8 @@ source "$FACADE_SRC_DIR/gateway/implementation_process.sh"
 source "$FACADE_SRC_DIR/repository/run_state_repo.sh"
 # shellcheck source=../repository/job_runtime_config.sh
 source "$FACADE_SRC_DIR/repository/job_runtime_config.sh"
+# shellcheck source=../repository/background_progress.sh
+source "$FACADE_SRC_DIR/repository/background_progress.sh"
 # shellcheck source=../usecase/validate_job_map.sh
 source "$FACADE_SRC_DIR/usecase/validate_job_map.sh"
 # shellcheck source=../usecase/validate_feature_flag.sh
@@ -71,6 +73,8 @@ source "$FACADE_SRC_DIR/usecase/validate_feature_flag.sh"
 source "$FACADE_SRC_DIR/usecase/validate_rapid_crosscheck.sh"
 # shellcheck source=../usecase/relay_result.sh
 source "$FACADE_SRC_DIR/usecase/relay_result.sh"
+# shellcheck source=../usecase/order_background.sh
+source "$FACADE_SRC_DIR/usecase/order_background.sh"
 # shellcheck source=../usecase/run_verification.sh
 source "$FACADE_SRC_DIR/usecase/run_verification.sh"
 # shellcheck source=../usecase/runner_notify.sh

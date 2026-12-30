@@ -16,7 +16,7 @@ _inference.md「データ可視化対象」の 3 つ。いずれも CLI の TSV 
 
 ### 1. 速報比較結果参照(`rapid-crosscheck-result.sh --run-id RUN_ID`)
 
-要約部(stdout、`key=value`、固定順 9 行。`cli-command-contract.yaml` の `rapid-crosscheck-result.sh.stdout` と同一):
+要約部(stdout、`key=value`、固定順 10 行。`cli-command-contract.yaml` の `rapid-crosscheck-result.sh.stdout` と同一):
 
 | 行順 | キー | 型 | 出典 |
 |---|---|---|---|
@@ -29,12 +29,13 @@ _inference.md「データ可視化対象」の 3 つ。いずれも CLI の TSV 
 | 7 | `worker_id` | string または `-` | rapid_crosscheck_request |
 | 8 | `requested_at` | ローカル ISO 8601(指示子なし) | rapid_crosscheck_request |
 | 9 | `completed_at` | ローカル ISO 8601(指示子なし)または `-` | rapid_crosscheck_request |
+| 10 | `predecessors_failed` | run_id のカンマ区切り、`-`、`unknown` のどれか | 成果物の `<role>/predecessors.txt`(検証側を動かしたときに成功していなかった前の実行) |
 
 - `parent_run_id` は `run-lineage.sh --run-id` で、`error_summary` / 比較ツール本文は `--show-output` で参照する(要約部には含めない)
 
 速報比較の結果は別レコードの一覧 TSV を出さない。比較ツールの結果は依頼レコード(`rapid_crosscheck_requests`)の `exit_code`(要約部 6 行目)と、`--show-output` で末尾に出す `stdout` / `stderr` 本文で参照する。
 
-- `--show-output` 指定時の構造は本節が正本: 要約部 9 行の後に空行 1 行 → `--- stdout ---` 行 → 依頼に保存された stdout 本文(バイト列そのまま。NULL は 0 バイト)→ `--- stderr ---` 行 → stderr 本文。区切り行の文字列は `--- stdout ---` / `--- stderr ---` で固定(仮採用ではない)
+- `--show-output` 指定時の構造は本節が正本: 要約部 10 行の後に空行 1 行 → `--- stdout ---` 行 → 依頼に保存された stdout 本文(バイト列そのまま。NULL は 0 バイト)→ `--- stderr ---` 行 → stderr 本文。区切り行の文字列は `--- stdout ---` / `--- stderr ---` で固定(仮採用ではない)
 - stderr に常に `info: rapid result is for investigation only; use final crosscheck for release decision` を出す(条件「速報結果の位置付け」)
 - 対象 run_id の依頼が存在しない: `error: rapid crosscheck request not found run_id=...`、終了コード 3。RAPID_CROSSCHECK_MODE=off で管理 DB が無い: `error: rapid crosscheck is off; no management db to query mode=off`、終了コード 3(文言は `cli-command-contract.yaml` の `rapid-crosscheck-result.sh.stderr` が正。`run-lineage.sh` / `hang-detect-trend.sh` の off 時文言 `management db is not configured (RAPID_CROSSCHECK_MODE=off)` とは別系統)
 
@@ -112,7 +113,7 @@ _inference.md「データ可視化対象」の 3 つ。いずれも CLI の TSV 
 
 ## 認知負荷への配慮
 
-- 要約部の `key=value` は 9 行以内、TSV は 8 列以内に収める。超える情報は `--show-output` / `--verbose` / `--all` の段階的開示に回す
+- 要約部の `key=value` は 10 行以内、TSV は 8 列以内に収める。超える情報は `--show-output` / `--verbose` / `--all` の段階的開示に回す
 - Data-Ink Ratio: 罫線・色・整形用の空白パディングを出さない。タブ区切りとヘッダー行だけを出す
 - ゲシュタルト(近接): 比較して読む列(`last_elapsed_minutes_at_alert` と `current_limit_minutes`、`blue_status` と `green_status`)を隣接させる。識別子(run_id / job_id)は左端、判断材料(status / count)は右端に固定する(系列位置効果)
 - 既定出力は「判断に必要な行だけ」(警告傾向は `hang_suspected_count > 0` のみ)に絞り、全件は明示オプションで出す

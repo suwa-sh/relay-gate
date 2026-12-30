@@ -47,3 +47,16 @@ values() { printf '%s/%s/%s' "$JOB_RUNTIME_STOP_TIMEOUT_SEC" "$JOB_RUNTIME_FOREG
 	[ "$(values)" = 60/300/30 ]
 	[ "${JOB_RUNTIME_CONFIG_WARNINGS[0]}" = "config file is not readable path: $FILE" ]
 }
+
+@test "job_runtime_config_load_検証側の順番の場合_規定の値だけを使い不正なら既定値であること" {
+	order() { printf '%s/%s' "$JOB_RUNTIME_BACKGROUND_ORDER" "$JOB_RUNTIME_BACKGROUND_WAIT_LIMIT_SEC"; }
+	job_runtime_config_load "$FILE"
+	[ "$(order)" = observed/3600 ]
+	printf 'BACKGROUND_ORDER=off\nBACKGROUND_WAIT_LIMIT_SEC=5\n' >"$FILE"
+	job_runtime_config_load "$FILE"
+	[ "$(order)" = off/5 ]
+	printf 'BACKGROUND_ORDER=on\nBACKGROUND_WAIT_LIMIT_SEC=0\n' >"$FILE"
+	job_runtime_config_load "$FILE"
+	[ "$(order)" = observed/3600 ]
+	[ "${#JOB_RUNTIME_CONFIG_WARNINGS[@]}" -eq 2 ]
+}

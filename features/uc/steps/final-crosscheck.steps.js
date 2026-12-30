@@ -7,6 +7,7 @@
 const cucumber = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const order = require('./support/background-order-run');
 const c = require('../../../final-crosscheck/features/steps/support/final-scene');
 const steps = require('../../../final-crosscheck/features/steps/support/final-steps');
 
@@ -33,4 +34,4 @@ cucumber.After(function () {
 steps.register(cucumber, [
   'register-final-crosscheck-request-and-wait', 'claim-final-crosscheck-request', 'run-daily-full-comparison-and-store-result',
   'return-stored-final-crosscheck-result', 'check-final-crosscheck-result',
-].map((name) => path.join(__dirname, '..', `${name}.feature`)), { sceneOf, except: (text) => ELSEWHERE.includes(text) || text in SHARED });
+].map((name) => path.join(__dirname, '..', `${name}.feature`)), { sceneOf, except: (text) => order.owns(text) || ELSEWHERE.includes(text) || text in SHARED });

@@ -169,6 +169,7 @@ sequenceDiagram
 | facade の責務限定 | facade は JOB_ID と PARAM... だけを受け取り、比較対象・実行先・起動方式を判断しない。PARAM... を順序を変えず runner に渡す | tier-facade | facade.sh / usecase `launch_slots` | 並行稼働モードで blue foreground と green background を起動する |
 | 実装固有事項の runner への閉じ込め | facade は `$BLUE_RUNNER` / `$GREEN_RUNNER` に設定された実体を runner IF で起動するだけ。実体の中身に依存しない | tier-facade | gateway `runner_process_adapter` | 並行稼働モードで blue foreground と green background を起動する |
 | slot 中止可否判定 | facade が TERM / INT を受けたら、foreground と background の処理に停止を求め、foreground の停止を確かめてから中断(6)で終える。確かめられなければ停止未確認。background の停止を確かめられないことは終了コードに反映せず、見回りが知らせる。この間は新しい runner を起動しない。HUP では止めない(契約 `shared_rules.stop_processing`) | tier-facade | facade.sh の trap / usecase `stop_processing` | TERM を受けた facade は処理を止める(SPEC-010-03) / INT を受けた facade も処理を止めて 6 で終わる |
+| 検証側の順番 | 検証の受け持ちは、background を起動する前に、本番の実績で前に終わっていた実行の検証側が終わるのを待つ。待つ相手の決め方・結果の読み方・上限・記録は CLI 契約 `shared_rules.background_order` が正本。本番は待たせない | tier-facade | usecase `order_background` / `run_verification`、repository `background_progress` | 前のジョブの検証側が終わってから次の検証側を動かす(SPEC-018-01) / 本番が重なっていた実行の検証側は待たない(SPEC-018-01) / 順番の制御を切れば検証側は待たない(SPEC-018-01) / 前の検証側が失敗しても次の検証側を動かす(SPEC-018-02) / 前の検証側が上限まで終わらなくても次の検証側を動かす(SPEC-018-02) |
 
 ## 計算ルール一覧
 
@@ -229,6 +230,8 @@ sequenceDiagram
 | REQ-011 | SPEC-011-04 | run_id はローカルタイムゾーンの時刻と job_id と 8 桁 hex で発行され成果物と管理 DB で同値である(SPEC-011-04) / RAPID_CROSSCHECK_MODE=off では管理 DB に触れない(SPEC-005-04) / 渡された run_id で本番と検証を別々に動かす(SPEC-011-04) ※ 2 件目は facade 単独で run_id を発行することの検証 |
 | REQ-010 | SPEC-010-03 | TERM を受けた facade は処理を止める(SPEC-010-03) / INT を受けた facade も処理を止めて 6 で終わる |
 | REQ-017 | SPEC-017-01 | 同じジョブが実行中でも起動する(SPEC-017-01) |
+| REQ-018 | SPEC-018-01 | 前のジョブの検証側が終わってから次の検証側を動かす(SPEC-018-01) / 本番が重なっていた実行の検証側は待たない(SPEC-018-01) / 順番の制御を切れば検証側は待たない(SPEC-018-01) |
+| REQ-018 | SPEC-018-02 | 前の検証側が失敗しても次の検証側を動かす(SPEC-018-02) / 前の検証側が上限まで終わらなくても次の検証側を動かす(SPEC-018-02) |
 
 > 機械可読の正本は `spec-event.yaml` の `use_cases[].usdm`(本表と同内容)。「対応 BDD Scenario」列は本 UC の `Scenario:` 名(接尾の SPEC ID を含む完全名)を「 / 」で区切って列挙し、Scenario 名以外の補足は「※」以降に置く。区切りは人が読む用で、Scenario 名自体に「 / 」を含むものがあるため機械分割には使わず、機械照合は `spec-event.yaml` の `scenarios[]` を使う。
 
@@ -348,6 +351,31 @@ Feature: slot 実行モードを選択して runner を起動する
     Given feature flag に確報クロスチェックの制御キーは存在しない
     When ジョブスケジューラが relay-gate.sh JOB001 を実行する
     Then final-crosscheck-runner.sh は起動されない
+
+  Scenario: 前のジョブの検証側が終わってから次の検証側を動かす(SPEC-018-01)
+    Given 前のジョブの本番が終わってから次のジョブの本番が始まり、前のジョブの検証側がまだ動いている
+    When 次のジョブの検証側を起動する
+    Then 次の本番の結果は待たずに返り、次の検証側の実装は前の検証側が終わってから始まる
+
+  Scenario: 本番が重なっていた実行の検証側は待たない(SPEC-018-01)
+    Given 前のジョブの本番と次のジョブの本番が重なっており、前のジョブの検証側がまだ動いている
+    When 次のジョブの検証側を起動する
+    Then 次の検証側の実装は前の検証側を待たずに始まる
+
+  Scenario: 順番の制御を切れば検証側は待たない(SPEC-018-01)
+    Given 検証側の順番の制御を切った設定で、前のジョブの検証側がまだ動いている
+    When 次のジョブの検証側を起動する
+    Then 次の検証側の実装は前の検証側を待たずに始まる
+
+  Scenario: 前の検証側が失敗しても次の検証側を動かす(SPEC-018-02)
+    Given 前のジョブの検証側が失敗している
+    When 次のジョブの検証側を起動する
+    Then 次の検証側の実装は動き、成功しなかった前の実行が記録に残る
+
+  Scenario: 前の検証側が上限まで終わらなくても次の検証側を動かす(SPEC-018-02)
+    Given 前のジョブの検証側が、待つ上限を過ぎても終わらない
+    When 次のジョブの検証側を起動する
+    Then 次の検証側の実装は動き、前が終わらなかったことが記録に残る
 ```
 
 ### 異常系

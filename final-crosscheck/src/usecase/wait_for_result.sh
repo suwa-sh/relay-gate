@@ -4,7 +4,7 @@
 #       同 保存済みの確報結果をジョブスケジューラへ返す/tier-final-crosscheck.md
 # 依頼の状態は変えない。待っているあいだは標準出力・標準エラーに何も出さない。
 # 依存: domain(relay_gate_clock / final_crosscheck)、repository(final_request_repo)、gateway(execution_log / rdb_client)、
-#       usecase(command_config / final_config)
+#       usecase(command_config / final_config / wait_for_background)
 
 WAIT_FOR_RESULT_INTERVAL_SEC=60
 WAIT_FOR_RESULT_LIMIT_SEC=28800
@@ -17,6 +17,7 @@ wait_for_result_load_config() {
   final_config_load "$1" FINAL_DB_CONN_REF || return 2
   final_config_positive FINAL_POLL_INTERVAL_SEC WAIT_FOR_RESULT_INTERVAL_SEC || return 2
   final_config_positive FINAL_POLL_LIMIT_SEC WAIT_FOR_RESULT_LIMIT_SEC || return 2
+  wait_for_background_load_config || return 2
 }
 
 # 依頼を登録する。識別子は FINAL_CROSSCHECK_ID

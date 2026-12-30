@@ -325,13 +325,13 @@ const THEN = [
   }],
   [/stderr には何も出ない|stderr は 0 行/, (s) => { assert.equal(s.result.stderr, '', c.dump(s)); }],
   [/stdout は 0 行/, (s) => { assert.equal(s.result.stdout, '', c.dump(s)); }],
-  [/stdout は固定 9 行で、((?:`[^`]*`(?: \/ )?)+) の順/, (s, m) => { assert.deepEqual(s.result.lines, quoted(m[1]), c.dump(s)); }],
-  [/stdout は固定 9 行で、`([^`]*)` と `([^`]*)` を含む/, (s, m) => {
-    assert.equal(s.result.lines.length, 9, c.dump(s));
+  [/stdout は固定 10 行で、((?:`[^`]*`(?: \/ )?)+) の順/, (s, m) => { assert.deepEqual(s.result.lines, quoted(m[1]), c.dump(s)); }],
+  [/stdout は固定 10 行で、`([^`]*)` と `([^`]*)` を含む/, (s, m) => {
+    assert.equal(s.result.lines.length, 10, c.dump(s));
     assertHas(s, s.result.lines, [m[1], m[2]]);
   }],
-  [/stdout の 9 行の後に ?(?:空行 1 行、)?((?:`[^`]*`(?: 行)?、?)+) ?(?:が順に出る|の順で出る)(?:\([^)]*\))?/, (s, m) => {
-    assert.deepEqual(s.result.lines.slice(9), ['', ...quoted(m[1])], c.dump(s));
+  [/stdout の 10 行の後に ?(?:空行 1 行、)?((?:`[^`]*`(?: 行)?、?)+) ?(?:が順に出る|の順で出る)(?:\([^)]*\))?/, (s, m) => {
+    assert.deepEqual(s.result.lines.slice(10), ['', ...quoted(m[1])], c.dump(s));
   }],
   [/stdout の lease_until は (\S+?)\(既定の 600 秒\)/, (s, m) => { assertHas(s, s.result.lines, [`lease_until=${m[1]}`]); }],
   [/stderr は `([^`]*)` と `([^`]*)` の 2 行だけで/, (s, m) => { assert.deepEqual(s.result.errors, [m[1], m[2]], c.dump(s)); }],
@@ -473,7 +473,7 @@ const THEN = [
 
   // この UC のコマンドは成果物に触らない
   [/業務ジョブのジョブスケジューラ応答は変わらない|green の Runner Result\(exitcode\.txt=`0`\)と ?(?:ジョブスケジューラ応答|green runner の終了コード)は変わらない/, (s) => {
-    assert.deepEqual(fs.readdirSync(s.artifactRoot), []);
+    assert.deepEqual(fs.readdirSync(s.artifactRoot, { recursive: true, withFileTypes: true }).filter((entry) => !entry.isDirectory()), []);
   }],
 ];
 

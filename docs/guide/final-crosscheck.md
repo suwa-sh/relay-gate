@@ -43,6 +43,7 @@ FINAL_COMPARE_COMMAND=/opt/compare/final.sh --full
 - 比較がすぐに終わっても、応答は 1 間隔ぶん後になります
 - 上限は、比較にかかる時間より長くします
 - `FINAL_COMPARE_COMMAND` は空白で区切るだけで、シェルとしては解釈しません。`{job_id}` などの置き換えもしません。比べる対象や日付は、比較ツールの側で決めます
+- `FINAL_WAIT_BACKGROUND_LIMIT_SEC` は、比較の前に検証側を待つ上限です(下記)
 - 書いたら、worker を動かすサーバーで `validate-config.sh --final-crosscheck <path>` を通します
 
 ## 動かす
@@ -59,6 +60,18 @@ final-crosscheck-worker.sh          # 常駐する(既定は 30 秒おき)。止
 ```sh
 final-crosscheck-runner.sh
 ```
+
+## 検証側が終わるのを待つ
+
+runner は、起動したときに動いている検証側(background)が終わるのを待ってから、比較を依頼します。上限は `FINAL_WAIT_BACKGROUND_LIMIT_SEC`(既定は 3600 秒)で、`0` にすると待ちません。
+
+失敗した検証側や、上限までに終わらなかった検証側があっても、比較は行います。標準エラーに次の行が出るので、差分の原因を調べるときに先に見ます。終了コードは比較ツールのままです。
+
+```text
+warn: background is not succeeded run_id=<run_id> role=green result=failed
+```
+
+待つには、runner から成果物の置き場(`RELAY_GATE_ARTIFACT_ROOT`)が見えている必要があります。見えなければ待たずに比較し、`warn: background is not checked; ...` を出します。
 
 ## 結果を読む
 

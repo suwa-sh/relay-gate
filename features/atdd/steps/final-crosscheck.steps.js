@@ -75,7 +75,7 @@ const SHARED = {
     const known = /^(final-config\/final-crosscheck\.env|final-pg-service\.conf|final-log(\/.*)?|opt\/compare\/stub-ok\.sh.*)$/;
     const added = fs.readdirSync(this.root, { recursive: true }).filter((name) => !this.before.includes(name) && !known.test(name));
     assert.deepEqual(added, []);
-    assert.deepEqual(fs.readdirSync(this.finalScene.artifactRoot), []);
+    assert.deepEqual(fs.readdirSync(this.finalScene.artifactRoot, { recursive: true }), ['facade']);
   },
   '引数の一覧を確認する': function () {
     this.args = YAML.parse(fs.readFileSync(CONTRACT, 'utf8')).commands.find((command) => command.name === RUNNER).args;
@@ -170,7 +170,7 @@ Then(literal('その 1 行がそのまま起動され、依頼レコードと自
   const scene = this.finalScene;
   assert.deepEqual(c.toolArgs(scene, 'final.sh'), ['--full', '{job_id}', '$HOME', '*']);
   assert.deepEqual(fs.readdirSync(scene.configDir), ['final-crosscheck.env']);
-  assert.deepEqual(fs.readdirSync(scene.artifactRoot), []);
+  assert.deepEqual(fs.readdirSync(scene.artifactRoot, { recursive: true }), ['facade']);
   assert.equal(c.latest(scene).status, 'SUCCEEDED', c.dump(scene));
 });
 
@@ -196,7 +196,7 @@ function assertReply(scene, status) {
 
 Then(literal('ジョブスケジューラは保存済み stdout・stderr と終了コード 3 を受け取り、それ以外の連携データを受け取らない'), function () {
   assertReply(this.finalScene, 3);
-  assert.deepEqual(fs.readdirSync(this.finalScene.artifactRoot), []);
+  assert.deepEqual(fs.readdirSync(this.finalScene.artifactRoot, { recursive: true }), ['facade']);
 });
 
 Then(literal('保存済み stdout・stderr・exitcode だけが返り、状態名は返らない'), function () {

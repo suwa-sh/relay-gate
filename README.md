@@ -71,6 +71,7 @@ RelayGate needs `bash`, `flock`, `setsid`, and common core utilities on the serv
 | [`docs/README.md`](docs/README.md) | Auto-generated navigation over all specification artifacts (USDM / RDRA / NFR / architecture / infra / specs) |
 | [`docs/guide/rapid-crosscheck.md`](docs/guide/rapid-crosscheck.md) | User manual (Japanese): setting up rapid cross-checks, writing the comparison tool, running the worker, and reading the results |
 | [`docs/guide/final-crosscheck.md`](docs/guide/final-crosscheck.md) | User manual (Japanese): setting up the daily full cross-check used for release decisions, and reading its results |
+| [`docs/guide/background-order.md`](docs/guide/background-order.md) | User manual (Japanese): how the verification side follows the production order, and what to do when a predecessor fails |
 | [`docs/guide/recovery.md`](docs/guide/recovery.md) | User manual (Japanese): handling anomalies — aborting runs, rerunning the verification side or a comparison, tracing reruns, and tuning hang detection |
 | [`docs/guide/container-images.md`](docs/guide/container-images.md) | User manual (Japanese): checking the required commands, building images for running in containers, and what to verify at every installation and update |
 | [`docs/specs/latest/`](docs/specs/latest/) | The implementation source of truth: use-case specs, CLI command contract, RDB schema |

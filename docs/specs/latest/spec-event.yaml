@@ -1,9 +1,9 @@
 version: "1.0"
-event_id: "20261229_185837_feedback_abort_rerun_impl"
-created_at: "2026-12-29T18:58:37Z"
-source: "Spec 差分更新(design 無しモード。中止・リラン・リランの履歴・検知の傾向を実装したときに見つかった、書かれていなかった決まりの反映)。リランした slot の結果を、リランしない側の結果と合わせて速報比較に回す。上流の変更は無い"
+event_id: "20261230_050000_feedback_background_order_minimal"
+created_at: "2026-12-30T05:00:00Z"
+source: "Spec 差分更新(design 無しモード。検証側(background)の順番の制御を必要最小限にする。REQ-018 の書き直し)"
 design_available: false
-previous_event_ref: "20261229_180510_feedback_final_crosscheck_impl"
+previous_event_ref: "20261230_040000_feedback_background_order"
 
 use_cases:
   - business: "クロスチェック業務"
@@ -77,6 +77,11 @@ use_cases:
         spec_id: "SPEC-011-03"
         scenarios:
           - "確報依頼の列は識別子・状態・時刻・結果だけである(SPEC-011-03)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-04"
+        scenarios:
+          - "動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04)"
+          - "成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04)"
   - business: "クロスチェック業務"
     buc: "確報クロスチェックフロー"
     uc: "比較ツールで日次全量比較を実行して結果を保存する"
@@ -208,6 +213,10 @@ use_cases:
         spec_id: "SPEC-011-02"
         scenarios:
           - "比較 OK の依頼を参照する(SPEC-011-02)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-05"
+        scenarios:
+          - "前の検証側が成功しないまま動いた検証側の結果を参照する(SPEC-018-05)"
   - business: "クロスチェック業務"
     buc: "速報クロスチェックフロー"
     uc: "比較ツールでジョブ単位比較を実行して結果を登録する"
@@ -348,6 +357,10 @@ use_cases:
         spec_id: "SPEC-003-04"
         scenarios:
           - "上限超過をハング疑いと判定する(SPEC-008-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-03"
+        scenarios:
+          - "前の実行を待っている検証側は知らせない(SPEC-018-03)"
   - business: "実行監視業務"
     buc: "background 実行監視フロー"
     uc: "hang_detect_limit_minutes をジョブごとに調整する"
@@ -509,6 +522,10 @@ use_cases:
         spec_id: "SPEC-015-01"
         scenarios:
           - "コンテナを使う設定では検証用のコンテナの中で runner を起動する(SPEC-015-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-03"
+        scenarios:
+          - "前の検証側が失敗したときは前から順にリランする(SPEC-018-03)"
   - business: "実行復旧業務"
     buc: "background 側リランフロー"
     uc: "速報比較依頼だけを新規作成する"
@@ -720,6 +737,17 @@ use_cases:
         spec_id: "SPEC-017-01"
         scenarios:
           - "同じジョブが実行中でも起動する(SPEC-017-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-01"
+        scenarios:
+          - "前のジョブの検証側が終わってから次の検証側を動かす(SPEC-018-01)"
+          - "本番が重なっていた実行の検証側は待たない(SPEC-018-01)"
+          - "順番の制御を切れば検証側は待たない(SPEC-018-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-02"
+        scenarios:
+          - "前の検証側が失敗しても次の検証側を動かす(SPEC-018-02)"
+          - "前の検証側が上限まで終わらなくても次の検証側を動かす(SPEC-018-02)"
   - business: "実装切替業務"
     buc: "実装切替ジョブ実行フロー"
     uc: "ジョブマップで JOB_ID から実行先を解決する"

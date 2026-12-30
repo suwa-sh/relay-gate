@@ -9,6 +9,7 @@ const cucumber = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const order = require('./support/background-order-run');
 const YAML = require('yaml');
 const h = require('./support/facade-harness');
 const live = require('./support/live-run');
@@ -47,7 +48,7 @@ steps.register(cucumber, [
   { file: path.join(__dirname, '../judge-background-execution-state.feature') },
   { file: path.join(__dirname, '../notify-detected-anomalies.feature'), defaults: true },
   { file: path.join(__dirname, '../save-monitor-records.feature') },
-], { sceneOf, except: (text) => SHARED.includes(text) || OWN.some((start) => text.startsWith(start)) });
+], { sceneOf, except: (text) => order.owns(text) || SHARED.includes(text) || OWN.some((start) => text.startsWith(start)) });
 
 // ---- 本物の実行 ----
 

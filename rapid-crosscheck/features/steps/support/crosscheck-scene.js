@@ -135,6 +135,7 @@ function seed(scene) {
     insert(scene, 'rapid_runs', { completion_status: completionOf(run, requests.has(`${run.run_id}/`)), ...at, ...run });
   }
   for (const request of requests.values()) {
+    fs.mkdirSync(path.join(scene.artifactRoot, 'facade', request.run_id), { recursive: true });
     insert(scene, 'rapid_crosscheck_requests', { job_id: jobOf(request.run_id), parameters: '[]', blue_exit_code: 0, green_exit_code: 0, status: 'REQUESTED', requested_at: '2026-08-30T11:45:10', ...request });
   }
   if (pg.query(scene.db, 'SELECT 1 FROM final_crosscheck_requests').length === 0) {

@@ -9,6 +9,7 @@ const cucumber = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const order = require('./support/background-order-run');
 const YAML = require('yaml');
 const h = require('./support/facade-harness');
 const live = require('./support/live-run');
@@ -53,7 +54,7 @@ const LIVE = [
 const feature = (name) => path.join(__dirname, '..', `${name}.feature`);
 steps.register(cucumber, [
   'create-rapid-crosscheck-request-on-both-succeeded', 'claim-rapid-crosscheck-request', 'run-per-job-comparison-and-register-result', 'view-rapid-crosscheck-result',
-].map(feature), { sceneOf, except: (text) => LIVE.includes(text) || SHARED.includes(text) || OWN.some((start) => text.startsWith(start)) });
+].map(feature), { sceneOf, except: (text) => order.owns(text) || LIVE.includes(text) || SHARED.includes(text) || OWN.some((start) => text.startsWith(start)) });
 
 // ---- 設定の所有者 ----
 

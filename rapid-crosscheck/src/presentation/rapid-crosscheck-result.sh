@@ -10,6 +10,7 @@ RAPID_RESULT_SCRIPT_NAME="rapid-crosscheck-result.sh"
 RAPID_RESULT_SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RELAY_GATE_HOME="${RELAY_GATE_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
 RELAY_GATE_CONFIG_DIR="${RELAY_GATE_CONFIG_DIR:-$RELAY_GATE_HOME/config}"
+RELAY_GATE_ARTIFACT_ROOT="${RELAY_GATE_ARTIFACT_ROOT:-$RELAY_GATE_HOME/var}"
 RELAY_GATE_LOG_DIR="${RELAY_GATE_LOG_DIR:-$RELAY_GATE_HOME/log}"
 
 # shellcheck source=../domain/visible_text.sh
@@ -100,7 +101,7 @@ rapid_result_main() {
   fi
   crosscheck_config_load "$RELAY_GATE_CONFIG_DIR" RAPID_DB_CONN_REF || return
   printf 'info: rapid result is for investigation only; use final crosscheck for release decision\n' >&2
-  show_result "$run_id" "$with_output"
+  show_result "$run_id" "$with_output" "$RELAY_GATE_ARTIFACT_ROOT"
 }
 
 rapid_result_main "$@"

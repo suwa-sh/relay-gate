@@ -115,7 +115,7 @@ shared_rules:
   stop_processing:
     entries: "abort-blue.sh / abort-green.sh、facade.sh と番人が受けた TERM / INT。HUP は無視して実行を続ける"
     request: "止める側(中止コマンド、TERM / INT を受けた facade・番人)は、止める role ごとに <run_id>/<role>/stop-requested.txt を書く。runner は 1 秒ごとに確かめ、あれば steps を行う。runner がいれば、止める側は STOP_TIMEOUT_SEC + 30 秒まで aborted.txt か outcome.txt を待つ。runner がいなければ、止める側が実装の記録(remote_record / local_record)の番号を使って直接止める。別のホストや別のコンテナの手元の処理のように、番号の処理を確かめられないときは、何も止めずに停止未確認とする"
-    verification: "検証の受け持ちは、background を起動する直前と直後に、foreground と background の stop-requested.txt を確かめる。起動前にあれば起動せず、skipped.txt に reason=stopped を書く。起動後は background の runner が自分で止まる"
+    verification: "検証の受け持ちは、background を起動する直前と直後に、foreground と background の stop-requested.txt を確かめる。起動前にあれば起動せず、skipped.txt に reason=stopped を書く。前の実行の検証側を待っている間(background_order)も 1 秒ごとに確かめ、同じように扱う。起動後は background の runner が自分で止まる"
     steps: "(1) 実装のプロセスグループへ TERM(SSH 先は別の接続から送る)→ (2) STOP_TIMEOUT_SEC まで待つ → (3) 残っていれば KILL → (4) プロセスグループに 1 つも残っていないこと(remote_record.alive_check)を確かめて aborted.txt を公開し、6(status=aborted)。確かめられなければ outcome.txt に stop-unconfirmed を書き 6(止めたのが runner なら exitcode.txt=6 も書く。中止コマンドが直接止めたときは exitcode.txt を書かない)。SSH 先では、(1) から (4) の確認までを 1 回の接続の中で行い、結果を 1 行で受け取る。起動の直後で pid がまだ無ければ 5 秒まで待つ。この接続は STOP_TIMEOUT_SEC + 20 秒で打ち切り、確かめられなければ停止未確認とする(値は仮置き)"
     scope: "その run が起動したプロセスグループだけを対象にする(別のセッションや別のコンテナで動く background の処理は、stop-requested.txt を通して止める)。foreground を止めるときは、同じ run の background slot にも stop-requested.txt を書く。facade と番人の終了コードは、foreground の停止だけで決める。background の停止を確かめられないときは、background の outcome.txt に stop-unconfirmed を書き、見回りが知らせる。中止コマンドは、止めたすべての role の停止を待つ"
     management_db: "TERM / INT で止めたときは、検証の受け持ちが foreground の aborted.txt を見つけて、slot_executions と parallel_runs を ABORTED にし、完了通知を送らない(COMPLETION_NOTICE_LIMIT_SEC で打ち切る。終了コードには影響しない)。検証の受け持ちがいなければ RUNNING のまま残り、abort-<role>.sh の再適用で合わせる"
@@ -167,12 +167,21 @@ shared_rules:
     during_run_limits: "失われた出力は戻らない。実装が出力の書き込みに失敗して自分から失敗で終われば、その終了コードを返す。SSH では、手元に書けないために ssh が 255 で終わり、結果不明の 6 になることがある。出力を画面とファイルの両方へ流す方法は、間に入るプロセスが増え、その不具合で本番が止まりうるため採らない"
     background: "background の slot で公開できないときは 6(本番には影響しない)"
   verification_worker:
-    order: "(1) foreground が始まったかを確かめる。<fg_role>/started-at.txt ができたら始まったとする(runner は実装を起動する直前に必ず書く。started-at.txt が無いまま exitcode.txt ができたら、始まらなかったとする)。(2) RAPID_CROSSCHECK_MODE が off 以外なら管理 DB へ登録する。(3) background を起動する。(4) foreground が片付くのを待って、管理 DB の更新と完了通知を行う"
+    order: "(1) foreground が始まったかを確かめる。<fg_role>/started-at.txt ができたら始まったとする(runner は実装を起動する直前に必ず書く。started-at.txt が無いまま exitcode.txt ができたら、始まらなかったとする)。(2) RAPID_CROSSCHECK_MODE が off 以外なら管理 DB へ登録する。(3) background を起動する。前の実行の検証側が動いていれば、終わるのを待ってから起動する(background_order)。(4) foreground が片付くのを待って、管理 DB の更新と完了通知を行う。(3) の待ちと (4) は並べて進め、background が待っていても (4) を遅らせない"
     not_started: "foreground が実装を起動する前に終わった(ジョブマップに行が無い 2、記録の保存の失敗 6 など)、または FOREGROUND_START_LIMIT_SEC を過ぎても始まらないときは、管理 DB に書かず、background を起動せず、<bg_role>/skipped.txt に reason=foreground-not-started を書いて終わる"
     settled: "foreground が片付いたとは、exitcode.txt か aborted.txt ができたとき、または running.lock が外れてから 60 秒たっても、どちらもできないとき。最後の場合は、foreground の slot_executions を FAILED(exit_code は NULL)、parallel_runs を COMPLETED にし、完了通知を送らずに終わる。実行が続いているあいだは、長いジョブでも待つ。結果不明・停止未確認で終わったときも、公開された時点の値(FAILED、exit_code=6)で更新し、後から結果が分かっても管理 DB は書き直さない"
     container: "検証の受け持ちと background は、facade.sh --only background の番人のもとで動かす。--only の無い番人では起動しない(entrypoint.sh)。--only background の番人と facade は、running.lock・receiver.lock・received.txt を作らず、持たず、書かない(本番の状態を表す印のため)。running.lock が外れたかどうかを調べるだけ"
     skipped_reasons: "config(検証側の設定の不備)/ single-container(--only の無い番人)/ foreground-not-started / stopped。1 行 `reason=<値>`。config と single-container だけを、見回りが verification-not-started として知らせる"
     comparison_skipped: "管理 DB への登録に失敗したら、<run_dir>/comparison-skipped.txt に `reason=management-db` を書く(その回は比較しない)。検証側の設定の不備のうち、起動する background が無いものは、実行ログだけに残す"
+  background_order:
+    summary: "background は、本番の実績と同じ順番で動かす。並行で動かしてよいかはジョブスケジューラの定義にしかなく relay-gate には渡らないため、foreground が実際に動いた前後関係を使う。待つのは検証の受け持ち(facade.sh --only background)で、runner IF は変わらない。foreground は待たせない。判定は成果物の置き場の記録だけで行い、管理 DB が止まっていても働く。job-runtime.env の BACKGROUND_ORDER=off では、この節のすべてを行わない"
+    targets: "待つ対象は、次をすべて満たす run の同じ role の background。(a) run_id の時刻部が過去 24 時間以内。(b) running.lock の 1 行目(foreground の role)が自分の run と同じ(運用モードを切り替える前の run は、検証側の実装が違うため待たない)。(c) foreground に started-at.txt があり、foreground の exitcode.txt(無ければ aborted.txt)の更新日時が、自分の foreground の started-at.txt の更新日時より新しくない。更新日時が同じなら、run_id が小さいほうだけを前とする。(d) 検証側の role のディレクトリがある。foreground どうしが重なっていた run は待たない。対象は、自分の foreground が始まった後に 1 回だけ決める(24 時間は仮置き)"
+    results: "前の background の結果は次のどれか。succeeded(exitcode.txt が 0 で outcome.txt が無い)/ failed(exitcode.txt がそれ以外)/ aborted(aborted.txt がある)/ skipped(skipped.txt がある)/ running(started-at.txt か waiting.txt がある)/ not-started(どれも無いまま、role のディレクトリの更新から FOREGROUND_START_LIMIT_SEC + 300 秒を過ぎた。それまでは running)。rerun-run-id.txt があれば最後のリランまでたどり、最後のリランが running なら running、元の実行かリランのどれかが succeeded なら succeeded とする"
+    wait: "running の相手がある間、1 秒ごとに確かめて待つ。上限は job-runtime.env の BACKGROUND_WAIT_LIMIT_SEC(既定 3600。仮置き)で、待ち始めてから数える。上限を過ぎても running の相手は timeout とする"
+    not_succeeded: "前の background がどの結果でも(timeout を含む)起動し、成功しなかった相手を predecessors.txt に残す。前の失敗を理由に起動をやめることはない"
+    records: "waiting.txt: 待ち始めたときに書く。1 行目 `limit_sec=<秒>`、2 行目から待っている相手を 1 行ずつ `run_id=<run_id>`。待ち終えても消さない。predecessors.txt: 待ち終えたときに、成功しなかった相手だけを 1 行ずつ `run_id=<run_id> result=<failed|aborted|skipped|not-started|timeout>`(run_id の昇順)で書く。全員が成功していれば書かない。実行ログは、待ち始めに INFO `background waiting role=<role> predecessors=<件数> limit_sec=<秒>`、成功しなかった相手がいて起動するときに WARN `background starts although predecessors are not succeeded role=<role> predecessors=<件数>`"
+    rerun: "background-rerun.sh で作った run は待たない。前の background の失敗でやり直すときは、前のジョブから順に 1 つずつ終わりを待ってリランする(順番は運用者が決める)"
+    limits: "本番でたまたま前後しただけの無関係なジョブも待つ。relay-gate を通らないジョブは待てない。比較の前に、次のジョブの background が同じ出力を上書きすることは防がない(上書きする出力は、比較用に実行ごとに分けて残す)。終わらない相手がいる間、後の実行はそれぞれ上限まで待つ(相手を中止すれば待ちが解ける。待っている background だけの中止はできない。始まる前なので、abort-<role>.sh は対象外として断る)。別のホストで動く構成では、前後の判定が共有の置き場のファイルの更新日時に頼る"
   operator_status_line:
     when: "relay-gate の都合で foreground を終えるときだけ、facade.sh(facade が消えたときは番人)が標準エラーの最後に 1 行出す。出すかどうかは終了コードの値では決めず、<fg_role>/outcome.txt(result-unknown / stop-unconfirmed)があるか、aborted.txt があって exitcode.txt が無いか(aborted)で決める。実装が自分で 6 を返しただけなら出さない。error は、foreground の runner を起動した後に facade 自身のエラー(6)で終わるときに出す。起動前の検証エラー(2)とエラー(6)は error: の行だけとする"
     line_format: "`relay-gate: status=<result-unknown|stop-unconfirmed|aborted|error> rerun=<yes|check> run_id=<run_id|-> next: <次に打つコマンドか確認先>`"
@@ -270,7 +279,7 @@ shared_rules:
       lock_holders: "receiver.lock は起動スクリプト(relay-gate.sh。facade.sh を部品として単独で動かしたときだけ facade)、running.lock は shared_rules.running_lock のとおり foreground の runner と実装を包むシェルが、flock で持つ。--only background の番人・facade は、どちらにも触れない(verification_worker.container)。状態を調べる側は、待たずに共有ロックを試してすぐに放す(番人だけは、facade が消えたあとに外れるのを待つ)。どちらも $RELAY_GATE_ARTIFACT_ROOT/facade/<run_id>/ に置く。起動スクリプトは環境変数 RELAY_GATE_LAUNCHER=1 を渡して自分がいることを伝え、これがあれば facade は receiver.lock と received.txt に触れない。無いときは、結果を返した facade が received.txt を書く。番人は書かない"
     verification_kinds:
       background_unresolved: "background の slot の outcome.txt が result-unknown / stop-unconfirmed で aborted.txt が無いときは、kind=background-exec-error とする(次に使うのは abort-<role>.sh)"
-      verification_not_started: "run ディレクトリの role のディレクトリとファイルだけで判定し、execution-spec.json の slots.<role> は使わない(起動しなかった role の節は無いため)。(a) skipped.txt の reason が config か single-container の role、または (b) もう一方の role(foreground)に started-at.txt があり、started-at.txt も exitcode.txt も aborted.txt も skipped.txt も無い role のディレクトリがあって、foreground の started-at.txt から FOREGROUND_START_LIMIT_SEC + 300 秒を過ぎた"
+      verification_not_started: "run ディレクトリの role のディレクトリとファイルだけで判定し、execution-spec.json の slots.<role> は使わない(起動しなかった role の節は無いため)。(a) skipped.txt の reason が config か single-container の role、または (b) もう一方の role(foreground)に started-at.txt があり、started-at.txt も exitcode.txt も aborted.txt も skipped.txt も無い role のディレクトリがあって、foreground の started-at.txt から FOREGROUND_START_LIMIT_SEC + 300 秒(waiting.txt があれば、その 1 行目の limit_sec を足す)を過ぎた。待っている間はハング疑いも判定しない(経過時間は background の started-at.txt から数える)。"
       compare_missing: "blue と green の exitcode.txt がどちらも 0 で、その run_id の比較依頼の行が状態によらず 1 件も無く(db_unavailable の SELECT の (c))、遅いほうの exitcode.txt の更新から COMPLETION_NOTICE_LIMIT_SEC + 300 秒を過ぎた。execution-spec.json の rapid_crosscheck_mode が off の run と、skipped.txt がある run は除く。comparison-skipped.txt がある run は、管理 DB の有無によらず 1 回知らせ、その回の比較は補わない(次に使うコマンドは `-`)"
     summary: "hang-detector.sh が新たに見つけた異常を知らせる規則。知らせる手段は hang-detector.sh 自身の終了コード(0 / 3 / 6)と標準エラーの alert 行、異常の一覧(list-anomalies.sh)で、設定した任意の通知コマンド(NOTIFY_COMMAND)を 1 つ起動できる。通知送信手段は持たない"
     line_format: "`alert: level=<warning|error> kind=<commands の hang-detector.sh の stderr に列挙した 10 種> run_id=<run_id> role=<blue|green|rapid-crosscheck> job_id=<job_id> elapsed_minutes=<n>`。続報(foreground_kinds.follow_up)だけは末尾に ` settled_exit_code=<n>` が付く"
@@ -844,7 +853,7 @@ commands:
         default: false
         description: "info を stderr に出す"
     stdin: "なし"
-    stdout: "固定順 9 行: run_id / job_id / request_status / blue_status / green_status / exit_code / worker_id / requested_at / completed_at(速報比較の結果は依頼レコードの stdout / stderr / exit_code で参照する。別レコードの一覧は出さない)。--show-output 時は 9 行の後に空行 1 行、`--- stdout ---` 行、依頼に保存された stdout 本文、`--- stderr ---` 行、stderr 本文(data-visualization.md 1. が正)"
+    stdout: "固定順 10 行: run_id / job_id / request_status / blue_status / green_status / exit_code / worker_id / requested_at / completed_at / predecessors_failed(速報比較の結果は依頼レコードの stdout / stderr / exit_code で参照する。別レコードの一覧は出さない)。predecessors_failed は、検証側を動かしたときに成功していなかった前の実行の run_id(shared_rules.background_order.records の predecessors.txt。カンマ区切り、無ければ `-`、成果物の置き場の run ディレクトリを読めなければ unknown)。値があるときは、差分が前の検証の失敗によることがある。--show-output 時は 10 行の後に空行 1 行、`--- stdout ---` 行、依頼に保存された stdout 本文、`--- stderr ---` 行、stderr 本文(data-visualization.md 1. が正)"
     stderr: "info: rapid result is for investigation only; use final crosscheck for release decision(常時)/ error: option required option=--run-id(2)/ error: invalid value option=--run-id value=...(2)/ error: unknown option option=...(2)/ error: rapid crosscheck request not found run_id=... / error: rapid crosscheck is off; no management db to query mode=off / error: management db query failed run_id=..."
     exit_codes:
       - code: 0
@@ -878,7 +887,7 @@ commands:
         description: "info を実行ログに出す(stderr には出さない)"
     stdin: "なし"
     stdout: "待機中は出力しない。終端到達後は依頼に保存された stdout をバイト列のまま出す(NULL は 0 バイト)。状態名・final_crosscheck_id を追加しない"
-    stderr: "終端到達後は依頼に保存された stderr をバイト列のまま出す。中継に至る前の relay-gate 自身のエラーのみ `error:`(+ `hint:`): error: unknown option option=... / error: config file not found path: ...(final-crosscheck.env 不在)/ error: config file is not readable path: ... / error: option required option=FINAL_DB_CONN_REF path: ... / error: invalid value key=FINAL_POLL_INTERVAL_SEC|FINAL_POLL_LIMIT_SEC value=... path: ... + hint: use a positive integer(検査の順は config_files.final-crosscheck.env note)/ error: management db connection failed conn_ref=... / error: management db query failed final_crosscheck_id=... / error: polling limit exceeded final_crosscheck_id=... status=... limit_sec=...(status は超過時点の依頼 status)/ error: request aborted before completion final_crosscheck_id=...(exit_code NULL)。待機中の進捗は実行ログにのみ(`INFO polling final_crosscheck_id=... status=... elapsed_minutes=...`)"
+    stderr: "終端到達後は依頼に保存された stderr をバイト列のまま出す。その直前に、成功していない検証側があれば warn 行を出す(background_wait)。中継に至る前の relay-gate 自身のエラーのみ `error:`(+ `hint:`): error: unknown option option=... / error: config file not found path: ...(final-crosscheck.env 不在)/ error: config file is not readable path: ... / error: option required option=FINAL_DB_CONN_REF path: ... / error: invalid value key=FINAL_POLL_INTERVAL_SEC|FINAL_POLL_LIMIT_SEC value=... path: ... + hint: use a positive integer(検査の順は config_files.final-crosscheck.env note)/ error: management db connection failed conn_ref=... / error: management db query failed final_crosscheck_id=... / error: polling limit exceeded final_crosscheck_id=... status=... limit_sec=...(status は超過時点の依頼 status)/ error: request aborted before completion final_crosscheck_id=...(exit_code NULL)。待機中の進捗は実行ログにのみ(`INFO polling final_crosscheck_id=... status=... elapsed_minutes=...`)"
     exit_codes:
       - code: "依頼に保存された exit_code(0 / 3 / 6 / その他)"
         meaning: "無加工中継。0 = 比較 OK(リリース判断の正本)/ 3 = 比較 NG / 6 = 実行エラー"
@@ -889,6 +898,7 @@ commands:
       - code: 6
         meaning: "実行エラー(中継に至る前、または中継不能)"
         condition: "管理 DB 接続・INSERT・SELECT 失敗、polling 上限 FINAL_POLL_LIMIT_SEC 超過(依頼は変更しない)、exit_code が NULL(ABORTED で比較未完了)、exit_code が 0〜255 の範囲外"
+    background_wait: "依頼を登録する前に、動いている検証側(background)が終わるのを待つ。対象は、起動した時点で foreground の started-at.txt があり、run_id の時刻部が過去 24 時間以内で、検証側の role のディレクトリがある run(BACKGROUND_ORDER によらない)。結果の読み方は shared_rules.background_order.results と同じ(始まらないと判断するまでの時間は 600 秒の固定値)。上限は final-crosscheck.env の FINAL_WAIT_BACKGROUND_LIMIT_SEC(既定 3600。仮置き)。0 なら待たず、調べもしない。上限を過ぎても依頼を登録して比較し、成功していない検証側を 1 件 1 行で、比較ツールの stderr を中継する直前に標準エラーへ出す: `warn: background is not succeeded run_id=<run_id> role=<blue|green> result=<running|failed|aborted|skipped|not-started>`(run_id の昇順。実行ログにも WARN)。比較ツールの終了コードは変えない。成果物の置き場 $RELAY_GATE_ARTIFACT_ROOT/facade を読めない構成では待たず、`warn: background is not checked; artifact dir is not readable path: ...` を同じ場所に出して比較する"
     idempotency: "起動のたびに新しい final_crosscheck_id で依頼を 1 件登録する(引数なしで起動され、複数回起動すれば依頼は複数件)。polling 中は状態を UPDATE しない。再実行はジョブスケジューラの正規ジョブで行う"
 
   - name: "final-crosscheck-worker.sh"
@@ -1727,6 +1737,15 @@ config_files:
         type: "integer"
         required: false
         description: "完了通知と管理 DB の更新を打ち切る秒数。既定 30"
+      - name: "BACKGROUND_ORDER"
+        type: "enum"
+        enum: ["observed", "off"]
+        required: false
+        description: "background の順番の制御(shared_rules.background_order)。observed は本番の実績と同じ順番で動かす。off は前の実行を待たない。既定 observed"
+      - name: "BACKGROUND_WAIT_LIMIT_SEC"
+        type: "integer"
+        required: false
+        description: "background が前の実行の検証側を待つ上限の秒数。既定 3600(仮置き)"
   - file: "feature-flag.env"
     path: "$RELAY_GATE_CONFIG_DIR/feature-flag.env"
     format: "env(KEY=VALUE、1 行 1 キー。コメント行可(前後の空白を除いて `#` で始まる行。定義は config_input_rules(env_files))。入力の守備範囲は config_input_rules(env_files))"
@@ -1968,7 +1987,7 @@ config_files:
     owner: "基盤適用設計者(設定所有区分: 確報クロスチェック worker 設定。FINAL_COMPARE_COMMAND の設定・検証)/ 運用者(接続・polling の運用チューニング値。仮採用: _inference.md #6)"
     defined_in_uc: "クロスチェック業務/確報クロスチェックフロー/比較ツールで日次全量比較を実行して結果を保存する(FINAL_COMPARE_COMMAND の設定と validate-config.sh --final-crosscheck 検証)/ 確報比較依頼を登録して終端状態まで待機する / 確報比較依頼を claim する"
     readers:
-      - "final-crosscheck-runner.sh(実行ホスト。必須 FINAL_DB_CONN_REF、任意 FINAL_POLL_INTERVAL_SEC / FINAL_POLL_LIMIT_SEC。FINAL_COMPARE_COMMAND / FINAL_LEASE_MINUTES / FINAL_WORKER_POLL_INTERVAL_SEC は読まず、欠落も値も検査しない)"
+      - "final-crosscheck-runner.sh(実行ホスト。必須 FINAL_DB_CONN_REF、任意 FINAL_POLL_INTERVAL_SEC / FINAL_POLL_LIMIT_SEC / FINAL_WAIT_BACKGROUND_LIMIT_SEC。FINAL_COMPARE_COMMAND / FINAL_LEASE_MINUTES / FINAL_WORKER_POLL_INTERVAL_SEC は読まず、欠落も値も検査しない)"
       - "final-crosscheck-worker.sh(DB セグメント。必須 FINAL_DB_CONN_REF / FINAL_COMPARE_COMMAND(起動する)、任意 FINAL_LEASE_MINUTES / FINAL_WORKER_POLL_INTERVAL_SEC。FINAL_POLL_INTERVAL_SEC / FINAL_POLL_LIMIT_SEC は読まず、値も検査しない)"
       - "abort-final-crosscheck.sh(FINAL_DB_CONN_REF のみ)"
       - "housekeep.sh(FINAL_DB_CONN_REF の有無のみ。RAPID_CROSSCHECK_MODE=off で HOUSEKEEP_DB_CONN_REF が無い・空のときだけ読み、確報クロスチェックを使う設置かの判定に使う。接続には使わず、値を出力しない。判定は abort-final-crosscheck.sh の管理 DB なしの判定と同じ。shared_rules.housekeep_rules.db_requirement)"
@@ -1994,6 +2013,11 @@ config_files:
         required: false
         default: 28800
         description: "runner の polling 上限(秒。超過で終了コード 6、依頼は変更しない)。NFR B.2.2.1。キーがあれば値は正の整数 `^[1-9][0-9]{0,8}$`。違反はこのキーを使う読み手の起動時の設定エラー `error: invalid value key=FINAL_POLL_LIMIT_SEC value=... path: ...` + `hint: use a positive integer`(2)。このキーを使わない読み手は値を検査しない(config_files.final-crosscheck.env readers)"
+      - name: "FINAL_WAIT_BACKGROUND_LIMIT_SEC"
+        type: "integer(>=0)"
+        required: false
+        default: 3600
+        description: "runner が依頼を登録する前に、動いている検証側を待つ上限(秒。仮置き)。0 なら待たない。それ以外の値の違反は、FINAL_POLL_LIMIT_SEC と同じ文言の設定エラー(2)。FINAL_POLL_LIMIT_SEC には含めない(commands の final-crosscheck-runner.sh の background_wait)"
       - name: "FINAL_LEASE_MINUTES"
         type: "integer(>=1)"
         required: false
@@ -2078,6 +2102,8 @@ artifact_layout:
         outcome.txt                    relay-gate の都合で終わったときの状態 1 行(result-unknown | stop-unconfirmed)。exitcode.txt より先に公開する
         stop-requested.txt             止める側(中止コマンド、facade、番人)が書く停止の要求
         skipped.txt                    background を起動しなかった理由 1 行(reason=config | single-container | foreground-not-started | stopped)
+        waiting.txt                    background が前の実行の検証側を待ち始めた印と相手(shared_rules.background_order.records)
+        predecessors.txt               background が待ち終えたときに、成功していなかった前の実行と結果(同上)
         impl-process.txt               手元で動かした実装の番号と開始時刻など(shared_rules.local_record)
         impl-exitcode.txt              手元で動かした実装の終了コード 1 行(同上)
       received.txt                     呼び出し元へ結果を返した日時 1 行(relay-gate.sh。facade.sh を部品として単独で動かしたときだけ facade)

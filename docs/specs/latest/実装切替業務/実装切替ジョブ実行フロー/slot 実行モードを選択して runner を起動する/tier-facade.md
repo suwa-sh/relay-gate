@@ -180,6 +180,7 @@ feature flag(env)の列定義と検証は UC「feature flag を設定する」�
 - RAPID_CROSSCHECK_MODE が foreground / background のときのみ parallel_run を作成し、off では管理 DB に接続も書き込みもしない(parallel_run も作らない)。run_id 自体はモードによらず facade 単独で発行する(成果物ディレクトリ名に必要)(条件: 速報クロスチェック有効判定)
 - facade は確報クロスチェックを起動しない(条件: 確報クロスチェック非起動)
 - facade は JOB_ID と PARAM... だけを受け取り、比較対象・実行先・起動方式を判断しない(条件: facade の責務限定 / 実装固有事項の runner への閉じ込め)
+- 検証側の順番: 検証の受け持ちは、foreground が始まったことを確かめたあと、前の実行の検証側が動いていれば終わるのを待ってから background を起動する(契約 `shared_rules.background_order`)。前後は foreground の started-at.txt と exitcode.txt / aborted.txt の更新日時で決め、管理 DB は使わない。待っている間も foreground の完了処理(管理 DB の更新と完了通知)と停止の要求の確認を続ける。前の検証側が成功しなくても、上限まで終わらなくても起動し、成功しなかった前の実行を predecessors.txt に残す
 
 ## ティア完了条件(BDD)
 

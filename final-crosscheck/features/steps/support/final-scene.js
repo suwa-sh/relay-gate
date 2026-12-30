@@ -30,7 +30,7 @@ function create(root) {
     results: [],
     children: [],
   };
-  for (const dir of [scene.configDir, scene.artifactRoot, path.join(root, 'opt/compare')]) {
+  for (const dir of [scene.configDir, path.join(scene.artifactRoot, 'facade'), path.join(root, 'opt/compare')]) {
     fs.mkdirSync(dir, { recursive: true });
   }
   writeTool(scene, 'stub-ok.sh', { exit: 0 });
@@ -209,7 +209,7 @@ function relay(scene, id) {
   const src = path.join(ROOT, 'final-crosscheck/src');
   const script = [
     'set -euo pipefail', `for file in domain/{visible_text,relay_gate_clock,final_crosscheck} repository/env_file gateway/{execution_log,rdb_client} \\`,
-    '  repository/final_request_repo usecase/{command_config,final_config,wait_for_result}; do source "$1/$file.sh"; done',
+    '  repository/{final_request_repo,background_progress} usecase/{command_config,final_config,wait_for_background,wait_for_result}; do source "$1/$file.sh"; done',
     'execution_log_open final-crosscheck-runner.sh "$RELAY_GATE_LOG_DIR"', 'wait_for_result_load_config "$RELAY_GATE_CONFIG_DIR"',
     'FINAL_CROSSCHECK_ID="$2"', 'wait_for_result_relay',
   ].join('\n');

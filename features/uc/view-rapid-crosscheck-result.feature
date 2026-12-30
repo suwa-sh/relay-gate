@@ -8,7 +8,7 @@ Feature: 速報比較結果を参照する
     And rapid_runs に run_id=20260830T113000-JOB001-3f9a1c2e, blue_status=SUCCEEDED, green_status=SUCCEEDED の行がある
     When 運用者が `rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行する
     Then 終了コードは 0 である
-    And stdout は固定 9 行で、`run_id=20260830T113000-JOB001-3f9a1c2e` / `job_id=JOB001` / `request_status=SUCCEEDED` / `blue_status=SUCCEEDED` / `green_status=SUCCEEDED` / `exit_code=0` / `worker_id=worker-01` / `requested_at=2026-08-30T11:46:00` / `completed_at=2026-08-30T11:47:01` の順である
+    And stdout は固定 10 行で、`run_id=20260830T113000-JOB001-3f9a1c2e` / `job_id=JOB001` / `request_status=SUCCEEDED` / `blue_status=SUCCEEDED` / `green_status=SUCCEEDED` / `exit_code=0` / `worker_id=worker-01` / `requested_at=2026-08-30T11:46:00` / `completed_at=2026-08-30T11:47:01` / `predecessors_failed=-` の順である
     And final_crosscheck_requests は参照されない
 
   Scenario: 比較 NG の依頼を参照する(SPEC-005-05)
@@ -23,7 +23,7 @@ Feature: 速報比較結果を参照する
     Given rapid_crosscheck_requests に run_id=20260830T113000-JOB001-3f9a1c2e, stdout="result=NG mismatch=12", stderr="rows differ" の行がある
     When 運用者が `rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e --show-output` を実行する
     Then 終了コードは 0 である
-    And stdout の 9 行の後に空行 1 行、`--- stdout ---` 行、`result=NG mismatch=12` 行、`--- stderr ---` 行、`rows differ` 行の順で出る(`_cross-cutting/ux-ui/data-visualization.md` の `--show-output` 出力構造が正)
+    And stdout の 10 行の後に空行 1 行、`--- stdout ---` 行、`result=NG mismatch=12` 行、`--- stderr ---` 行、`rows differ` 行の順で出る(`_cross-cutting/ux-ui/data-visualization.md` の `--show-output` 出力構造が正)
 
   Scenario: 存在しない run_id を参照する
     Given rapid_crosscheck_requests に run_id=20260830T113000-JOB999-00000000 の行が無い
@@ -38,3 +38,8 @@ Feature: 速報比較結果を参照する
     Then 終了コードは 3 である
     And stderr に `error: rapid crosscheck is off; no management db to query mode=off` が出る
     And 管理 DB への接続は行われない
+
+  Scenario: 前の検証側が成功しないまま動いた検証側の結果を参照する(SPEC-018-05)
+    Given 前の検証側が失敗したまま動いた検証側の速報比較が終わっている
+    When 速報比較結果を参照する
+    Then 成功していなかった前の実行の run_id が出る

@@ -94,6 +94,8 @@ SIGTERM を受けた worker は、動いている比較ツールの終わりを�
 rapid-crosscheck-result.sh --run-id <run_id> --show-output
 ```
 
+`predecessors_failed=` に run_id が出ていれば、前の検証側が失敗したまま動いた結果です。先にそちらを見ます([検証側の順番](background-order.md))。
+
 ## 失敗に気づく
 
 見回り(`hang-detector.sh`)が次の異常を知らせ、`list-anomalies.sh` の一覧に載せます。どれも検証側の異常なので、見回りの終了コードは既定で 0 のままです。

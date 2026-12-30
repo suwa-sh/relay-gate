@@ -189,6 +189,7 @@
 - 通知レベルの判定: 終了コードは新たに知らせる異常の段階と `BACKGROUND_ALERT_EXIT_CODE` で決まる(0 / 3 / 6)。通知送信手段は持たず、任意の通知コマンドを 1 つ起動できる
 - 監視は通知のみ: 状態変更・プロセス停止・依頼作成をしない(LP-017)
 - 上限は run 開始時に確定した execution-spec.json の値(ハング検知上限の調整基準: 変更は次回以降の run に反映)
+- 前の実行を待っている background は、foreground の started-at.txt から FOREGROUND_START_LIMIT_SEC + 300 秒に waiting.txt の limit_sec を足した時間を過ぎるまで知らせない(契約 `shared_rules.hang_alert.verification_kinds`)
 
 ## ティア完了条件(BDD)
 

@@ -95,9 +95,10 @@ exit_code=3
 worker_id=worker-01
 requested_at=2026-08-30T11:45:10
 completed_at=2026-08-30T11:47:02
+predecessors_failed=-
 ```
 
-(固定順 9 行のみ。速報比較の結果は依頼レコードの `exit_code` と、`--show-output` 指定時に末尾へ出す比較ツールの stdout / stderr 本文で読む。別レコードの一覧は出さない)
+(固定順 10 行のみ。速報比較の結果は依頼レコードの `exit_code` と、`--show-output` 指定時に末尾へ出す比較ツールの stdout / stderr 本文で読む。別レコードの一覧は出さない)
 
 ```text
 $ rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e --show-output

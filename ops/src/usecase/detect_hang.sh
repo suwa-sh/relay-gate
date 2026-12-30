@@ -309,14 +309,19 @@ detect_hang_compare_is_missing() {
 # 検証側が始まっていないか
 # 引数: role_dir foreground_started_epoch(foreground が始まっていなければ空)
 detect_hang_verification_is_missing() {
-  local name
+  local name waiting=0
   if [ -e "$1/skipped.txt" ]; then
     slot_artifact_repo_read_line "$1/skipped.txt"
     [ "$SLOT_ARTIFACT_LINE" = "reason=config" ] || [ "$SLOT_ARTIFACT_LINE" = "reason=single-container" ]
     return
   fi
+  # 前の実行を待っている間は、待つ上限の分だけ長く見る
+  slot_artifact_repo_read_line "$1/waiting.txt"
+  if [[ "$SLOT_ARTIFACT_LINE" =~ ^limit_sec=([1-9][0-9]{0,8})$ ]]; then
+    waiting="${BASH_REMATCH[1]}"
+  fi
   if [ -z "$2" ] || [ ! -d "$1" ] \
-    || [ $((DETECT_HANG_NOW - $2)) -le $((HANG_CONFIG_FOREGROUND_START_LIMIT_SEC + DETECT_HANG_VERIFICATION_MARGIN_SEC)) ]; then
+    || [ $((DETECT_HANG_NOW - $2)) -le $((HANG_CONFIG_FOREGROUND_START_LIMIT_SEC + DETECT_HANG_VERIFICATION_MARGIN_SEC + waiting)) ]; then
     return 1
   fi
   for name in started-at.txt exitcode.txt aborted.txt; do
