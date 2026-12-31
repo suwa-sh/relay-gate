@@ -11,15 +11,15 @@ setup() {
 	ROLE_DIR="$BATS_TEST_TMPDIR/artifacts/facade/r1/green"
 }
 
-@test "filesystem_adapter_publish_failure_roleディレクトリが無い場合_ディレクトリを作って4ファイルを揃えtmpを残さないこと" {
+@test "filesystem_adapter_publish_failure_roleディレクトリが無い場合_started-at_txtを書かずに3ファイルを揃えtmpを残さないこと" {
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: job map not found slot=green map=/m.csv"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: job map not found slot=green map=/m.csv"
 
 	# Assert
 	[ "$status" -eq 0 ]
 	[ -z "$output" ]
 	[ -z "$stderr" ]
-	[ "$(cat "$ROLE_DIR/started-at.txt")" = "2026-08-30T11:30:05Z" ]
+	[ ! -e "$ROLE_DIR/started-at.txt" ]
 	[ -f "$ROLE_DIR/stdout.log" ]
 	[ ! -s "$ROLE_DIR/stdout.log" ]
 	[ "$(cat "$ROLE_DIR/stderr.log")" = "error: job map not found slot=green map=/m.csv" ]
@@ -30,7 +30,7 @@ setup() {
 
 @test "filesystem_adapter_publish_failure_stderrの行が複数の場合_渡した順に1行ずつ書くこと" {
 	# Act
-	filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: carriage return is not allowed line=1 path: /m.csv" "hint: use LF line endings"
+	filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: carriage return is not allowed line=1 path: /m.csv" "hint: use LF line endings"
 
 	# Assert
 	[ "$(sed -n 1p "$ROLE_DIR/stderr.log")" = "error: carriage return is not allowed line=1 path: /m.csv" ]
@@ -43,7 +43,7 @@ setup() {
 	printf 'x\n' >"$BATS_TEST_TMPDIR/artifacts"
 
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: x"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: x"
 
 	# Assert
 	[ "$status" -eq 1 ]
@@ -56,7 +56,7 @@ setup() {
 	mkdir -p "$ROLE_DIR/stderr.log.tmp"
 
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: x"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: x"
 
 	# Assert(完了マーカーの exitcode.txt は最後に公開するため、途中で失敗したら存在しない)
 	[ "$status" -eq 1 ]

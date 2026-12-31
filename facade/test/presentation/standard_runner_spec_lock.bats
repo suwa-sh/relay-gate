@@ -159,7 +159,7 @@ log_has() {
 	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "6" ]
 	grep -qxF "error: execution-spec write failed run_id=$RUN_ID role=green path=$SPEC_FILE" "$RUN_DIR/green/stderr.log"
 	[ "$(wc -l <"$RUN_DIR/green/stderr.log" | tr -d ' ')" = "1" ]
-	[ -f "$RUN_DIR/green/started-at.txt" ]
+	[ ! -e "$RUN_DIR/green/started-at.txt" ]
 	[ -f "$RUN_DIR/green/stdout.log" ]
 	log_has "ERROR execution-spec write failed run_id=$RUN_ID role=green path=$SPEC_FILE"
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "1" ]

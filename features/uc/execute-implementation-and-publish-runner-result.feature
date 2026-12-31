@@ -1,5 +1,7 @@
 # source: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md#E2E完了条件(BDD)
 # 転写: 正常系・異常系の 2 ブロックを意訳せず結合(S2 test-scaffold 初回生成。uc_id=5ebe8db7)
+# 写していない Scenario(仕様にあり、この段では未実装):
+#   - 実行中に置き場へ書けなくなっても本番の終了コードを返す(SPEC-003-01)(見回り(hang-detector.sh)と異常の一覧(list-anomalies.sh)を作る段で写す)
 Feature: 実装スクリプトを実行して Runner Result を出力する
 
   Scenario: 実行終了後に 3 ファイルが揃う(SPEC-003-01)
@@ -51,10 +53,10 @@ Feature: 実装スクリプトを実行して Runner Result を出力する
     And blue のジョブマップの JOB001 行は host と user が両方空で work_dir=/var/app/work script=/opt/app/bin/job001.sh である
     And green のジョブマップの JOB001 行は host=host-green-01 user=batch work_dir=/var/app/work script=/opt/app/bin/job001.sh である
     And どちらの job001.sh も終了コード 0 で終了する
-    When ジョブスケジューラが facade.sh JOB001 を実行し、両 slot の実行が終了する
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行し、両 slot の実行が終了する
     Then blue の job001.sh は ssh を使わず facade と同じホストで実行され、facade/<run_id>/blue/ に stdout.log stderr.log exitcode.txt が揃う
     And execution-spec.json の slots.blue.host と slots.blue.user は null である
-    And green の job001.sh は batch@host-green-01 へ `ssh -n -o BatchMode=yes` で SSH 実行され、facade/<run_id>/green/ に stdout.log stderr.log exitcode.txt が揃う
+    And green の job001.sh は batch@host-green-01 へ契約の起動形(`-n` と `BatchMode=yes` を含む)で SSH 実行され、facade/<run_id>/green/ に stdout.log stderr.log exitcode.txt が揃う
     And execution-spec.json の slots.green.host は "host-green-01"、slots.green.user は "batch" である
 
   Scenario: RAPID_CROSSCHECK_MODE=off では管理 DB に触れず完了通知も送らない(SPEC-005-04)
@@ -74,6 +76,11 @@ Feature: 実装スクリプトを実行して Runner Result を出力する
     Then parallel_runs の run_id=20260830T150000-JOB001-9b8c7d6e の行は status=COMPLETED で completed_at が設定されている
     And 実行ログに "parallel_run status changed from=RUNNING to=COMPLETED run_id=20260830T150000-JOB001-9b8c7d6e" が出る
 
+  Scenario: 同じジョブが重なればどちらも動く(SPEC-017-01)
+    Given relay-gate.sh JOB001 20260830 の foreground の実装が実行中である
+    When relay-gate.sh JOB001 20260830 をもう一度実行する
+    Then 2 つ目の実装も起動され、それぞれの run_id の成果物が残り、それぞれの終了コードが返る
+
   Scenario: SSH 失敗でも 3 ファイルを揃える(SPEC-003-02)
     Given green のジョブマップが host=host-unreachable user=batch を解決する
     When green runner が起動し SSH 接続に失敗する
@@ -81,6 +88,18 @@ Feature: 実装スクリプトを実行して Runner Result を出力する
     And exitcode.txt の内容は "6" であり runner の終了コードも 6 である
     And stderr.log に "error: ssh failed host=host-unreachable user=batch exit_code=6" が含まれる
     And slot 実行は FAILED である
+
+  Scenario: 実行中に SSH が切れたら結果不明で終える(SPEC-003-02)
+    Given blue は foreground で、SSH 先の実装は 60 秒後に終了コード 0 で終わる
+    When 起動の 10 秒後に接続が切れる
+    Then runner はつなぎ直さずに終わり、exitcode.txt の内容は "6"、outcome.txt の内容は "result-unknown" で、stderr.log の末尾に "warn: output may be incomplete after ssh disconnect" がある
+    And SSH 先で実装は最後まで 1 回だけ動き、接続先の記録の exitcode は 0 である
+
+  Scenario: 置き場に書けないときは出力をそのまま流す(SPEC-003-01)
+    Given RELAY_GATE_ARTIFACT_ROOT に書き込めず、blue の実装は標準出力に "done" を書いて終了コード 4 で終わる
+    When relay-gate.sh JOB001 を実行する
+    Then 標準出力は "done"、終了コードは 4 で、標準エラーに "warn: artifact root is not writable; foreground runs without records" で始まる行が 1 行出る
+    And run ディレクトリは作られず、green は起動されない
 
   Scenario: 書き込み途中の確定名ファイルは存在しない(SPEC-003-03)
     Given job001.sh が stdout へ 10 MB を出力し続けている
@@ -100,3 +119,18 @@ Feature: 実装スクリプトを実行して Runner Result を出力する
     When 同じ run_id / role で green runner が再起動される
     Then 実装は実行されず、exitcode.txt は書かれない
     And 実行ログに "WARN slot already aborted run_id=<run_id> role=green" を残して終了コード 6 で終了する
+
+  Scenario: 結果不明の後の起動を止めない(SPEC-017-01)
+    Given JOB001 と引数 20260830 の前の foreground の実行が結果不明で終わり、SSH 先の実装はまだ動いている
+    When relay-gate.sh JOB001 20260830 をもう一度実行する
+    Then 実装が起動され、終了コードは新しい実装の終了コードである
+
+  Scenario: 通信が黙って途切れても気づいて結果不明で終える
+    Given blue は foreground で、SSH 先の実装は 10 分後に終わる
+    When 起動の 10 秒後に、切断の知らせが届かないまま通信が途切れる
+    Then runner は約 60 秒で切断とみなし、outcome.txt の内容は "result-unknown"、終了コードは 6 である
+
+  Scenario: SSH 先の実装を止めて停止を確かめる
+    Given blue は foreground で、SSH 先で実装とその子プロセスが実行中である
+    When relay-gate.sh に TERM を送る
+    Then SSH 先の実装のプロセスグループが消え、aborted.txt が公開され、終了コードは 6 である

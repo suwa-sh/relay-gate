@@ -10,6 +10,7 @@
 # 復元起動(--execution-spec。ジョブマップを読まず、保存フェーズを飛ばして実行フェーズへ進む)。
 # 完了通知は後続の UC が lib/runner-notify.sh とあわせて実装する。
 # プロセスの stdout / stderr には何も出さない(--help を除く。Runner Result の不変条件 (3))。
+# 例外は、成果物の置き場に書けないとき(環境変数 RELAY_GATE_RECORD=off)で、実装の出力をそのまま流す(契約 shared_rules.unwritable_artifact_root)。
 
 STANDARD_RUNNER_NAME="standard-runner.sh"
 # 現在の runner IF 版(契約 invoked_by の「runner IF version = 1」)
@@ -27,6 +28,8 @@ source "$STANDARD_RUNNER_HOME/lib/runner-resolve.sh"
 source "$STANDARD_RUNNER_HOME/lib/runner-spec.sh"
 # shellcheck source=../../lib/runner-result.sh
 source "$STANDARD_RUNNER_HOME/lib/runner-result.sh"
+# shellcheck source=../../lib/runner-notify.sh
+source "$STANDARD_RUNNER_HOME/lib/runner-notify.sh"
 
 standard_runner_usage() {
   printf '%s\n' \
@@ -171,6 +174,14 @@ standard_runner_main() {
   RELAY_GATE_ARTIFACT_ROOT="${RELAY_GATE_ARTIFACT_ROOT:-$STANDARD_RUNNER_HOME/var}"
   RELAY_GATE_LOG_DIR="${RELAY_GATE_LOG_DIR:-$STANDARD_RUNNER_HOME/log}"
 
+  # 停止の要求(TERM / INT)は、実行の段が実装を止めてから終える。HUP(端末の切断など)では止めない
+  # (無視ではなく空の処理にする。無視の設定は実装へ引き継がれ、実装のシグナルの受け方を変えてしまうため)
+  # shellcheck disable=SC2034  # usecase/runner_result.sh が読む
+  # shellcheck disable=SC2034  # repository/job_map_repo.sh が読む
+  JOB_MAP_REPO_DEFERS_SIGNALS=true
+  trap 'RUNNER_RESULT_STOP_SIGNALED=true' TERM INT
+  trap : HUP
+
   if ! standard_runner_parse_arguments "$@"; then
     if [ -z "$STANDARD_RUNNER_ARGUMENT_ERROR" ]; then
       return "$STANDARD_RUNNER_EXIT_INVALID_ARGUMENT"
@@ -189,6 +200,7 @@ standard_runner_main() {
     # リラン由来 run の終端の判定には、execution-spec.json の parent_run_id と自 slot の節の mode を使う
     execute_implementation "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE" "$RUNNER_RESTORE_SLOT_MODE" \
       "$RUNNER_RESTORE_PARENT_RUN_ID" || true
+    notify_runner_result "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE"
     return "$RUNNER_RESULT_EXIT_CODE"
   fi
 
@@ -204,6 +216,11 @@ standard_runner_main() {
   if ! runner_resolve_guard_existing_result "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE"; then
     return "$RUNNER_RESOLVE_EXIT_CODE"
   fi
+  # 記録なしの実行(成果物の置き場に書けない)では、execution-spec.json も作らない
+  if ! runner_resolve_records_are_enabled; then
+    execute_implementation "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE" "$STANDARD_RUNNER_MODE" || true
+    return "$RUNNER_RESULT_EXIT_CODE"
+  fi
   # 保存フェーズ: 解決した ExecutionTarget を execution-spec.json の slots.<role> に一度だけ保存する。
   # 保存できなければ実装を実行せず RUNNER_SPEC_EXIT_CODE(2 / 6。Runner Result は揃え済み)で終える
   if ! finalize_execution_spec "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE" \
@@ -213,5 +230,6 @@ standard_runner_main() {
   # 実行フェーズ: ARGUMENT_LIST で実装を実行し、Runner Result を公開する。終了コードは RUNNER_RESULT_EXIT_CODE
   # (3 ファイルを公開したときは exitcode.txt と同じ値)
   execute_implementation "$STANDARD_RUNNER_NAME" "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_ROLE" "$STANDARD_RUNNER_MODE" || true
+  notify_runner_result "$STANDARD_RUNNER_RUN_ID" "$STANDARD_RUNNER_JOB_ID" "$STANDARD_RUNNER_ROLE"
   return "$RUNNER_RESULT_EXIT_CODE"
 }

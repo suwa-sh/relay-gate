@@ -62,7 +62,7 @@ exit_code=4" ]
 	grep -qE "^my-runner\.sh $RUN_ID [0-9T:-]+ INFO runner result published run_id=$RUN_ID role=green exit_code=4 status=FAILED\$" "$LOG_DIR/my-runner.sh.log"
 }
 
-@test "execute_implementation_SSH実行の行でsshを起動できない場合_戻り値0でexitcode_txtとRUNNER_RESULT_EXIT_CODEが6でstderr_logに原因を足すこと" {
+@test "execute_implementation_SSH実行の行でsshを起動できない場合_実装を実行していないので戻り値が0以外でexitcode_txtとRUNNER_RESULT_EXIT_CODEが6でstderr_logに原因を足すこと" {
 	# Arrange(ssh のコマンド名を、PATH に無い名前へ差し替える)
 	printf '%s\n' "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes" "JOB001,host-green-01,batch,$WORK_DIR,$IMPL,[],60" >"$CONFIG_DIR/green-job-map.csv"
 	write_custom_runner 'SSH_ADAPTER_COMMAND=relay-gate-test-no-such-ssh'
@@ -74,7 +74,7 @@ exit_code=4" ]
 	[ "$status" -eq 0 ]
 	[ -z "$stderr" ]
 	[ "$output" = "options_kept=true
-status=0
+status=1
 exit_code=6" ]
 	local dir="$ARTIFACT_ROOT/facade/$RUN_ID/green"
 	[ "$(cat "$dir/exitcode.txt")" = "6" ]

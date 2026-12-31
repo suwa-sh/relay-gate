@@ -1,0 +1,51 @@
+# relay-gate のイメージを作るひな形(参考用。使い方は docs/guide/container-images.md)。リポジトリのルートで作る。
+#   relay-gate        業務処理のイメージに、起動時に読み取り専用で重ねるイメージ(推奨)
+#   relay-gate-tools  relay-gate が使うコマンドも同梱する(業務処理のイメージにコマンドを足せないとき)
+#   combined          業務処理のイメージに、作成時に合成する(起動時に重ねられない環境向け)
+
+# 業務処理のイメージ(名前とタグ)。relay-gate-tools だけを作るときも、値は要る
+ARG JOB_IMAGE
+# 同梱するコマンドの取り出し元(glibc 2.33 以上で、下の一覧のコマンドがすべて入っているイメージ)
+ARG TOOLS_IMAGE=scratch
+
+FROM scratch AS files
+COPY facade/bin /facade/bin
+COPY facade/lib /facade/lib
+COPY facade/runners /facade/runners
+COPY facade/src /facade/src
+# 完了通知を受ける側(速報クロスチェックを使うとき)
+COPY rapid-crosscheck/bin /rapid-crosscheck/bin
+COPY rapid-crosscheck/src /rapid-crosscheck/src
+
+# 業務処理のイメージに、必要なコマンドがそろっているかを確かめる。足りなければ、名前を全部出して作成を失敗させる。
+# EXTRA_COMMANDS: SSH 先の実装を使うなら ssh、管理 DB を使うなら psql(空白区切り)
+FROM ${JOB_IMAGE} AS commands
+ARG EXTRA_COMMANDS=""
+USER 0
+RUN sh -c 'm=; for c in bash awk basename cat chmod cp cut date dirname env find flock grep head id ln ls mkdir mkfifo mktemp mv od ps readlink realpath rm rmdir sed setsid sleep sort stat tail tee timeout touch tr uniq wc xargs "$@"; do command -v "$c" >/dev/null 2>&1 || m="$m $c"; done; [ -z "$m" ] || { echo "missing:$m" >&2; exit 1; }; bash -c "((BASH_VERSINFO[0] >= 5))" || { echo "missing: bash>=5.0" >&2; exit 1; }' check ${EXTRA_COMMANDS}
+RUN : >/commands-checked
+
+FROM files AS relay-gate
+COPY --from=commands /commands-checked /
+
+FROM ${JOB_IMAGE} AS combined
+COPY --from=relay-gate / /opt/relay-gate/
+
+# コマンドを、使うライブラリごと /tools に集める。tools/bin のコマンドは、同梱したローダーとライブラリだけで動く
+# (業務処理のイメージのライブラリを使わず、環境変数も変えない)
+FROM ${TOOLS_IMAGE} AS tools
+ARG EXTRA_COMMANDS=""
+USER 0
+RUN bash -euc 'mkdir -p /tools/bin /tools/lib /tools/libexec; \
+  for c in bash awk basename cat chmod cp cut date dirname env find flock grep head id ln ls mkdir mkfifo mktemp mv od ps readlink realpath rm rmdir sed setsid sleep sort stat tail tee timeout touch tr uniq wc xargs "$@"; do \
+    file="$(readlink -f "$(command -v "$c")")"; \
+    cp "$file" "/tools/libexec/$c"; \
+    mapfile -t libs < <(ldd "$file" | grep -o "/[^ ]*"); \
+    [ "${#libs[@]}" -gt 0 ] || { echo "not a dynamic executable: $c" >&2; exit 1; }; \
+    cp -Lu "${libs[@]}" /tools/lib/; \
+    printf "%s\n" "#!/bin/sh" "d=/opt/relay-gate/tools" "exec \"\$d/lib/loader\" --argv0 \"\$d/bin/$c\" --library-path \"\$d/lib\" \"\$d/libexec/$c\" \"\$@\"" >"/tools/bin/$c"; \
+  done; \
+  loader=(/tools/lib/ld-linux*); mv "${loader[0]}" /tools/lib/loader; chmod 755 /tools/lib/loader /tools/bin/*' tools ${EXTRA_COMMANDS}
+
+FROM files AS relay-gate-tools
+COPY --from=tools /tools /tools

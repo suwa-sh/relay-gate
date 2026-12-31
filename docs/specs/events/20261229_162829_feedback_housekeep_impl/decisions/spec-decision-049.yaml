@@ -1,0 +1,28 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-049"
+title: "foreground を先に起動し、検証側を切り離した「検証の受け持ち」に移す。設定の違反は本番に必要なものだけで止める"
+status: "approved"
+generated_at: "2026-12-29T13:01:41Z"
+context: |
+  - これまでの仕様は、管理 DB への登録と background slot の起動を foreground の起動より前に行い、検証側の設定の違反や管理 DB の停止でも終了コード 2 / 6 で止まった。
+  - 利用者の大方針(2026-12-28 承認): relay-gate は本番実行の wrapper であり、relay-gate や新機能に不具合があっても本番を動かす。
+  - 関連: arch-decision-028、変更要求 CR-PF-001。
+decision: |
+  1. facade は foreground slot の runner を最初に起動し、次に検証の受け持ちを setsid で切り離して起動する。成否は待たず、foreground の PID だけを待つ。
+  2. 検証の受け持ちは、foreground が始まったことを確かめてから(既定の上限 300 秒。仮置き)、管理 DB への登録、background slot の起動、foreground 側の完了通知、parallel_run の RUNNING / COMPLETED への更新を行う。失敗は実行ログに残し、facade の終了コードと標準エラーを変えない。
+  3. foreground の runner には RAPID_CROSSCHECK_MODE=off を渡し、管理 DB への書き込みと完了通知を行わせない。
+  4. 設定の違反は、本番に必要なもの(mode、foreground の個数、foreground の実装版と runner)と、検証に必要なもの(background の実装版と runner、速報クロスチェックの設定)に分ける。後者は検証だけを止め、異常の一覧に残す(kind=verification-not-started)。
+consequences:
+  positive:
+    - "新実装・管理 DB・比較の設定の不具合が、本番の起動と結果に影響しない"
+    - "設定ファイルの必須の項目は増えない"
+  negative:
+    - "foreground の slot_executions の行は起動の後に作られるため、管理 DB だけを見ると foreground の開始が遅れて見える"
+    - "検証側の設定の誤りは、facade の終了コードではなく異常の一覧で気づくことになる"
+alternatives_considered:
+  - name: "background を先に起動したまま、失敗だけを無視する"
+    reason_rejected: "登録や起動が遅い・止まる場合に、foreground の起動が待たされるため"
+  - name: "foreground の runner が自分で完了通知を送る"
+    reason_rejected: "通知先や管理 DB の遅れが foreground の終了を遅らせるため"

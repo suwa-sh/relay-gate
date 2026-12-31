@@ -2,11 +2,11 @@
 
 | 項目 | 値 |
 |------|-----|
-| イベント ID | 20261116_020000_feedback_standard_runner_job_map_location |
-| 作成日時 | 2026-11-16T02:00:00Z |
-| ソース | 標準の slot runner の正式な提供と、slot ジョブマップの場所を feature flag の任意の 2 キーで書けること(利用者決定 2026-11-16)に基づくインフラ設計の差分更新: 標準の slot runner(ローカル実行と SSH 実行)を facade と同じ実行ホストの配置物として書き、feature flag を 9 キー + 任意の 2 キー、ジョブマップの場所を任意のキーで指定でき無い・空なら固定の名前、と構築手順とインフラ設計に反映する。構築時の検査は存在確認のままで、指定先と配置先が一致することは導入する側が確かめる |
-| Arch 参照 | 20261116_015000_feedback_standard_runner_job_map_location |
-| NFR 参照 | 20261116_014000_feedback_standard_runner_job_map_location |
+| イベント ID | 20261229_130139_feedback_production_first_policy |
+| 作成日時 | 2026-12-29T13:01:39Z |
+| ソース | 本番の実行を最優先にする大方針(利用者の承認 2026-12-28)に基づくインフラ設計の差分更新: 見回りは本番に関わる異常だけを失敗とし、検証側の異常は異常の一覧と任意の通知コマンドで知らせること、必要なコマンドに flock と setsid を加えること、標準はコンテナなしで、コンテナ(Podman、Docker など)を選べる構成とすることを、入力・ワークロードモデル・実装仕様・監視の記述へ反映する。ホスト・ネットワーク・ミドルウェアは変わらない |
+| Arch 参照 | 20261229_130137_feedback_production_first_policy |
+| NFR 参照 | 20261229_130135_feedback_production_first_policy |
 
 ## 変換サマリ
 

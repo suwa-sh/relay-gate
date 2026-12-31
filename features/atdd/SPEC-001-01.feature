@@ -7,7 +7,7 @@ Feature: SPEC-001-01 facade は feature flag 設定を読み込み、slot(blue /
   @atdd_SPEC-001-01-1
   Scenario: SPEC-001-01-1
     Given feature flag 設定に BLUE_MODE=foreground, GREEN_MODE=background が定義されている
-    When ジョブスケジューラが facade を起動する
+    When ジョブスケジューラが業務ジョブを起動する
     Then blue が foreground、green が background として起動される
 
   @atdd_SPEC-001-01-2

@@ -1,0 +1,31 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-046"
+title: "シナリオ「既存の節は上書きしない」の前提に、Runner Result がまだ公開されていないことを書き足す"
+status: "approved"
+generated_at: "2026-12-16T01:50:00Z"
+context: |
+  - slot runner は 1 回の起動で「実行先の解決 → execution-spec.json の保存 → 実装の実行 → Runner Result の公開」まで進む。
+  - UC「execution-spec.json を確定保存する」のシナリオ「既存の節は上書きしない」の前提は「green の節が保存済み」だけだった。runner に 1 回保存させてこの前提を作ると Runner Result まで公開され、同じ run_id の再起動は二重起動の判定(exitcode.txt があれば実装を再実行せず既存の値で終わる)が先に働き、保存の段の「上書きしない」に届かない。
+  - 「上書きしない」に届くのは、前回の runner が保存の後・公開の前に停止した(exitcode.txt がまだ無い)状態だけ。runner の動きは二重起動の判定と「上書きしない」のどちらの仕様にも合っており、足りないのはシナリオの前提の記述だけ。
+  - 元の方針資料は「execution-spec.json は run 開始時に一度だけ確定する」「ジョブマップを変更しても実行済みまたはリラン対象の設定を上書きしない」と書き、同じ run_id での再起動の場面は書いていない。
+  - 利用者は 2026-12-16 の最終確認で案 A(前提に Runner Result 未公開を書き足す。受入基準の文言は変えない)を選んだ。
+decision: |
+  1. UC「execution-spec.json を確定保存する」の spec.md のシナリオ「既存の節は上書きしない」の前提に、次の 1 行を足す。操作と結果は変えない。
+     - Runner Result はまだ公開されていない(前回の runner が保存の後・公開の前に停止した。green/ に exitcode.txt も aborted.txt もまだ無い)
+     - aborted.txt も無いと書くのは、中止済み slot の再起動(aborted.txt があり exitcode.txt が無い)は二重起動の判定で終了コード 6 となり保存の段に届かないため(Step6.5 反証レビューの指摘による)。
+  2. 同じ規則を確かめる tier-facade.md の場面「save_slot_spec_once は同 run 同 role で再起動しても節を増やさない」の前提にも「green/ に exitcode.txt も aborted.txt もまだ無い」を足す。同じ tier の既存の場面(RAPID_CROSSCHECK_MODE が範囲外の再起動)の前提「exitcode.txt はまだ無い」も同じ書き方にそろえる。操作と結果は変えない。
+  3. 受入基準(一度だけ確定保存する仕様の 2 件目「run 開始後にジョブマップを変更した → 同じ run の execution-spec.json は変更前の内容のまま」)の文言は変えない。この文言は再起動を求めておらず、方針資料とも一致する。USDM / RDRA は変えない。
+  4. シナリオ名は変えない(spec-event.yaml と USDM 受入基準対応表のシナリオ名は不変)。
+consequences:
+  positive:
+    - "シナリオを文言どおりに用意すれば保存の段の「上書きしない」をそのまま確かめられる。テストの読み替え(公開済みの 3 ファイルを消して再起動する)が要らなくなる"
+    - "二重起動の判定の規則と食い違わない"
+  negative:
+    - "前提が 1 行増える"
+alternatives_considered:
+  - name: "前提は変えず、結果から実行ログの行を外す(節が変わらないことだけを確かめる)"
+    reason_rejected: "Runner Result を公開済みの再起動では保存の段を通らないため、「上書きしない」の動きを確かめないシナリオになる。利用者決定(2026-12-16)は案 A"
+  - name: "受入基準の 2 件目の文言も再起動の場面に書き換える"
+    reason_rejected: "受入基準は再起動を求めておらず方針資料と一致している。文言を変える理由が無い"

@@ -1,0 +1,11 @@
+Spec 差分更新(design 無しモード。SSH が切れたときの記録と結果不明の返し方を実装したときに見つかった、食い違い 1 件と書かれていなかった値の反映)。動きの方針・受入基準は変えない。上流(usdm / rdra / nfr / arch / infra)は変わらない。
+
+previous_event_ref: 20261229_151304_feedback_production_path_impl
+
+- UC「実装スクリプトを実行して Runner Result を出力する」の tier-facade.md: シナリオ「同じ run の再起動で前の実装が動いていれば起動しない」の結果を、前の実装の終わりを待って値を公開する、から、待たずに結果不明とする、に直した。CLI 契約 shared_rules.remote_record.steps(exists なら起動せず結果不明)と食い違っていたため。
+- CLI 契約 shared_rules.stop_processing.steps: SSH 先では停止から確認までを 1 回の接続の中で行うことと、その打ち切り(STOP_TIMEOUT_SEC + 20 秒)、番号の記録を待つ時間(5 秒)を書いた(値は仮置き)。
+- CLI 契約 shared_rules.remote_record.cleanup: 片づけの接続を 10 秒で打ち切ること(値は仮置き)と、停止した実行の記録も残すことを書いた。
+- CLI 契約 runner IF の execution_log: 切断・記録を残せない接続先・片づけの失敗の WARN の文言を書いた。
+
+変更要求の番号と packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
+元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。

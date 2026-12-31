@@ -24,7 +24,7 @@ slot runner(`$BLUE_RUNNER` / `$GREEN_RUNNER`)の usecase `publish_runner_result`
 
 ## 出力契約
 
-- **stdout / stderr**: slot runner は通知先の stdout / stderr を自身の stdout / stderr に流さない(実行ログに記録する)。stdout.log / stderr.log / exitcode.txt は実装の出力のまま変更しない。通知失敗時も stderr.log へは追記しない(foreground slot では facade が stderr.log をジョブスケジューラへ中継するため、追記は「速報クロスチェックの失敗は foreground の応答を変更しない」に反する。また exitcode.txt は 3 ファイル契約の完了マーカーとして最後に公開済みで、公開後の変更は認めない)。通知失敗は実行ログの `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` にのみ残す(条件「完了通知失敗の扱い」)
+- **stdout / stderr**: slot runner は通知先の stdout / stderr を自身の stdout / stderr に流さず捨てる(同じ内容は、通知先の実行ログ rapid-crosscheck-runner.sh.log に残る。送る側の実行ログには、送信の開始と、終了コードまたは失敗の理由だけを残す)。stdout.log / stderr.log / exitcode.txt は実装の出力のまま変更しない。通知失敗時も stderr.log へは追記しない(foreground slot では facade が stderr.log をジョブスケジューラへ中継するため、追記は「速報クロスチェックの失敗は foreground の応答を変更しない」に反する。また exitcode.txt は 3 ファイル契約の完了マーカーとして最後に公開済みで、公開後の変更は認めない)。通知失敗は実行ログの `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` にのみ残す(条件「完了通知失敗の扱い」)
 - **終了コード**: slot runner の終了コードは `exitcode.txt` と一致させる。通知の成否は反映しない
   | コード | 意味 | 条件 |
   |-------|------|------|
@@ -41,7 +41,7 @@ slot runner(`$BLUE_RUNNER` / `$GREEN_RUNNER`)の usecase `publish_runner_result`
 - **冪等性**: 通知は 1 回だけ送る。受信側の条件付き UPDATE(先勝ち。既に値があれば更新せず 0)で二重通知・運用者の手動再実行は無害
 - **エラーハンドリング**: 通知先の非 0 終了は技術例外として gateway が非 0 を返すが、usecase は WARN を 1 回ログに出して正常継続する(CLR-001。速報結果の位置付け)
 - **クラッシュ耐性**: 通知前に落ちた場合、exitcode.txt は公開済みで rapid_runs の自系統列は NULL のまま。hang-detector が exitcode.txt から実行エラー / 正常終了を判定でき、rapid_runs は「片系未完了」として残る。通知後に落ちても DB 側は更新済みで副作用は無い
-- **通知失敗時の復旧(条件「完了通知失敗の扱い」)**: 通知(RAPID_CROSSCHECK_RUNNER の非 0 終了、または通知前のクラッシュ)が失敗しても slot runner は自動再通知しない。実行ログに `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` を 1 行残し(Runner Result の 3 ファイルは変更しない)、自身の終了コードは実装スクリプトの exitcode(Runner Result が正本)のまま変えない。復旧手段は「運用者が速報クロスチェック runner(RAPID_CROSSCHECK_RUNNER)を同一引数 `<role>-completed --run-id ... --job-id ... --exit-code <exitcode.txt の値>` で再実行する」(受信側は先勝ちの冪等。完了結果は一度だけ登録され、既に登録済みなら既存値を保持して 0)。background-rerun / ジョブスケジューラの再実行は新しい run_id の実行になるため通知失敗の復旧手段ではない。通知失敗は自動検知しない(exitcode.txt=0 の slot は hang-detector が正常終了として扱う)
+- **通知失敗時の復旧(条件「完了通知失敗の扱い」)**: 通知(RAPID_CROSSCHECK_RUNNER の非 0 終了、または通知前のクラッシュ)が失敗しても、通知を送る側(background の分は slot runner、foreground の分は検証の受け持ち)は自動再通知しない。通知の上限は `COMPLETION_NOTICE_LIMIT_SEC`。通知の抜けは、次の見回りが kind=compare-missing として知らせる。実行ログに `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` を 1 行残し(Runner Result の 3 ファイルは変更しない)、自身の終了コードは実装スクリプトの exitcode(Runner Result が正本)のまま変えない。復旧手段は「運用者が速報クロスチェック runner(RAPID_CROSSCHECK_RUNNER)を同一引数 `<role>-completed --run-id ... --job-id ... --exit-code <exitcode.txt の値>` で再実行する」(受信側は先勝ちの冪等。完了結果は一度だけ登録され、既に登録済みなら既存値を保持して 0)。background-rerun / ジョブスケジューラの再実行は新しい run_id の実行になるため通知失敗の復旧手段ではない。通知失敗は送信時には自動検知しない(exitcode.txt=0 の slot 自体は hang-detector が正常終了として扱い、比較依頼が無いことを比較の抜けとして知らせる)
 - **速報クロスチェック有効判定**: off のとき usecase は gateway も RDB repository も呼ばない。管理 DB の接続設定ファイルが無くても動く。off 以外(foreground / background)は同じ挙動で通知する
 - **完了通知の系統独立(自 slot の中止状態を判断しない)**: usecase は `aborted.txt` の有無を読まず、判断もしない。運用者の abort-blue / abort-green で aborted.txt が公開された後に実装スクリプトが走り切って exitcode.txt を公開した場合も、通常どおり自系統の完了通知を送る。比較依頼の要否(中止済み run では作成しない)は受信側の dispatcher が parallel_runs.status と完了通知の対象 slot の slot_executions.status(aborted.txt のミラー)で判断する(条件「中止済み run の比較依頼作成除外」。判定キー = 並行稼働実行 ABORTED または対象 slot の slot 実行 ABORTED。UC「両系成功時に速報比較依頼を作成する」)
 
@@ -61,7 +61,7 @@ slot runner(`$BLUE_RUNNER` / `$GREEN_RUNNER`)の usecase `publish_runner_result`
 
 - 速報クロスチェック有効判定: off 以外(foreground / background)のときのみ通知する
 - 完了通知の系統独立: 自系統の公開 function だけを起動し、相手側の状態や依頼の要否を判断しない。自 slot の中止状態(aborted.txt の有無)も判断せず、中止後に実装が走り切って exitcode.txt を公開した場合も通常どおり通知する
-- 完了通知失敗の扱い: 送信失敗は自動検知せず、実行ログに警告を残して Runner Result と終了コードを変更しない。復旧は運用者の同一引数再実行
+- 完了通知失敗の扱い: 送信失敗は送信時には自動検知せず(次の見回りが比較の抜けとして知らせる)、実行ログに警告を残して Runner Result と終了コードを変更しない。復旧は運用者の同一引数再実行
 - 速報結果の位置付け: 通知の失敗を slot runner の終了コード・Runner Result に反映しない
 - Runner Result 完備条件: 3 ファイル公開後に通知する。`--exit-code` は exitcode.txt と一致
 

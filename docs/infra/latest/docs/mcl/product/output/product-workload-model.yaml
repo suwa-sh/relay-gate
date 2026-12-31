@@ -70,7 +70,7 @@ workload_characteristics:
     tracing: "run_id / parent_run_id による相関(分散トレーシング基盤は導入しない)"
     sli: ["availability", "latency", "error_rate", "throughput"]
     alerting: ["health_check", "error_rate"]
-    alerting_channel: "ジョブスケジューラの既存のジョブ監視・障害通知のみ(hang-detector の終了結果(警告終了 / 失敗)と標準エラー。relay-gate はメール等の通知送信手段を持たない)"
+    alerting_channel: "ジョブスケジューラの既存のジョブ監視・障害通知(hang-detector の失敗。設定で選んだ場合は警告終了も)、異常の一覧(list-anomalies.sh)、任意の通知コマンド。relay-gate はメール等の通知送信手段を持たない"
     log_retention: "3 ヶ月"
   cost_posture:
     strategy: "cost_optimized"
@@ -104,8 +104,8 @@ elements:
         priority: "must"
         rationale: "foundation.network.air_gapped"
     constraints:
-      - "OS は Linux。bash・標準コマンド・SSH クライアント・RDB クライアント CLI が利用可能なこと(メール送信コマンド・MTA は要求しない)"
-      - "コンテナ / オーケストレーション基盤は前提にしない"
+      - "OS は Linux(コンテナの中を含む)。bash・標準コマンド・flock・setsid・SSH クライアント・RDB クライアント CLI が利用可能なこと。足りないコマンドは、作成ガイドの確認の行で調べる(メール送信コマンド・MTA は要求しない)"
+      - "標準はコンテナなしで、relay-gate をサーバーに直接置いて動かす。コンテナは選べる形とし(Podman、Docker など。どれを使うかはまだ決めていない)、relay-gate のイメージを業務処理のイメージへ読み取り専用で重ねる。オーケストレーション基盤は前提にしない"
     dependencies:
       - "product.database.management_db"
       - "product.storage.artifact_store"
@@ -235,13 +235,13 @@ elements:
       - id: "REQ-SCH-001"
         description: "ジョブ定義から任意の CLI を引数付きで同期起動し終了コードで成否を判定できる"
         priority: "must"
-        rationale: "facade 呼び出しへの置き換えによる一括導入(CTP-008)"
+        rationale: "relay-gate.sh 呼び出しへの置き換えによる一括導入(CTP-008)"
       - id: "REQ-SCH-002"
         description: "定期ジョブ(5 分ごと)と日次ジョブを定義できる"
         priority: "must"
         rationale: "hang-detector / final-crosscheck / housekeep(1 日 1 回)。定期ジョブはホストの systemd timer / cron ではなくジョブスケジューラに登録する(終了結果が障害通知に乗るため)"
       - id: "REQ-SCH-003"
-        description: "ハング検知ジョブの終了結果(正常終了 / 警告終了 / 失敗)を判定し、警告終了と失敗を既存の障害通知で運用者へ届け、標準エラーをジョブログとして参照できる"
+        description: "ハング検知ジョブの終了結果(正常終了 / 失敗。選んだ場合は警告終了)を判定し、失敗と警告終了を既存の障害通知で運用者へ届け、標準エラーをジョブログとして参照できる"
         priority: "must"
         rationale: "メール通知の廃止(2026-11-01)で通知経路をジョブスケジューラへ一本化した(CTP-001 / CTP-009 / SP-018)。具体的な終了コードは CLI 契約で確定する"
     constraints:

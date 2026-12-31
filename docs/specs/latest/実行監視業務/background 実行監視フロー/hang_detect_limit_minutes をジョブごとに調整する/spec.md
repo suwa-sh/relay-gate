@@ -86,7 +86,7 @@ sequenceDiagram
   end
   Ops->>FS: slot ジョブマップ(CSV)の hang_detect_limit_minutes を編集(最後の警告の経過時間を基準)
   Note over Ops,FS: 調整基準: 導入時 60 分、foreground role は 0。調整日時と調整根拠は適用構成文書に残す
-  Ops->>Facade: 次回の業務ジョブ実行(facade.sh JOB001)
+  Ops->>Facade: 次回の業務ジョブ実行(relay-gate.sh JOB001)
   Facade->>FS: ジョブマップを読み execution-spec.json を確定保存(新しい上限を記録)
   Note over Facade,FS: 実行済み run の execution-spec.json は上書きしない
 ```
@@ -198,7 +198,7 @@ Feature: hang_detect_limit_minutes をジョブごとに調整する
     Given run_id=20260829T020000-JOB001-9c0d1e2f の execution-spec.json に green の hang_detect_limit_minutes=60 が記録されている
     And green slot ジョブマップの JOB001 行の hang_detect_limit_minutes を 90 に変更した
     And RELAY_GATE_NOW=2026-08-30T02:00:00Z(TZ=UTC 前提)である
-    When 次回の業務ジョブとして `facade.sh JOB001` を実行する
+    When 次回の業務ジョブとして `relay-gate.sh JOB001` を実行する
     Then 発行された run_id({新 run_id})は `^20260830T020000-JOB001-[0-9a-f]{8}$` に一致し、facade/{新 run_id}/execution-spec.json の green の hang_detect_limit_minutes は 90 である
     And facade/20260829T020000-JOB001-9c0d1e2f/execution-spec.json の green の hang_detect_limit_minutes は 60 のままである
 

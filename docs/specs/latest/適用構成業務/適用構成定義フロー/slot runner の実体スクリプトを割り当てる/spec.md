@@ -183,7 +183,7 @@ Feature: slot runner の実体スクリプトを割り当てる
   Scenario: runner 実体を差し替えても facade は変更不要である(SPEC-001-04)
     Given 並行稼働モードで green runner が新実装 green-1.x 用である
     And 次世代実装は標準の slot runner が扱わない接続で動くため、次世代実装用の自作の runner /opt/relay-gate/runners/green-next-runner.sh を作成し、runner IF と Runner Result Contract に従う
-    When feature-flag.env の GREEN_RUNNER を /opt/relay-gate/runners/green-next-runner.sh に変更し validate-config.sh が終了コード 0 を返した後、ジョブスケジューラが facade.sh JOB001 を実行する
+    When feature-flag.env の GREEN_RUNNER を /opt/relay-gate/runners/green-next-runner.sh に変更し validate-config.sh が終了コード 0 を返した後、ジョブスケジューラが relay-gate.sh JOB001 を実行する
     Then facade.sh・速報クロスチェック runner(RAPID_CROSSCHECK_RUNNER の実体)・速報クロスチェック worker(RAPID_CROSSCHECK_WORKER の実体)・hang-detector.sh・background-rerun.sh・abort-green.sh・標準の slot runner(runners/standard-runner.sh)・共通ライブラリ(lib/runner-*.sh)のファイルは変更されていない
     And green/ に Runner Result の 3 ファイルが揃う
 
@@ -191,7 +191,7 @@ Feature: slot runner の実体スクリプトを割り当てる
     Given feature-flag.env に BLUE_MODE=foreground BLUE_IMPL=blue-2.3.1 BLUE_RUNNER=<Runner Result 3 ファイルを書くスタブ runner> GREEN_MODE=background GREEN_IMPL=green-1.4.0 RAPID_CROSSCHECK_MODE=off がある
     And GREEN_RUNNER に起動引数と環境変数を記録するスタブ runner を割り当てた
     And 両スタブは --help で "runner-if-version=1" を返し、両 slot のジョブマップに JOB001 の行がある
-    When ジョブスケジューラが facade.sh JOB001 x y を実行する
+    When ジョブスケジューラが relay-gate.sh JOB001 x y を実行する
     Then スタブは "--run-id <run_id> --job-id JOB001 --role green --mode background -- x y" で起動され、facade は実装固有の引数を追加していない
     And スタブの環境変数に GREEN_IMPL=green-1.4.0 があり、RAPID_CROSSCHECK_RUNNER は渡されていない(RAPID_CROSSCHECK_MODE=off)
 ```

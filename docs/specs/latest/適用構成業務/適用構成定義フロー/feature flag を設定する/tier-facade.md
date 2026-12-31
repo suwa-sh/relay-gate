@@ -134,7 +134,7 @@ feature flag 設定(env)の 9 キーと任意の 2 キー(slot ジョブマッ�
 - **冪等性**: 読み取り専用。何度実行しても同じ結果
 - **エラーハンドリング**: ファイル読み込み失敗は `error: config file not found path: <path>`、終了コード 2。runner `--help` 問い合わせの準備失敗は終了コード 6(上表)
 - **クラッシュ耐性**: 副作用が無いため考慮不要
-- **facade.sh との共有**: facade.sh は起動時に同じ検証関数で設定を検査し、違反があれば runner を起動せず終了コード 2(UC「slot 実行モードを選択して runner を起動する」)。facade.sh は対応ジョブマップの所在だけは検査せず、キーごとの検査の違反が 2 つ以上あるときは、上記「error 行どうしの順」で最初に出る違反の error 行(hint があれば hint も)だけを出す(CLI 契約 commands「facade.sh」の `config_violation_report`)。validate-config.sh はその検証を事前に単体で実行し、違反を全件確かめる手段
+- **facade.sh との共有**: facade.sh は起動時に同じ検証関数で設定を検査し、本番(foreground)に必要なものの違反があれば runner を起動せず終了コード 2 で終わる。検証側だけの違反は `warn:` 行を出し、foreground を動かす(UC「slot 実行モードを選択して runner を起動する」)。facade.sh は対応ジョブマップの所在だけは検査せず、キーごとの検査の違反が 2 つ以上あるときは、上記「error 行どうしの順」で最初に出る違反の error 行(hint があれば hint も)だけを出す(CLI 契約 commands「facade.sh」の `config_violation_report`)。validate-config.sh はその検証を事前に単体で実行し、違反を全件確かめる手段
 - **runner への受け渡し**: slot runner は feature-flag.env を読まない。facade.sh / background-rerun.sh が読み、runner へ環境変数で渡す(`RAPID_CROSSCHECK_MODE`、off 以外のとき `RAPID_CROSSCHECK_RUNNER`、通常起動では自 slot の `BLUE_IMPL` / `GREEN_IMPL` と、自 slot のジョブマップの場所 `BLUE_JOB_MAP_CSV` / `GREEN_JOB_MAP_CSV`。場所は、キーが無い・値が空のときも既定の場所を渡す。background-rerun.sh と復元起動の runner はジョブマップを読まないため、2 キーを読まず、渡さない。契約は UC「slot runner の実体スクリプトを割り当てる」の runner IF と CLI 契約 `config_files.feature-flag.env.job_map_location`)
 
 ## データモデル変更

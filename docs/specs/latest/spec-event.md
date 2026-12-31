@@ -4,10 +4,10 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20261216_032000_feedback_restart_same_run_execution_target |
-| Created At | 2026-12-16T03:20:00Z |
-| Source | Spec 差分更新(design 無しモード。2026-12-16 の利用者決定(案 A)の反映。動き・操作・結果・受入基準は変えず、文章で明記するだけ)。同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で動き、保存済みの execution-spec.json の自 slot の節は使わず変えもしないこと、再起動の前にジョブマップを変更していると保存済みの節と実際に動かした実行先が食い違いうることを、CLI 契約 runner IF の idempotency と UC「execution-spec.json を確定保存する」の spec.md(概要・分岐条件「実行設定の確定条件」)/ tier-facade.md(クラッシュ耐性・ビジネスルール)に書いた。反証レビューの指摘で、実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget を使う(保存済みの節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足した(spec-decision-048)。既存のシナリオの When / Then、シナリオ名、受入基準(USDM)、RDRA は変えない。元の方針資料(しくみ)との照合: 方針の「リラン時の正本」は background-rerun.sh が新しい run_id で execution-spec.json から復元起動する経路を指し、同じ run_id の通常起動の再起動はリランに当たらない。保存済みの節を上書きしないので「job map を変更しても実行済み・リラン対象の設定を上書きしない」と食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: specs:20261216_015000_feedback_impl_feedback_5ebe8db7 |
-| UC 総数 | 34 |
+| Event ID | 20261230_140000_feedback_container_environment |
+| Created At | 2026-12-30T14:00:00Z |
+| Source | Spec 差分更新(design 無しモード。SELinux と NFS の前提を契約に書き、コンテナでの停止の送り直しの先をコンテナに変える) |
+| UC 総数 | 36 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |
 | 業務数 | 6 |
@@ -51,6 +51,8 @@
 | 適用構成業務 | 適用構成定義フロー | 切り替えた運用モードで業務ジョブを実行する | 0 | - | - |
 | ハウスキープ業務 | ハウスキープフロー | 保持日数を過ぎた終了済みの実行と確報比較依頼を判定する | 0 | - | - |
 | ハウスキープ業務 | ハウスキープフロー | 成果物と管理 DB の履歴を削除する | 0 | - | - |
+| 実装切替業務 | 実装切替ジョブ実行フロー | コンテナで業務ジョブを見届ける | 0 | - | - |
+| 実行監視業務 | background 実行監視フロー | 片付いていない異常を一覧で見る | 0 | - | - |
 
 ## UC ファイル構成
 
@@ -81,6 +83,7 @@
 - **hang_detect_limit_minutes をジョブごとに調整する**: spec.md, tier-facade.md, tier-ops.md
 - **ハング疑い・実行エラー・比較異常を通知する**: spec.md, tier-ops.md
 - **監視記録を保存する**: spec.md, tier-ops.md
+- **片付いていない異常を一覧で見る**: spec.md, tier-ops.md
 
 ### 実行復旧業務
 
@@ -106,6 +109,7 @@
 - **ジョブマップで JOB_ID から実行先を解決する**: spec.md, tier-facade.md
 - **業務ジョブの実行結果を確認する**: spec.md, tier-facade.md
 - **実装スクリプトを実行して Runner Result を出力する**: spec.md, tier-facade.md
+- **コンテナで業務ジョブを見届ける**: spec.md, tier-facade.md
 
 ### 適用構成業務
 
@@ -129,7 +133,7 @@
 ### UX Design
 
 - User Flows: 5
-- IA Pages: 18
+- IA Pages: 20
 - Psychology Principles: 8
 
 ### UI Design

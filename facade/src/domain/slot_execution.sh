@@ -19,12 +19,29 @@ SLOT_EXECUTION_EXIT_EXECUTION_ERROR=6
 # judge_slot_status の結果
 SLOT_EXECUTION_STATUS=""
 
-# 条件「slot 実行の状態導出規則」: exitcode.txt があれば 0 = SUCCEEDED / それ以外 = FAILED(aborted.txt があっても exitcode.txt を優先)。
+# outcome.txt の値(relay-gate の都合で終わったときの状態。契約 artifact_layout)
+SLOT_EXECUTION_OUTCOME_RESULT_UNKNOWN="result-unknown"
+SLOT_EXECUTION_OUTCOME_STOP_UNCONFIRMED="stop-unconfirmed"
+
+# outcome.txt の値が、結果不明か停止未確認か
+# 引数: outcome
+slot_execution_outcome_is_valid() {
+  [ "$1" = "$SLOT_EXECUTION_OUTCOME_RESULT_UNKNOWN" ] || [ "$1" = "$SLOT_EXECUTION_OUTCOME_STOP_UNCONFIRMED" ]
+}
+
+# 条件「slot 実行の状態導出規則」: 結果不明・停止未確認(outcome.txt)は、aborted.txt があれば ABORTED、無ければ中止まで RUNNING。
+# それ以外は、exitcode.txt があれば 0 = SUCCEEDED / それ以外 = FAILED(aborted.txt があっても exitcode.txt を優先)。
 # exitcode.txt が無く aborted.txt があれば ABORTED。どちらも無ければ RUNNING。結果は SLOT_EXECUTION_STATUS
-# 引数: exitcode_present(true|false) exit_code(exitcode.txt の値。読めなければ空) aborted_present(true|false)
+# 引数: exitcode_present(true|false) exit_code(exitcode.txt の値。読めなければ空) aborted_present(true|false) [outcome(outcome.txt の値)]
 # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
 judge_slot_status() {
-  if [ "$1" = true ]; then
+  if slot_execution_outcome_is_valid "${4:-}"; then
+    if [ "$3" = true ]; then
+      SLOT_EXECUTION_STATUS="$SLOT_EXECUTION_STATUS_ABORTED"
+    else
+      SLOT_EXECUTION_STATUS="$SLOT_EXECUTION_STATUS_RUNNING"
+    fi
+  elif [ "$1" = true ]; then
     if [ "$2" = 0 ]; then
       SLOT_EXECUTION_STATUS="$SLOT_EXECUTION_STATUS_SUCCEEDED"
     else

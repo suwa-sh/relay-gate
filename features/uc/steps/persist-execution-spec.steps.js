@@ -257,8 +257,8 @@ Given(literal('feature flag に BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSC
   defineStandardFlags(this, 'BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off GREEN_IMPL=green-1.4.0');
 });
 
-When(literal('ジョブスケジューラが facade.sh JOB001 20260830 を実行する'), function () {
-  h.runFacade(this, ['JOB001', '20260830']);
+When(literal('ジョブスケジューラが relay-gate.sh JOB001 20260830 を実行する'), function () {
+  h.runRelayGate(this, ['JOB001', '20260830']);
   waitRunners(this);
 });
 
@@ -379,8 +379,8 @@ Given(
   },
 );
 
-When(literal('ジョブスケジューラが facade.sh JOB001 を実行し両 runner が保存を終える'), function () {
-  h.runFacade(this, ['JOB001']);
+When(literal('ジョブスケジューラが relay-gate.sh JOB001 を実行し両 runner が保存を終える'), function () {
+  h.runRelayGate(this, ['JOB001']);
   waitRunners(this);
 });
 
@@ -534,7 +534,7 @@ Given(literal('実行環境に SSH 秘密鍵 /home/batch/.ssh/id_green が存在
 When(literal('run を開始する'), function () {
   // run の開始は、ジョブスケジューラが facade.sh を実行すること。feature flag は Given に無いため、green だけを foreground で起動する値で補う
   defineStandardFlags(this, `BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off GREEN_IMPL=${IMPL_VERSIONS.green}`);
-  h.runFacade(this, ['JOB001']);
+  h.runRelayGate(this, ['JOB001']);
   waitRunners(this);
 });
 

@@ -6,11 +6,16 @@
 #       exitcode.txt は 3 ファイル契約の完了マーカーで最後に公開する)
 # この層はメッセージを出さない(コマンド自身の stderr も出さない。runner はプロセスの stdout / stderr に出さない)。
 
+# shellcheck disable=SC2034  # ほかの層が読む
 FILESYSTEM_ADAPTER_STARTED_AT_FILE="started-at.txt"
 FILESYSTEM_ADAPTER_STDOUT_FILE="stdout.log"
 FILESYSTEM_ADAPTER_STDERR_FILE="stderr.log"
 FILESYSTEM_ADAPTER_EXITCODE_FILE="exitcode.txt"
 FILESYSTEM_ADAPTER_ABORTED_FILE="aborted.txt"
+# shellcheck disable=SC2034  # ほかの層が読む
+FILESYSTEM_ADAPTER_OUTCOME_FILE="outcome.txt"
+# shellcheck disable=SC2034  # ほかの層が読む
+FILESYSTEM_ADAPTER_IMPL_EXITCODE_FILE="impl-exitcode.txt"
 FILESYSTEM_ADAPTER_TMP_SUFFIX=".tmp"
 
 # filesystem_adapter_slot_state の結果
@@ -40,11 +45,11 @@ filesystem_adapter_slot_state() {
 FILESYSTEM_ADAPTER_EXIT_CODE=""
 
 # exitcode.txt の値(0〜255 の数値 1 行)を FILESYSTEM_ADAPTER_EXIT_CODE に載せる
-# 引数: role_dir
+# 引数: role_dir [file_name](省略時は exitcode.txt。実装の記録の impl-exitcode.txt も同じ形)
 # 戻り値: 0 … 読めた / 1 … 無い・読めない・数値でない
 # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
 filesystem_adapter_read_exit_code() {
-  local file="$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" value=""
+  local file="$1/${2:-$FILESYSTEM_ADAPTER_EXITCODE_FILE}" value=""
   FILESYSTEM_ADAPTER_EXIT_CODE=""
   # 読めないときのエラーも stderr に出さない(リダイレクトは 2>/dev/null を先に置く)。最終行に改行が無くても読む
   if [ ! -f "$file" ] || ! IFS= read -r value 2>/dev/null <"$file"; then
@@ -162,15 +167,24 @@ filesystem_adapter_append_tmp() {
   { printf '%s\n' "$@" >>"$tmp"; } 2>/dev/null || return 1
 }
 
-# 実装を実行せずに終える runner の Runner Result を揃える: started-at.txt(起動時刻)、stdout.log(空)、
-# stderr.log(error 行。hint 行が続くことがある)、exitcode.txt の順に公開する。role ディレクトリが無ければ作る
-# 引数: role_dir started_at(UTC ISO 8601 秒精度 Z 付き) exit_code stderr_line...
-# 戻り値: 0 … 4 ファイルを揃えた / 1 … ディレクトリを作れない・どれかを書けない(exitcode.txt は公開していない)
+# ディレクトリに書けるか(64 KiB を書いて消せるか。大きさは仮置き。契約 shared_rules.unwritable_artifact_root)
+# 引数: dir
+filesystem_adapter_dir_is_writable() {
+  local probe="$1/.relay-gate-write-check.$$" status=0
+  { head -c 65536 /dev/zero >"$probe"; } 2>/dev/null || status=1
+  rm -f -- "$probe" 2>/dev/null || status=1
+  return "$status"
+}
+
+# 実装を起動せずに終える runner の Runner Result を揃える: stdout.log(空)、
+# stderr.log(error 行。hint 行が続くことがある)、exitcode.txt の順に公開する。role ディレクトリが無ければ作る。
+# started-at.txt は書かない(実装を起動する直前だけに書く。検証の受け持ちが「始まらなかった」と判断する印。契約 shared_rules.verification_worker)
+# 引数: role_dir exit_code stderr_line...
+# 戻り値: 0 … 3 ファイルを揃えた / 1 … ディレクトリを作れない・どれかを書けない(exitcode.txt は公開していない)
 filesystem_adapter_publish_failure() {
-  local role_dir="$1" started_at="$2" exit_code="$3"
-  shift 3
+  local role_dir="$1" exit_code="$2"
+  shift 2
   mkdir -p -- "$role_dir" 2>/dev/null || return 1
-  filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STARTED_AT_FILE" "$started_at" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$@" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1

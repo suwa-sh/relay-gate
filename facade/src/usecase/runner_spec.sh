@@ -91,6 +91,15 @@ finalize_execution_spec() {
     return
   fi
 
+  # 記録する実際のモード(foreground の runner には、動きを止めるために RAPID_CROSSCHECK_MODE=off が渡る)。
+  # 無い・列挙外なら RAPID_CROSSCHECK_MODE の値を書く(保存は止めない)
+  local record_mode="${RELAY_GATE_RECORD_CROSSCHECK_MODE:-$RAPID_CROSSCHECK_MODE}"
+  if ! execution_spec_is_rapid_crosscheck_mode "$record_mode"; then
+    cli_field_safe_text "$record_mode"
+    execution_log_write "$RUNNER_RESOLVE_LOG_RUN_ID" WARN "invalid value env=RELAY_GATE_RECORD_CROSSCHECK_MODE value=$CLI_FIELD_SAFE_TEXT"
+    record_mode="$RAPID_CROSSCHECK_MODE"
+  fi
+
   # 計算ルール「JSON 組み立て」: SlotSpec(finalized_at は UTC ISO 8601 秒精度 Z 付き。RELAY_GATE_NOW 設定時はその値)
   relay_gate_clock_now
   relay_gate_clock_format_utc "$RELAY_GATE_CLOCK_EPOCH"
@@ -99,7 +108,7 @@ finalize_execution_spec() {
     "$EXECUTION_TARGET_MAP_VERSION" "$impl_version" "$RELAY_GATE_CLOCK_TEXT" \
     ${EXECUTION_TARGET_FIXED_PARAMS[@]+"${EXECUTION_TARGET_FIXED_PARAMS[@]}"}
   # run 単位キー(ファイルが無いときだけ使う。parent_run_id は null)
-  execution_spec_new_document "$run_id" "$job_id" "$RAPID_CROSSCHECK_MODE" "$@"
+  execution_spec_new_document "$run_id" "$job_id" "$record_mode" "$@"
 
   run_dir="${RELAY_GATE_ARTIFACT_ROOT:-}/facade/$run_id"
   save_slot_spec_once "$run_dir" "$run_id" "$role" "$EXECUTION_SPEC_SLOT_JSON" "$EXECUTION_SPEC_DOCUMENT" || status=$?

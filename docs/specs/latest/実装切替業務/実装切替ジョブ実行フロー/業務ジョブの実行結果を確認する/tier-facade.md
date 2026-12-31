@@ -9,7 +9,7 @@
 ### facade.sh(応答の受け手から見た契約)
 
 - **書式**: `facade.sh JOB_ID [PARAM...]`
-- **アクセス権**: ジョブスケジューラの業務ジョブ定義。運用者はジョブスケジューラの実行履歴で結果を読む
+- **アクセス権**: 入口の relay-gate.sh(ジョブスケジューラの業務ジョブ定義が起動する)。運用者はジョブスケジューラの実行履歴で結果を読む
 
 #### 引数・オプション
 
@@ -34,8 +34,8 @@
 
 | 含まれないもの | 確認手段 |
 |---|---|
-| background slot の stdout / stderr / 終了コード | `facade/<run_id>/<bg_role>/` の 3 ファイル、ハング検知ジョブの終了コード 6 と alert 行(`kind=background-exec-error`) |
-| 速報クロスチェックの状態・比較結果・exitcode | `rapid-crosscheck-result.sh --run-id <run_id>`、ハング検知ジョブの終了コード 6 と alert 行(`kind=rapid-crosscheck-error`) |
+| background slot の stdout / stderr / 終了コード | `facade/<run_id>/<bg_role>/` の 3 ファイル、異常の一覧(`list-anomalies.sh`)と alert 行(`level=warning kind=background-exec-error`) |
+| 速報クロスチェックの状態・比較結果・exitcode | `rapid-crosscheck-result.sh --run-id <run_id>`、異常の一覧(`list-anomalies.sh`)と alert 行(`level=warning kind=rapid-crosscheck-error`) |
 | run_id | 実行ログ `facade.sh.log`(JOB_ID と起動時刻で検索)。応答には出さない(無加工中継のため) |
 | 並行稼働実行の状態(STARTED / RUNNING / COMPLETED / ABORTED) | relay-gate 内部のジョブキュー兼管理 DB `parallel_runs`(RAPID_CROSSCHECK_MODE が off 以外のとき)、`run-lineage.sh --run-id` |
 | relay-gate の info / warn | 実行ログ |
@@ -57,9 +57,10 @@
 |-------|------|------|
 | 実装の終了コード(0〜255) | foreground 実装の結果 | 正常な中継。0 = 成功、非 0 = 失敗(意味は実装側の契約) |
 | 2 | relay-gate の設定・引数検証エラー | 実装は起動していない(foreground slot がちょうど 1 つでない / feature flag の必須キー欠落 / runner 実体なし等)。stderr の `error:` を読む(UC「slot 実行モードを選択して runner を起動する」) |
-| 6 | relay-gate の実行エラー | 管理 DB 失敗・runner 起動失敗・Runner Result 未完備。実装が動いた可能性があるので成果物ディレクトリを確認する |
+| 6 | relay-gate の実行エラー | foreground の runner 起動失敗・Runner Result の形式の違反・起動前の SSH 接続失敗。成果物ディレクトリを確認する |
+| 6(状態行あり) | 結果不明 / 停止未確認 / 中断(どれかは標準エラーの最後の状態行の status で区別) | relay-gate の都合で終わった。標準エラーの最後の状態の 1 行を読み、rerun と next に従う(契約 `shared_rules.operator_status_line`) |
 
-- 運用者の読み分け: 終了コード 2 / 6 かつ標準エラーが `error:` で始まる場合は relay-gate 側の異常。それ以外は実装側の結果(実装が 2 / 6 を返す可能性もあるため、標準エラーの先頭で区別する。仮採用)
+- 運用者の読み分け: 標準エラーの最後の行が `relay-gate: status=` で始まる場合は、relay-gate の都合で終わっている(実装が 6 を返すこともあるため、終了コードではなくこの行で区別する)。終了コード 2 / 6 かつ標準エラーが `error:` で始まる場合は relay-gate 側の異常。それ以外は実装側の結果(実装が 2 / 6 を返す可能性もあるため、標準エラーの先頭で区別する。仮採用)
 
 ## UC ロジック
 
@@ -68,6 +69,7 @@
 - **冪等性**: 確認は何度でも可能。ジョブスケジューラの実行履歴が正本
 - **エラーハンドリング**: 運用者の判断
   - 終了コード非 0(実装側): foreground の再実行はジョブスケジューラの正規ジョブ(条件: 復旧手段の選択)
+  - 状態の 1 行があるとき: `rerun=check`(結果不明・停止未確認)は、業務処理が終わったかと結果を `list-anomalies.sh` の process と exit_code で確かめてから、再実行するかを運用者が決める(unknown なら実行先で確かめる)。成功していたら再実行せず、スケジューラで正常扱いにして後続へ進める。relay-gate は再実行を止めないので、確かめる前に自動で再実行しない設定にしておく。
   - relay-gate 側の 2: 設定を修正(validate-config.sh で検証)して正規ジョブを再実行
   - relay-gate 側の 6: 成果物ディレクトリと実行ログを確認してから再実行
 

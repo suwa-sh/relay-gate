@@ -108,3 +108,8 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     When `finalize_execution_spec my-runner.sh 20260830T113000-JOB001-3f9a1c2e JOB001 green background` を呼ぶ
     Then 戻り値は 0 以外で、RUNNER_SPEC_EXIT_CODE は 2 である
     And green/exitcode.txt は "2" の 1 行で(関数が Runner Result を揃え済み)、execution-spec.json は存在しない
+
+  Scenario: foreground の runner は実際の速報クロスチェックのモードを保存する
+    Given 環境変数 RAPID_CROSSCHECK_MODE=off と RELAY_GATE_RECORD_CROSSCHECK_MODE=background が渡されている
+    When foreground の runner が execution-spec.json を新しく作る
+    Then rapid_crosscheck_mode は "background" である

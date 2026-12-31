@@ -7,7 +7,7 @@ info:
     relay-gate の非同期連携を契約化する(_inference.md 採用値 #4)。
     メッセージブローカーは無く、実体は (1) relay-gate 内部のジョブキュー兼管理 DB(RDB)の依頼テーブルを poll / claim / lease で回す RDB ジョブキュー、
     (2) slot runner から速報クロスチェック runner(feature flag の RAPID_CROSSCHECK_RUNNER で解決する実体)への同期プロセス起動による完了通知、の 2 種である。
-    ハング検知の通知は hang-detector.sh 自身の終了コードと標準エラーの alert 行(CLI の出力)で行い、非同期メッセージとしては扱わない(cli-command-contract.yaml shared_rules.hang_alert)。
+    ハング検知の通知は hang-detector.sh 自身の終了コードと標準エラーの alert 行(CLI の出力)、異常の一覧、任意の通知コマンドで行い、非同期メッセージとしては扱わない(cli-command-contract.yaml shared_rules.hang_alert)。
     CLI コマンド契約は cli-command-contract.yaml を正本とする。エアーギャップ環境のため外部 SaaS・ネットワークブローカーは使わない。
   contact:
     name: "relay-gate"
@@ -31,7 +31,7 @@ channels:
     description: |-
       実体は CLI 引数(--run-id / --job-id / --exit-code)で渡す同期プロセス起動。起動する実体は feature flag の RAPID_CROSSCHECK_RUNNER(runner は環境変数で受け取る)。
       RAPID_CROSSCHECK_MODE=off では publish しない(foreground / background は同じ挙動)。
-      条件「完了通知失敗の扱い」: 送信失敗は自動検知しない。slot runner は実行ログに WARN completion notice failed を残し、Runner Result と終了コードは変更しない(exitcode.txt の値をそのまま返す)。
+      条件「完了通知失敗の扱い」: 送信失敗は送信時には自動検知せず、次の見回りが比較の抜けとして知らせる。通知を送る側(background は slot runner、foreground は検証の受け持ち)は実行ログに WARN completion notice failed を残し、Runner Result と終了コードは変更しない(exitcode.txt の値をそのまま返す)。
       復旧は運用者が RAPID_CROSSCHECK_RUNNER を同一引数で再実行する(冪等・先勝ちで完了結果は一度だけ登録)。
       受信側(速報クロスチェック runner)は rapid_runs の自系統列を更新し、両系成功なら rapid-crosscheck-requests へ依頼を作成する。
     servers:

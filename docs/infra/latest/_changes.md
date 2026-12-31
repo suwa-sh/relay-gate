@@ -1,64 +1,33 @@
 # 変更サマリ
 
-- event_id: 20261116_020000_feedback_standard_runner_job_map_location
-- trigger_event: arch:20261116_015000_feedback_standard_runner_job_map_location(usdm / rdra: 20261116_013000_feedback_standard_runner_job_map_location、nfr: 20261116_014000_feedback_standard_runner_job_map_location)
-- created_at: 2026-11-16T02:00:00Z
+- event_id: 20261229_130139_feedback_production_first_policy
+- trigger_event: arch:20261229_130137_feedback_production_first_policy(usdm / rdra: 20261229_130133_feedback_production_first_policy、nfr: 20261229_130135_feedback_production_first_policy)
+- 生成日時: 2026-12-29T13:01:39Z
+- feedback request: 20261228_production_first_policy(direct work unit: なし / causal work unit: CR-PF-001#1, CR-PF-002#1, CR-PF-003#1, CR-PF-004#1, CR-PF-005#1, CR-PF-006#1, CR-PF-007#1, CR-PF-008#1。packet: docs/pipeline/feedback-runs/20261228_production_first_policy/stage-packets/infrastructure.md)
 - mode: 差分更新(infra-event-diff.yaml。MCL product-design の全量再実行なし: skipped_targeted_update)
-- feedback request: 20261116_standard_runner_job_map_location(direct work unit: なし。causal work unit: CR-65b09d93-001#1(relay-gate が標準の slot runner を正式に提供する)、CR-65b09d93-002#1(slot ジョブマップの場所を feature flag に書けるようにし、書かなければ固定の名前を使う)。packet: docs/pipeline/feedback-runs/20261116_standard_runner_job_map_location/stage-packets/infrastructure.md)
-- 利用者決定(2026-11-16): 標準の slot runner(ローカル実行と SSH 実行)を正式に提供し、特殊な接続だけ利用者が runner を自作する。ジョブマップの場所は feature flag の任意の 2 キーで書け、書かなければ固定の名前を使う
 
 ## 変わったこと
 
-```mermaid
-graph LR
-  U[上流の変更<br/>標準の slot runner を提供<br/>ジョブマップの場所を feature flag で指定]
-  U --> A[配置物<br/>標準の slot runner を<br/>facade と同じ実行ホストに配置]
-  U --> B[設定ファイル配置<br/>feature flag は 9 キー + 任意 2 キー<br/>ジョブマップは別の場所に置ける]
-  A --> C[新しい部品は増えない<br/>SSH は既存の鍵と known_hosts]
-  B --> D[検査は存在確認のまま<br/>指定先と配置先の一致は導入する側が確かめる]
-```
+- `docs/mcl/product/input/product-input.yaml`: 監視の説明とジョブスケジューラの説明を、失敗で知らせる範囲(本番に関わる異常だけ)、検証側の異常の既定(正常終了)、任意の通知コマンドに合わせた。product-input.yaml(イベント直下のコピー)も同一内容。translation のフィールドは不変
+- `docs/mcl/product/output/product-impl-onprem.yaml`: ジョブスケジューラ側の設定例の終わり方を、正常終了 / 失敗(設定で選んだ場合は警告終了も)に直し、業務ジョブの置き換え先を入口の relay-gate.sh にした
+- `docs/mcl/product/output/product-mapping-onprem.yaml`: 業務ジョブの置き換え先と配置の説明を、入口の relay-gate.sh に合わせた
+- `docs/mcl/product/output/product-observability.yaml`: アラートの条件と宛先を、検証側の異常は異常の一覧と標準エラー、本番に関わる異常は見回りの失敗に直した
+- `docs/mcl/product/output/product-workload-model.yaml`: 通知の経路を直し、必要なコマンドに flock と setsid を加え、標準はコンテナなしで、コンテナ(Podman、Docker など)は選べる構成と書き、置き換え先を入口の relay-gate.sh にした
+- `infra/product/onprem/README.md`: 構築手順に、版を入れ替えたらスモークテストとして業務ジョブを 1 つ動かすことと、設定やジョブマップを変えるたびに validate-config.sh を通すことを足した
 
-| 項目 | これまで | 今回 |
-|---|---|---|
-| slot runner | 配置物の一覧に標準の提供物としては書かれていない。runner は適用側のもの、という読み方ができた | relay-gate の提供物として、facade と同じ実行ホストに構築手順で配置する。割り当てるのは標準か自作の runner。特殊な接続だけ自作 |
-| feature flag | 9 キー | 9 キー + slot ジョブマップの場所を書く任意の 2 キー(blue 用と green 用。キー名は仕様で確定)。9 キーだけの設定もそのまま通る |
-| ジョブマップの場所 | 設定ファイル置き場の固定の名前だけ | 任意のキーで別の場所を指定できる。無い・空なら固定の名前。絶対パスと相対パスを受け付け、相対パスの基準は feature-flag.env のあるディレクトリ |
-| 別の場所に置く設置の扱い | 書かれていない | 所有者・読み取り専用の扱い、正本(構成管理リポジトリ)は設定ファイル置き場と同じ |
-| 構築時の検査 | 存在確認だけ | 変えない。feature-flag.env の値は判定せず、指定先と配置先が一致することは導入する側が確かめる |
+## 変えなかったこと
 
-## 追加
+- `infra/product/onprem/ansible/`: 構築するホスト・ロール・設定ファイルの置き場は変わらない。イメージの作成は利用側の任意で、構築手順には足さない
+- `docs/mcl/product/output/product-cost-hints.yaml`: コストの前提は変わらない
+- `docs/cloud-context/`: 適合の判定・対象構成の図・選定の記録は、変わった記述に触れていない
 
-- 標準の slot runner を実行ホストの配置物として書いた記述(README の前提、runtime ロールのコメント、impl の execution_hosts.slot_runner、mapping の script_runtime_hosts、workload の script_runtime_hosts と REQ-COMP-002 の rationale、MCL 入力、ターゲットアーキテクチャ図)(CR-65b09d93-001#1)
-- ジョブマップの場所を feature flag の任意の 2 キーで変えられる記述(README の前提、config ロールと inventory 例のコメント、impl の config_store、mapping、workload、MCL 入力、適合性 notes、ターゲットアーキテクチャ図)(CR-65b09d93-002#1)
+## 変更要求ごとの判定
 
-## 変更
-
-- infra/product/onprem/README.md: 前提に、標準の slot runner の配置(facade と同じ実行ホスト、DB ホストには置かない、割り当て先、特殊な接続だけ自作、SSH は既存の鍵と known_hosts、新しい接続経路は増えない)と、ジョブマップの置き場所(任意の 2 キー、無い・空なら固定の名前、絶対パスと相対パス、相対パスの基準、別の場所に置く設置の配布と検査)を追記
-- infra/product/onprem/ansible/roles/relay-gate-runtime/tasks/main.yml: コメントに、標準の slot runner を facade と同じ実行ホストに配置すること、自作の runner も同じホストに置くこと、新しい接続経路は増えないことを追記(タスクは不変)
-- infra/product/onprem/ansible/roles/relay-gate-config/tasks/main.yml: ジョブマップ配置タスクの前に、置き場所を feature flag の任意のキーで変えられること、別の場所を指定する設置では適用側が loop と配置先を差し替えること、このロールは feature-flag.env の値を判定しないことをコメントで追記(タスクは不変)
-- infra/product/onprem/ansible/inventory.ini.example: 実行ホストの変数の前に、ジョブマップの置き場所の注記を追記(変数は足さない)
-- docs/mcl/product/output/product-impl-onprem.yaml: execution_hosts に slot_runner を追加。config_store の contents を 9 キー + 任意 2 キーとジョブマップの場所の決まり方に、検証規則「feature-flag.env のキー」を 9 キーと任意の 2 キーに限られる内容に、ownership と backup に別の場所に置く設置の扱いを追記
-- docs/mcl/product/output/product-mapping-onprem.yaml: script_runtime_hosts の configuration_notes に標準の slot runner と自作の runner を、config_store の configuration_notes に任意 2 キーとジョブマップの場所を追記
-- docs/mcl/product/output/product-workload-model.yaml: script_runtime_hosts の説明、REQ-COMP-002 の rationale、config_store の説明と制約を同様に更新
-- docs/mcl/product/input/product-input.yaml(と直下のコピー。同一内容): 制約の runner に標準の slot runner を含むこと、config_store の説明、script_runtime_hosts の説明を更新(translation のフィールドは不変)
-- docs/cloud-context/conformance/product/product-conformance-onprem.yaml: REQ-CFG-001 の notes を 9 キー + 任意 2 キーとジョブマップの場所に更新(判定は不変)
-- docs/cloud-context/generated-md/product/relay-gate-target-architecture.md: facade ノードを標準の slot runner(ローカル実行と SSH 実行、自作の runner は同じホスト)に、設定ノードを 9 キーと任意 2 キー、ジョブマップの場所は feature flag で変更可に更新
-
-## 削除
-
-- なし
-
-## 変えなかったもの
-
-- translation(workload_type / availability_tier / latency / data_classification / traffic / consistency / cost_posture / target_clouds)
-- ミドルウェア、ネットワーク経路、ポート、ホストの種類: 標準の slot runner は facade と同じ実行ホストで動くシェルスクリプトで、SSH は既存の実行ユーザーの鍵と known_hosts を使う
-- 構築時の検査: 設定ファイルの存在確認だけ
-- 構築の変数名とタスク、site.yml、terraform、backup ロール
-- product-observability.yaml / product-cost-hints.yaml / product-decision-*.yaml: runner の提供元とジョブマップの場所に触れていない
-
-## 照合結果(causal work unit)
-
-| work unit | status | 反映先 |
-|---|---|---|
-| CR-65b09d93-001#1 | changed | README の前提、runtime ロールのコメント、impl の execution_hosts.slot_runner、mapping / workload / MCL 入力の script_runtime_hosts、ターゲットアーキテクチャ図 |
-| CR-65b09d93-002#1 | changed | README の前提、config ロールと inventory 例のコメント、impl / mapping / workload / MCL 入力の config_store、適合性 REQ-CFG-001、ターゲットアーキテクチャ図 |
+- CR-PF-001(本番側を先に起動し、検証側の不備で本番を止めない): 変更なし。起動順の変更は同じ実行ホストの中の処理の組み立てで、ホスト・経路・ミドルウェアは変わらない
+- CR-PF-002(標準はコンテナなしのまま、コンテナでも使えるようにし、番人を置く): 標準はコンテナなしで、コンテナ(Podman、Docker など)を選べる構成とすることと、必要なコマンド(flock / setsid)を、ワークロードモデルの前提へ反映した
+- CR-PF-003(起動スクリプトを入口にし、実行 ID を決める): 変更なし。起動先の切り替えは起動スクリプトの設定で行う。ジョブ定義の置き換え先を relay-gate.sh に直した
+- CR-PF-004(同じジョブの重なりは、ジョブスケジューラに任せる): 変更なし。重なりを確かめないため、構築物・権限・経路は変わらない
+- CR-PF-005(中断の要求を、本番の実際の処理まで届ける): 変更なし。停止の処理は既存の SSH の経路と実行ユーザーで行い、新しい経路や権限は増えない
+- CR-PF-006(途中で切れたときは、結果不明として返し、後で確かめられるようにする): 変更なし。記録の読み取りは既存の SSH の経路で行う。実行先の記録の置き場は実行ユーザーのホーム直下で、構築物は増えない
+- CR-PF-007(見回りの対象に、本番側の異常を加える): 見回りの検知の対象と終わり方の変更を、監視とアラートの記述(product-observability / product-input)へ反映した
+- CR-PF-008(知らせ方を 3 つにし、失敗で知らせる範囲を絞る): 失敗で知らせる範囲、異常の一覧、任意の通知コマンド、設定で選ぶ警告終了を、アラートの宛先とジョブスケジューラ側の設定の記述へ反映した

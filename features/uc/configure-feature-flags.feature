@@ -59,7 +59,7 @@ Feature: feature flag を設定する
     Then 終了コード 0 で stdout に operation_mode=next_gen_parallel が出る
 
   Scenario: ジョブ定義を変えずに feature flag だけで運用モードを切り替える(SPEC-001-03)
-    Given ジョブスケジューラのジョブ定義は facade.sh JOB001 のままである
+    Given ジョブスケジューラのジョブ定義は relay-gate.sh JOB001 のままである
     And feature-flag.env は並行稼働の組合せ(BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background)で、validate-config.sh --feature-flag が終了コード 0 で stdout に operation_mode=parallel を返した
     When feature-flag.env を単独本番の組合せ(BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off)へ変更して validate-config.sh --feature-flag を実行する
     Then 終了コード 0 で stdout に operation_mode=green_only が出る

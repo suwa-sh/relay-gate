@@ -38,17 +38,17 @@ relay_gate_clock_days_from_civil() {
   RELAY_GATE_CLOCK_EPOCH=$((era * 146097 + doe - 719468))
 }
 
-# 月の日数(UTC の暦。うるう年を含む)
+# 月の日数(UTC の暦。うるう年を含む)。結果は RELAY_GATE_CLOCK_DAYS(run ごとに呼ぶため、サブシェルを使わない)
 # 引数: year month
+RELAY_GATE_CLOCK_DAYS=0
 relay_gate_clock_days_in_month() {
   case "$2" in
-    1 | 3 | 5 | 7 | 8 | 10 | 12) printf '%s' 31 ;;
-    4 | 6 | 9 | 11) printf '%s' 30 ;;
+    1 | 3 | 5 | 7 | 8 | 10 | 12) RELAY_GATE_CLOCK_DAYS=31 ;;
+    4 | 6 | 9 | 11) RELAY_GATE_CLOCK_DAYS=30 ;;
     *)
+      RELAY_GATE_CLOCK_DAYS=28
       if { [ $(($1 % 4)) -eq 0 ] && [ $(($1 % 100)) -ne 0 ]; } || [ $(($1 % 400)) -eq 0 ]; then
-        printf '%s' 29
-      else
-        printf '%s' 28
+        RELAY_GATE_CLOCK_DAYS=29
       fi
       ;;
   esac
@@ -72,8 +72,9 @@ relay_gate_clock_parse_utc() {
   hour=$((10#${BASH_REMATCH[4]}))
   minute=$((10#${BASH_REMATCH[5]}))
   second=$((10#${BASH_REMATCH[6]}))
+  relay_gate_clock_days_in_month "$year" "$month"
   if [ "$month" -lt 1 ] || [ "$month" -gt 12 ] || [ "$day" -lt 1 ] \
-    || [ "$day" -gt "$(relay_gate_clock_days_in_month "$year" "$month")" ] \
+    || [ "$day" -gt "$RELAY_GATE_CLOCK_DAYS" ] \
     || [ "$hour" -gt 23 ] || [ "$minute" -gt 59 ] || [ "$second" -gt 59 ]; then
     return 1
   fi

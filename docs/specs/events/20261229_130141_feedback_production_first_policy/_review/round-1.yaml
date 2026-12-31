@@ -1,0 +1,58 @@
+round: 1
+reviewer: 生成した本人による読み直し(別コンテキストのレビューは行っていない)
+findings:
+- id: R-1
+  viewpoint: 4
+  severity: major
+  target: 実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md
+  claim: 図と表の一部が background を先に起動する順のまま残り、文章と食い違う
+  evidence: slot 起動・実装実行・中継の UC のシーケンス図と処理の表
+  suggested_fix: 図と表を foreground が先、検証の受け持ちを後に直す
+- id: R-2
+  viewpoint: 1
+  severity: major
+  target: _cross-cutting/usdm-acceptance-matrix.md
+  claim: 新しい仕様(SPEC-010-03、SPEC-017-01 など)に対応する「関連 USDM」の行が UC に無い
+  evidence: UC の「関連 USDM」表と USDM の突き合わせ
+  suggested_fix: UC の表に行とシナリオを足す
+- id: R-3
+  viewpoint: 4
+  severity: major
+  target: 適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/spec.md
+  claim: background の実行エラーを error / 終了コード 6 と書いたままで、検証側の異常を warning とする新しい契約と食い違う
+  evidence: 運用モードと結果確認の UC のシナリオと表
+  suggested_fix: warning と既定の終了コード 0、異常の一覧に直す
+- id: R-4
+  viewpoint: 4
+  severity: major
+  target: 実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md
+  claim: 検証側だけの設定の違反でも終了コード 2 で止まると読める
+  evidence: tier の設定の検査の記述
+  suggested_fix: 本番に必要なものと検証に必要なものを分けて書く
+- id: R-5
+  viewpoint: 4
+  severity: minor
+  target: クロスチェック業務/速報クロスチェックフロー
+  claim: 完了通知の失敗を「自動検知しない」と書いたままで、見回りが比較の抜けを知らせる動きと食い違う
+  evidence: 完了通知の UC の spec.md / tier-facade.md と ui-design.md
+  suggested_fix: 送信時には検知せず、見回りが知らせると書く
+- id: R-6
+  viewpoint: 4
+  severity: minor
+  target: _cross-cutting/api/cli-command-contract.yaml
+  claim: 中断のシナリオの状態の値に、契約の語彙に無い interrupted を使っていた
+  evidence: 契約の operator_status_line の値は aborted
+  suggested_fix: aborted に直す
+resolved:
+- id: R-1
+  resolution: 'fixed: 図・表・シナリオを foreground が先の順に直した'
+- id: R-2
+  resolution: 'fixed: UC の表に行を足し、足りないシナリオを加えた'
+- id: R-3
+  resolution: 'fixed: warning と異常の一覧に直した'
+- id: R-4
+  resolution: 'fixed: 分けて書いた'
+- id: R-5
+  resolution: 'fixed: 直した'
+- id: R-6
+  resolution: 'fixed: 直した'

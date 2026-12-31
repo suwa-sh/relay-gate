@@ -332,6 +332,44 @@ JOB_MAP_REPO_SNAPSHOT=""
 # 戻る経路では必ず複製を削除する。また bash はサブシェル(コマンド置換を含む)の中で、実際には効いていない
 # 親の trap を trap -p に表示することがあり、EXIT を表示どおりに戻すとサブシェルの終了時に親の EXIT 処理が動いてしまう
 JOB_MAP_REPO_TRAP_SIGNALS=(HUP INT TERM)
+# 読み込み中のシグナルで終わらず、読み込みの後に呼び出し元の trap へ渡すか(facade と runner は true にする。
+# HUP で本番を止めないため、TERM / INT を中断として状態行つきで終えるため)
+JOB_MAP_REPO_DEFERS_SIGNALS=false
+JOB_MAP_REPO_DEFERRED_SIGNALS=()
+
+# 読み込み中に受けたシグナルの扱い: 複製を削除して 6 で終わる。後に回す設定なら、控えて読み込みを続ける
+# 引数: signal
+job_map_repo_on_signal() {
+  if [ "$JOB_MAP_REPO_DEFERS_SIGNALS" = true ]; then
+    JOB_MAP_REPO_DEFERRED_SIGNALS+=("$1")
+    return 0
+  fi
+  job_map_repo_remove_snapshot
+  exit 6
+}
+
+# 呼び出し元の trap を戻す。間に既定の動作へ戻る瞬間を作らない(その瞬間に届いた TERM / HUP で本番の facade が終わってしまうため、
+# 控えに trap があるシグナルはそのまま上書きし、trap が無かったシグナルだけを既定に戻す)
+# 引数: saved_traps(`trap -p` の出力)
+job_map_repo_restore_traps() {
+  local signal
+  for signal in "${JOB_MAP_REPO_TRAP_SIGNALS[@]}"; do
+    if [[ "$1" != *" SIG$signal"* ]]; then
+      trap - "$signal"
+    fi
+  done
+  eval "$1"
+}
+
+# 控えたシグナルを、呼び出し元の trap を戻した後に自分へ送り直す
+job_map_repo_raise_deferred_signals() {
+  local signal
+  local -a signals=(${JOB_MAP_REPO_DEFERRED_SIGNALS[@]+"${JOB_MAP_REPO_DEFERRED_SIGNALS[@]}"})
+  JOB_MAP_REPO_DEFERRED_SIGNALS=()
+  for signal in ${signals[@]+"${signals[@]}"}; do
+    kill -s "$signal" "$BASHPID"
+  done
+}
 
 # job_map_repo_probe の戻り値(0 = 読める通常ファイル)
 JOB_MAP_REPO_PROBE_NOT_FOUND=1
@@ -364,10 +402,10 @@ job_map_repo_load() {
   job_map_repo_reset
   JOB_MAP_PATH="$path"
   saved_traps="$(trap -p "${JOB_MAP_REPO_TRAP_SIGNALS[@]}")"
-  # 一時ファイルを作る前に削除の trap を登録する(作成直後のシグナルで残さない。終了コードは 128 + シグナル番号)
-  trap 'job_map_repo_remove_snapshot; exit 129' HUP
-  trap 'job_map_repo_remove_snapshot; exit 130' INT
-  trap 'job_map_repo_remove_snapshot; exit 143' TERM
+  # 一時ファイルを作る前に削除の trap を登録する(作成直後のシグナルで残さない。終了コードは 6)
+  trap 'job_map_repo_on_signal HUP' HUP
+  trap 'job_map_repo_on_signal INT' INT
+  trap 'job_map_repo_on_signal TERM' TERM
   if job_map_repo_create_snapshot "$path"; then
     job_map_repo_load_snapshot "$path" "$JOB_MAP_REPO_SNAPSHOT" || status=$?
   else
@@ -384,8 +422,8 @@ job_map_repo_load() {
     JOB_MAP_REPO_FAILED_COMMANDS="${failed_commands:+$failed_commands,}rm"
     status="$JOB_MAP_REPO_STATUS_COMMAND_FAILED"
   fi
-  trap - "${JOB_MAP_REPO_TRAP_SIGNALS[@]}"
-  eval "$saved_traps"
+  job_map_repo_restore_traps "$saved_traps"
+  job_map_repo_raise_deferred_signals
   return "$status"
 }
 

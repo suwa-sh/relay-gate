@@ -18,17 +18,18 @@ design_available: false
 
 ## UC 一覧(業務 / BUC / UC ツリー)
 
-BUC.tsv から抽出。UC 数 **34**、BUC 数 **8**、業務数 **6**(2026-11-01 にハウスキープ業務を追加)。
+BUC.tsv から抽出。UC 数 **36**、BUC 数 **8**、業務数 **6**(2026-11-01 にハウスキープ業務を、2026-12-28 に 2 UC を追加)。
 
 ```
 実装切替業務
-  └── 実装切替ジョブ実行フロー(6 UC)
+  └── 実装切替ジョブ実行フロー(7 UC)
         ├── 業務ジョブの実行結果を確認する                    [運用者]  画面: facade 実行結果出力
         ├── slot 実行モードを選択して runner を起動する        [運用者]  画面: facade slot 起動出力
         ├── ジョブマップで JOB_ID から実行先を解決する          [運用者]  画面: slot runner ジョブマップ解決出力
         ├── execution-spec.json を確定保存する                [運用者]  画面: slot runner 実行設定確定出力
         ├── 実装スクリプトを実行して Runner Result を出力する  [運用者]  画面: slot runner 実行出力
-        └── foreground slot の結果をジョブスケジューラへ中継する [運用者] 画面: facade 応答出力
+        ├── foreground slot の結果をジョブスケジューラへ中継する [運用者] 画面: facade 応答出力
+        └── コンテナで業務ジョブを見届ける                    [運用者]  画面: entrypoint 実行結果出力
 クロスチェック業務
   ├── 速報クロスチェックフロー(5 UC)
   │     ├── 速報比較結果を参照する                            [運用者]  画面: rapid-crosscheck 結果参照出力
@@ -43,12 +44,13 @@ BUC.tsv から抽出。UC 数 **34**、BUC 数 **8**、業務数 **6**(2026-11-0
         ├── 比較ツールで日次全量比較を実行して結果を保存する    [運用者]  画面: final-crosscheck worker 比較実行出力
         └── 保存済みの確報結果をジョブスケジューラへ返す        [運用者]  画面: final-crosscheck runner 応答出力
 実行監視業務
-  └── background 実行監視フロー(5 UC)
+  └── background 実行監視フロー(6 UC)
         ├── ハング検知ジョブの異常終了を確認する              [運用者]  画面: hang-detect 通知確認出力
         ├── background 実行の経過時間と終了状態を判定する      [運用者]  画面: hang-detect 判定出力
         ├── ハング疑い・実行エラー・比較異常を通知する          [運用者]  画面: hang-detect 異常通知出力
         ├── 監視記録を保存する                                [運用者]  画面: hang-detect 監視記録出力
-        └── hang_detect_limit_minutes をジョブごとに調整する   [運用者]  画面: hang-detect 警告傾向出力
+        ├── hang_detect_limit_minutes をジョブごとに調整する   [運用者]  画面: hang-detect 警告傾向出力
+        └── 片付いていない異常を一覧で見る                    [運用者]  画面: list-anomalies 異常一覧出力
 実行復旧業務
   ├── 実行中止フロー(2 UC)
   │     ├── 現在状態を確認して停止確認に応答する              [運用者]  画面: abort 現在状態確認出力
@@ -129,6 +131,8 @@ BUC.tsv から抽出。UC 数 **34**、BUC 数 **8**、業務数 **6**(2026-11-0
 | 32 | クロスチェックのジョブマップと比較定義を定義する | tier-facade | 速報の比較ツール起動コマンド 1 行(rapid-crosscheck.env の RAPID_COMPARE_COMMAND)の設定と validate-config.sh --rapid-crosscheck 検証(facade 単独。委譲なし) |
 | 33 | 保持日数を過ぎた終了済みの実行と確報比較依頼を判定する | tier-ops, tier-facade | housekeep の走査・単位の組み立て・判定(ops)と validate-config.sh --housekeep(facade の設定検証) |
 | 34 | 成果物と管理 DB の履歴を削除する | tier-ops | housekeep の置き場・削除順序・housekeep_del による行の削除 |
+| 35 | コンテナで業務ジョブを見届ける | tier-facade | entrypoint.sh(番人)。facade と runner を子として起動し、foreground の結果を返す |
+| 36 | 片付いていない異常を一覧で見る | tier-ops | list-anomalies.sh。通知済みの印と成果物を読む参照 CLI |
 
 ## Step3 の subagent グループ分割(4 グループ、単一メッセージで同時起動)
 
@@ -736,3 +740,121 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 影響した UC: execution-spec.json を確定保存する(spec / tier-facade)、実装スクリプトを実行して Runner Result を出力する(spec のシーケンス図の通常起動の分岐の文言 / tier-facade の冪等性に参照。反証レビューの指摘)。横断は CLI 契約(cli-command-contract.yaml)の runner IF の idempotency だけ。USDM 受入基準対応表・トレーサビリティは不変
 - 方針資料との照合: 「リラン時の正本」は background-rerun.sh が新しい run_id で復元起動する経路を指し、同じ run_id の通常起動の再起動は対象外。保存済みの節を上書きしないので「job map を変更しても実行済み・リラン対象の設定を上書きしない」と食い違わない
 - Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`
+
+## 差分更新履歴(event 20261229_130141_feedback_production_first_policy)
+
+- 入力: `docs/pipeline/feedback-requests/20261228_production_first_policy.md`(CR-PF-001〜008)。上流(usdm / rdra / nfr / arch / infra)は同じ feedback run で反映済み
+- design_available: false(引数で指定)。UC ツリーは 36 UC / 8 BUC / 6 業務。新 UC は #35〜#36。ティア構成は不変
+- 変更した UC: slot 実行モードを選択して runner を起動する / foreground slot の結果をジョブスケジューラへ中継する / 実装スクリプトを実行して Runner Result を出力する / 速報クロスチェック runner へ完了通知を送信する / background 実行の経過時間と終了状態を判定する / ハング疑い・実行エラー・比較異常を通知する / 監視記録を保存する / ハング検知ジョブの異常終了を確認する / 現在状態を確認して停止確認に応答する / 実行を ABORTED へ遷移させる / slot ごとのジョブマップを定義する / 切り替えた運用モードで業務ジョブを実行する / 業務ジョブの実行結果を確認する / リラン対象を検証する / 保持日数を過ぎた終了済みの実行と確報比較依頼を判定する(ほかに、成果物と管理 DB の履歴を削除する・slot runner の実体スクリプトを割り当てる のティア仕様)
+- 独立したレビューと 2 回の読み直しで見つかった 56 件(重大 4 件)を直した。経緯は `docs/specs/events/20261229_130141_feedback_production_first_policy/_review/`、決定は spec-decision-053
+- 終了コード: relay-gate が自分で返す値は 0 / 2 / 3 / 6 だけとし、新しい値を増やさない(2026-12-29 利用者決定。spec-decision-054)。業務処理の値はそのまま返す
+- 解除待ちと解除のコマンドは置かない(2026-12-29 利用者決定。spec-decision-055)。結果不明の後に再実行するかは運用者が決める
+- 異常の一覧に、業務処理がいま動いているかの列(process)を足す(2026-12-29 利用者決定。spec-decision-056)。見回りの知らせは変えない
+- コマンドを調べる専用のスクリプトは置かず、作成ガイドの一覧と Containerfile のテンプレートの確認の行にする(2026-12-29 利用者決定。spec-decision-057)
+- 本番の通り道を絞る(2026-12-29 利用者決定。spec-decision-058)。SSH が切れたらつなぎ直さずに 6 を返す。同じジョブの重なりは確かめない。置き場に書けないときは記録をあきらめて本番を動かす。番人は起動・待つ・停止を伝える・終了コードを返すだけにする
+- 異常の一覧に、業務処理の本当の終了コードの列(exit_code)を足し、終了コードが分かった異常も 7 日は残す(2026-12-29 利用者決定。日数は仮置き。spec-decision-059)
+- 想定規模(2026-12-29 利用者): ジョブの起動は月 3 万回と月 10 万回の 2 通り。業務処理の実行は新旧の両方でその倍の月 6 万回と月 20 万回になる。保持 90 日なら run のディレクトリは約 9 万と約 30 万(中の role のディレクトリはその倍)、見回りの対象(直近 72 時間)は約 3 千と約 1 万の run(業務処理ではその倍)になる。見回り・異常の一覧・ハウスキープがこの規模で成り立つかは未検証。この規模に合わせ、非機能要求の件数の想定を上げた(B.1.1.2 は年 100 万件以内から 1,000 万件以内、B.1.1.3 は 1 日 1,000 件以内から 10,000 件以内)。上げた値そのものは利用者の確認を待つ
+- 仮置き: 停止の待ち時間 60 秒、終了コードが分かった異常を一覧に残す日数 7 日、置き場に書けるかを確かめる大きさ 64 KiB、完了通知の打ち切り 30 秒、foreground の開始を待つ時間 300 秒、SSH の接続の上限 30 秒と通信の確認 15 秒 4 回。実装の前に利用者が確定する
+- 元の方針資料との照合: 方針資料(`tmp/`)は Git に入っていないため、この差分更新では原文と照合していない。仕様に引用されている方針との食い違いは、見回りの終わり方(警告終了を既定にしない)、中止の確認文(slot は「停止しますか」)の 2 点で、変更要求(CR-PF-005 / 008)を優先した
+- 実装(`src/`)とテストは変えていない。`docs/impl/` の記録は旧い仕様に対するものである
+
+## 20261229_151304_feedback_production_path_impl
+
+- 本番の経路の実装で見つかった仕様の中の食い違い 4 件の反映。動きの方針・受入基準は変えない
+- UC「ジョブマップで JOB_ID から実行先を解決する」の tier-facade.md: 解決に失敗したとき started-at.txt も出力すると書いていたのを、書かない、にそろえた。CLI 契約の verification_worker.order(実装を起動する直前だけに書き、検証の受け持ちはこれが無いまま exitcode.txt があれば「本番は始まらなかった」とみなす)と食い違っていたため。シナリオの名前と結果の行も合わせた。
+- UC「slot 実行モードを選択して runner を起動する」の tier-facade.md のメッセージ表: 置き場に書けないときの warn を、CLI 契約と同じ `foreground runs without records path:` にそろえた。
+- CLI 契約 shared_rules.running_lock: running.lock の中身(foreground の role の 1 行)を明記した。facade が消えた後に、どちらの role の成果物を見るかを決めるために要る。
+- CLI 契約 commands の relay-gate.sh の手順 4: exitcode.txt が無く aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値を使わないと明記した。止めた実装の終了コード(143 など)を業務処理の結果として返さないため。
+
+## 20261229_152953_feedback_ssh_disconnect_impl
+
+- SSH が切れたときの記録と結果不明の返し方の実装で見つかった食い違い 1 件と、書かれていなかった値の反映。動きの方針・受入基準は変えない
+- UC「実装スクリプトを実行して Runner Result を出力する」の tier-facade.md: シナリオ「同じ run の再起動で前の実装が動いていれば起動しない」の結果を、前の実装の終わりを待って値を公開する、から、待たずに結果不明とする、に直した。CLI 契約 shared_rules.remote_record.steps(exists なら起動せず結果不明)と食い違っていたため。
+- CLI 契約 shared_rules.stop_processing.steps: SSH 先では停止から確認までを 1 回の接続の中で行うことと、その打ち切り(STOP_TIMEOUT_SEC + 20 秒)、番号の記録を待つ時間(5 秒)を書いた(値は仮置き)。
+- CLI 契約 shared_rules.remote_record.cleanup: 片づけの接続を 10 秒で打ち切ること(値は仮置き)と、停止した実行の記録も残すことを書いた。
+- CLI 契約 runner IF の execution_log: 切断・記録を残せない接続先・片づけの失敗の WARN の文言を書いた。
+
+## 20261229_154211_feedback_list_anomalies_impl
+
+- 異常の一覧(list-anomalies.sh)の実装で見つかった食い違い 1 件と、書かれていなかった決まりの反映。動きの方針・受入基準は変えない
+- UC「片付いていない異常を一覧で見る」の spec.md: receiver-lost も中止されたときに一覧から外す。CLI 契約 foreground_kinds.list_removed と食い違っていたため。
+- 同 UC の tier-ops.md と CLI 契約: 中止した実行の exit_code は、止めたときの値(143 など)が記録にあっても `-` とする。
+- 同 UC の tier-ops.md: next の列に出す値、foreground の role の決め方を書いた。
+- 同 UC の tier-ops.md: リランの成功で一覧から外す処理は、background-rerun.sh を作る段で加える(リラン先の見つけ方が未決のため)と書いた。
+- CLI 契約 commands[list-anomalies.sh]: 最後に見回った日時のファイルの形と、確かめられない理由(connect / limit)の分け方を書いた。
+
+## 20261229_160418_feedback_hang_detector_impl
+
+- 見回り(hang-detector.sh)の最小版の実装で見つかった、書かれていなかった決まりの反映。動きの方針・受入基準は変えない
+- UC「background 実行の経過時間と終了状態を判定する」の tier-ops.md: job_id を run_id から取り出すこと、読まないファイル、始まる前に失敗した検証側の扱い、初めて見つけた回は接続先を確かめずに知らせること、起動の途中の run を 60 秒待つこと、実行ログの量、最後に見回った日時を書けないときの扱いを書いた。
+- 同 UC の tier-ops.md: 速報比較依頼の判定・依頼の行による比較の抜け・監視記録の保存は、速報比較を作る段で実装すると書いた。
+- UC「ハング疑い・実行エラー・比較異常を通知する」の tier-ops.md: 通知コマンドの出力は捨てると書いた。
+- CLI 契約 foreground_kinds.follow_up: 続報の接続を「1 件につき 1 回」から「接続先ごとに 1 回」にまとめ、時間と同時数の上限を書いた。
+- CLI 契約 commands[hang-detector.sh]: 走査前の検査の順に NOTIFY_COMMAND と BACKGROUND_ALERT_EXIT_CODE を加え、最後に見回った日時を書けないときを終了コード 6 の条件に加えた。
+
+## 20261229_162829_feedback_housekeep_impl
+
+- 古い記録の削除(housekeep.sh)の実装で見つかった、書かれていなかった決まりの反映。動きの方針・受入基準は変えない
+- UC「保持日数を過ぎた終了済みの実行と確報比較依頼を判定する」の tier-ops.md: 管理 DB の 1 回の呼び出しの上限(300 秒)、印の置き場を読めないときの error 行、削除待ちの置き場を作れないときの扱い、run_id 形式に合わない行、foreground の role の決め方、cutoff が西暦 1000 年より前になるときの扱い、未知キーの warn を出す時点を書いた。
+- 同 UC の tier-ops.md の完了条件: 2 つのシナリオに、管理 DB を使う設置で必須の HOUSEKEEP_DB_CONN_REF の前提を補った(無いと設定エラーで終わる)。
+- UC「成果物と管理 DB の履歴を削除する」の tier-ops.md: 管理 DB の削除に失敗したときの実行ログの run_id 欄を root_run_id と書いた。
+
+## 20261229_165935_feedback_container_impl
+
+- コンテナで動かす形の実装で見つかった、書かれていなかった決まりの反映。動きの方針・受入基準は変えない
+- CLI 契約の relay-gate.env: RELAY_GATE_IMAGE=none(合成済みのとき重ねない。仮置き)とイメージの中身の置き方、slot ごとのイメージの選び方、CONTAINER_ARGS_FILE の空行とコメントの扱いを書いた。
+- CLI 契約の relay-gate.sh: コンテナの名前と付ける引数、作る前の検査、置き場を用意できないとき、操作コマンドだけが消えたときの待ち方と止め方、停止の要求の送り直し、何も始まっていないときの標準エラーを書いた。
+- CLI 契約の entrypoint.sh と UC「コンテナで業務ジョブを見届ける」の tier-facade.md: 同梱先の場所、本番を起動する前に止められたとき、番人が実装を直接止めたときの知らせ方を書いた。
+
+## 20261229_174355_feedback_rapid_crosscheck_impl
+
+- 比較ツールを起動できなかったときの worker の終了コードを 6 にそろえた(CLI 契約の中で 0 と 6 が食い違っていた。UC の仕様と合わせた)。
+- 比較ツールの起動の形、管理 DB に入らない出力の扱い、worker の新しいエラー行、時間の上限とやり直しの回数(仮置き)、SIGTERM の扱いを書いた。
+- 完了通知の標準出力・標準エラーは送る側では捨て、通知先の実行ログに残ることを書いた。blue / green の終了コードは slot_executions に残ることを書いた。
+- 監視記録は、すべて知らせ終えてからまとめて保存する。保存できなかった分は、次の回に通知済みの印から補う。印の更新日時を判定時刻にする。
+- 監視記録の保存に失敗した異常を「再び知らせる」と書いた古い記述を直した(通知済みかどうかは印で決まる)。
+- usdm: SPEC-008-03 の受入基準 3(比較異常は warning で、検証側の異常だけなら終了コード 0)、SPEC-008-06(任意の通知コマンドの項目はある)、SPEC-008-07(監視記録だけの保存失敗)を、先に決まっていた方針に合わせた。
+
+## 20261229_180510_feedback_final_crosscheck_impl
+
+- 常駐する確報の worker は、管理 DB の失敗では終了せず、次の poll で続ける(速報の worker と同じにした。前は「終了する」と書いていた)。
+- 比較結果を保存できないときのやり直し(5 秒おきに合わせて 3 回。仮置き)、時間の上限(仮置き)、SIGTERM の扱い、一時ファイルを作れないときのエラーを書いた。
+- 依頼を取り出す SQL の失敗の文言を決めた。
+- runner の最初の確認は 1 間隔後で、経過は runner の経過秒で測ることを書いた。結果を出力できなくても、保存された終了コードを返すことを書いた。
+
+## 20261229_185837_feedback_abort_rerun_impl
+
+- blue / green のリランで、rapid_runs の行を作ると書いた。前は書いていなかったため、リランした slot の完了通知が「行が無い」で失敗し、速報比較に回らなかった。リランしない側の結果は元の run から引き継ぐ。
+- 一覧から外す条件「その slot のリランが成功したとき」の見方を決めた(元の slot に rerun-run-id.txt を残す)。
+- リランで作るコンテナの名前、プロセス番号の出し方、起動したとみなす条件(10 秒は仮置き)、relay-gate.env の置き場と誤りの文言を決めた。
+- 元の run の行が管理 DB に無いリランは、親を記録せずに続けると書いた。
+- 中止で、管理 DB を読めないとき、runner がいないと判断するとき、成果物を書けないときの扱いを書いた。
+- 傾向のコマンドに、管理 DB へ接続できないときの文言を足した。
+
+## 20261230_040000_feedback_background_order
+
+- 検証側(background)を、本番の実績と同じ順番で動かす決まりを加えた(CLI 契約 shared_rules.background_order)。前の検証側が終わる前に次の検証側が動くと、正しい新実装でも比較が食い違うため。並行で動かしてよいかはジョブスケジューラの定義にしかなく、本番の実績で決める。
+- 前の検証側が失敗したら動かしたくないジョブだけを書く、任意の設定ファイル job-order.csv と、検証コマンド validate-config.sh --job-order を加えた。
+- 待っている検証側の中止、見回りでの扱い、起動しなかった検証側のリラン(いまのジョブマップで解決する)を決めた。
+- 確報は、動いている検証側が終わるのを待ってから依頼を登録し、成功していない検証側を標準エラーに出す。比較ツールの終了コードは変えない。
+- 速報比較結果の参照に、10 行目 predecessors_failed を加えた(固定 9 行から 10 行)。
+- 仮置きの値: 待つ上限(3600 秒。検証側・確報とも)、前の実行を探す範囲(24 時間)、確報が「始まらない」と見る時間(600 秒)、中止で起動の取りやめを待つ時間(10 秒)。
+- 見送ったこと: ジョブ定義からの並行可否の読み取り(relay-gate に渡らない)、常駐のキュー、管理 DB の表の追加。作業対象リポジトリの issue 1 で見直す。facade 停止時の動作は変えない(issue 2)。
+
+## 20261230_050000_feedback_background_order_minimal
+
+- 検証側の順番の制御(REQ-018、CLI 契約 shared_rules.background_order)を、必要最小限まで小さくした。利用者決定(2026-12-30。単純に保つことを原則とする)。
+- 検証側の依存の定義(job-order.csv)と validate-config.sh --job-order をやめた。前の検証側が失敗しても、上限まで終わらなくても、次の検証側は必ず起動し、成功しなかった前の実行を記録に残す。
+- 起動しなかった検証側の特別なリラン(いまのジョブマップで解決)と、待っている検証側だけの中止をやめた。やり直しは、前のジョブから順に通常のリランで行う。
+- 残したもの: 前の検証側を待つことと上限、待っている間は異常として知らせないこと、速報比較結果の predecessors_failed、確報が検証側の終わりを待つこと、BACKGROUND_ORDER=off。
+
+## 20261230_140000_feedback_container_environment
+
+- spec-decision-052 の 6(SELinux は未確認)を、spec-decision-061 で置き換えた。SELinux が有効なサーバーでコンテナを使うときは、マウントする場所にコンテナ用のラベルが付いていることを前提とする。
+- 成果物の置き場を複数のサーバーで共有してよいことと、NFS では lookupcache=positive でマウントする前提を、CLI 契約 shared_rules.artifact_root_entries(shared_between_servers / selinux)に書いた。
+- relay-gate の動きは変えていない(ラベルもマウントの設定も、付けず、確かめない)。要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
+- 確かめた環境: AlmaLinux 9(SELinux Enforcing、rootless の Podman 5.8)、NFS 4.2 の 2 台。Docker と、NFS 以外の共有ファイルシステムは確かめていない。
+- CLI 契約 commands の relay-gate.sh 手順 4: コンテナでの停止の送り直しの先を、操作コマンドからコンテナに変えた。操作コマンドへ TERM を送るのは最初の 1 回だけにする。
+- 理由: Docker の操作コマンドは、シグナルを 3 回受けると本番のコンテナを残して自分だけ 1 で終わる。中断に 4 秒以上かかると、relay-gate.sh が 6 ではなく 1 を返し、本番が止まる前に終わっていた(2026-12-30 に Docker 29.10.2 で確認。Podman では起きない)。
+- 要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
+- SELinux の前提(spec-decision-061、契約 shared_rules.artifact_root_entries.selinux)に、Docker(selinux-enabled を有効にした設定)でも確かめたことを書いた。

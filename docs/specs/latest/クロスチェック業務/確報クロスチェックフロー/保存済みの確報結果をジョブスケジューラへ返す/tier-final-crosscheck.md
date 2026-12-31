@@ -42,6 +42,7 @@
   - SELECT 失敗(終端到達後の 4 列 SELECT。polling は status のみ)→ 登録 UC の polling と同じ再試行規則(同じ間隔で最大 3 回連続まで再試行)。4 回連続失敗で `error: management db query failed final_crosscheck_id=...`、終了コード 6(この行だけは relay-gate 規約のメッセージ。中継に至る前のエラー扱い)。競合窓のため E2E では再現せず、gateway をスタブにした単体テストで検証する
   - exit_code NULL → 保存済み stdout / stderr(空なら空)をそのまま出し、終了コード 6。stderr に追加行は書かず、実行ログに `WARN relay without stored exit_code final_crosscheck_id=... status=ABORTED`
   - exit_code が 0〜255 の範囲外(比較ツール契約違反)→ 値をそのまま `exit` に渡せないため 6 とし、実行ログに `ERROR exit_code out of range value=...` を残す(仮採用)
+  - 出力の受け手が先に閉じた・書き込めない → 実行ログに `WARN relay output failed final_crosscheck_id=...` を残し、終了コードは保存された値のまま返す
 - **クラッシュ耐性**: 中継中(stdout 書き出し途中)にプロセスが落ちた場合、依頼は終端状態のまま管理 DB に残る。ジョブスケジューラの正規ジョブ再実行は新しい依頼を作るため、保存済み結果は `final_crosscheck_requests` を SQL で参照して確認する(参照コマンドは提供しない。方針資料「確報はジョブスケジューラの正規ジョブを直接再実行する」)
 - **速報と確報のモデル分離**: SELECT 対象は `final_crosscheck_requests` のみ
 

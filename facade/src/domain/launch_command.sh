@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# domain: LaunchCommandRules(値オブジェクト。速報の比較ツール起動コマンド 1 行の検証表。純粋関数)。
+# domain: LaunchCommandRules(値オブジェクト。比較ツール起動コマンド 1 行の検証表。純粋関数)。
+# 速報(RAPID_COMPARE_COMMAND)は launch_command_rules、確報(FINAL_COMPARE_COMMAND。プレースホルダ無し)は launch_command_path_rules を使う。
 # 仕様: docs/specs/latest/適用構成業務/適用構成定義フロー/クロスチェックのジョブマップと比較定義を定義する/tier-facade.md
 #       「検証ルール(domain: launch_command_rules)」
 #       _cross-cutting/api/cli-command-contract.yaml shared_rules.compare_command_argv(split / command_part / placeholder_substitution)
@@ -53,27 +54,24 @@ launch_command_params_is_whole_argument() {
   return 0
 }
 
-# 検証表(ルール 1〜5)を評価し、違反を全件 LAUNCH_COMMAND_REPORT_LINES に溜める。
-#   1 RAPID_COMPARE_COMMAND が存在し非空(分けた引数が 0 個なら空とみなす)
+# 検証表のうち、速報と確報に共通のルール 1〜3(コマンド部分)を評価する。
+#   1 キーが存在し非空(分けた引数が 0 個なら空とみなす)
 #   2 コマンド部分(先頭の引数)が絶対パス
 #   3 コマンド部分が存在し実行可能(2 に違反したら評価しない。相対パスの存在判定は cwd に依存するため)
-#   4 `{job_id}` を含む
-#   5 `{params}` は引数 1 つ全体のときだけ
-# 結果: LAUNCH_COMMAND_REPORT_LINES(error 行)/ LAUNCH_COMMAND_PATH(コマンド部分。空なら無し)/ LAUNCH_COMMAND_HAS_JOB_ID(true|false)/ LAUNCH_COMMAND_VIOLATIONS(件数)
-# 戻り値: 0 … 違反なし / 1 … 違反あり
-# 引数: present(true|false。キーが env に現れたか) value(env 解析後の値) shown_path(表示用に置き換え済みの env のパス)
+# 結果: LAUNCH_COMMAND_REPORT_LINES(error 行)/ LAUNCH_COMMAND_PATH(コマンド部分。空なら無し)/ LAUNCH_COMMAND_VIOLATIONS(件数)
+# 戻り値: 0 … 値がある(ほかのルールの違反は LAUNCH_COMMAND_VIOLATIONS)/ 1 … 欠落・空
+# 引数: key present(true|false。キーが env に現れたか) value(env 解析後の値) shown_path(表示用に置き換え済みの env のパス)
 # shellcheck disable=SC2034
-launch_command_rules() {
-  local present="$1" value="$2" shown_path="$3" shown
+launch_command_path_rules() {
+  local key="$1" present="$2" value="$3" shown_path="$4" shown
   LAUNCH_COMMAND_PATH=""
-  LAUNCH_COMMAND_HAS_JOB_ID=false
   LAUNCH_COMMAND_VIOLATIONS=0
   LAUNCH_COMMAND_REPORT_LINES=()
   launch_command_split "$value"
 
   # ルール 1(欠落・空。ほかのルールは評価しない)
   if [ "$present" != true ] || [ "${#LAUNCH_COMMAND_ARGV[@]}" -eq 0 ]; then
-    LAUNCH_COMMAND_REPORT_LINES+=("error: option required option=$LAUNCH_COMMAND_KEY path: $shown_path")
+    LAUNCH_COMMAND_REPORT_LINES+=("error: option required option=$key path: $shown_path")
     LAUNCH_COMMAND_VIOLATIONS=1
     return 1
   fi
@@ -85,15 +83,29 @@ launch_command_rules() {
   case "$LAUNCH_COMMAND_PATH" in
     /*)
       if [ ! -f "$LAUNCH_COMMAND_PATH" ] || [ ! -x "$LAUNCH_COMMAND_PATH" ]; then
-        LAUNCH_COMMAND_REPORT_LINES+=("error: file not executable key=$LAUNCH_COMMAND_KEY path=$shown")
+        LAUNCH_COMMAND_REPORT_LINES+=("error: file not executable key=$key path=$shown")
         LAUNCH_COMMAND_VIOLATIONS=$((LAUNCH_COMMAND_VIOLATIONS + 1))
       fi
       ;;
     *)
-      LAUNCH_COMMAND_REPORT_LINES+=("error: path is not absolute key=$LAUNCH_COMMAND_KEY path=$shown")
+      LAUNCH_COMMAND_REPORT_LINES+=("error: path is not absolute key=$key path=$shown")
       LAUNCH_COMMAND_VIOLATIONS=$((LAUNCH_COMMAND_VIOLATIONS + 1))
       ;;
   esac
+}
+
+# 速報の検証表(ルール 1〜5)を評価し、違反を全件 LAUNCH_COMMAND_REPORT_LINES に溜める。
+#   1〜3 launch_command_path_rules
+#   4 `{job_id}` を含む
+#   5 `{params}` は引数 1 つ全体のときだけ
+# 結果: launch_command_path_rules の結果と LAUNCH_COMMAND_HAS_JOB_ID(true|false)
+# 戻り値: 0 … 違反なし / 1 … 違反あり
+# 引数: present value shown_path(launch_command_path_rules と同じ)
+# shellcheck disable=SC2034
+launch_command_rules() {
+  local value="$2" shown
+  LAUNCH_COMMAND_HAS_JOB_ID=false
+  launch_command_path_rules "$LAUNCH_COMMAND_KEY" "$@" || return 1
 
   cli_field_safe_text "$value"
   shown="$CLI_FIELD_SAFE_TEXT"

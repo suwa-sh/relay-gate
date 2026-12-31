@@ -129,7 +129,7 @@ sequenceDiagram
 | 条件名 | 判定ルール | 適用 tier | 適用箇所 | BDD Scenario |
 |--------|----------|----------|---------|-------------|
 | リラン事前検証 | 縦軸 role(blue / green / rapid-crosscheck)× 横軸 元 mode(foreground / background / off)× 元状態。blue / green: `background × {SUCCEEDED, FAILED, ABORTED}` のみ可。`background × RUNNING`(exitcode.txt も aborted.txt も無い)は中止未確認として不可(hint に abort-{role}.sh)。foreground / off は不可。rapid-crosscheck: 依頼 `{SUCCEEDED, FAILED, ABORTED}` のみ可。`final-crosscheck`(run role としては存在するが background-rerun.sh の enum 外。確報は正規ジョブで再実行)と enum に無い文字列(`foo` 等)は引数不正(2。事前検証に入らない)。元実行なしは不可(3)。元実行の特定元は role で分岐: blue / green は execution-spec.json(なしは `execution-spec not found`)、rapid-crosscheck は rapid_crosscheck_requests(なしは `source request not found`。execution-spec.json は要求しない) | tier-ops | domain `is_rerunnable`(判定表)、presentation `parse_args`(role 列挙)、usecase の特定元分岐 | background で完了した green は検証を通過する / foreground の blue は拒否する / RUNNING の green は中止を促して拒否する / ABORTED の速報比較依頼は検証を通過する / rapid-crosscheck リランで作られた run を再度リラン元にできる |
-| slot 実行の状態導出規則 | blue / green の元状態は RAPID_CROSSCHECK_MODE によらず成果物ファイルから導出する: `started-at.txt` 無し → 未起動(`-`)、`exitcode.txt` あり → 0 = SUCCEEDED / 非 0 = FAILED、無く `aborted.txt` あり → ABORTED、どちらも無し → RUNNING(両方あれば exitcode.txt 優先)。off 以外でも `slot_executions` は読まない | tier-ops | repository `resolve_source_state` | RAPID_CROSSCHECK_MODE=off で aborted.txt がある元 run は ABORTED として通過する / RAPID_CROSSCHECK_MODE=off でも exitcode.txt から元状態を導出して通過する |
+| slot 実行の状態導出規則 | blue / green の元状態は RAPID_CROSSCHECK_MODE によらず成果物ファイルから導出する: `started-at.txt` 無し → 未起動(`-`)、`exitcode.txt` あり → 0 = SUCCEEDED / 非 0 = FAILED、無く `aborted.txt` あり → ABORTED、どちらも無し → RUNNING(両方あれば exitcode.txt 優先)。outcome.txt が result-unknown / stop-unconfirmed で aborted.txt が無ければ、exitcode.txt があっても RUNNING(元の処理がまだ動いているかもしれないため、リランできない)。off 以外でも `slot_executions` は読まない | tier-ops | repository `resolve_source_state` | RAPID_CROSSCHECK_MODE=off で aborted.txt がある元 run は ABORTED として通過する / RAPID_CROSSCHECK_MODE=off でも exitcode.txt から元状態を導出して通過する / 結果不明の green は中止を促して拒否する |
 | 復旧手段の選択 | foreground slot と確報クロスチェックは background-rerun を使わずジョブスケジューラの正規ジョブを直接再実行する。該当時は stderr の hint に `rerun the scheduler job instead (foreground slot / final crosscheck are not handled by background-rerun.sh)` を出す | tier-ops | presentation のエラーヒント | foreground の blue は拒否する |
 | 速報クロスチェック有効判定 | RAPID_CROSSCHECK_MODE=off では管理 DB(依頼)が存在しないため、`--role rapid-crosscheck` は管理 DB 接続前に `error: management db is not configured (RAPID_CROSSCHECK_MODE=off) run_id=... role=rapid-crosscheck` で終了コード 3(abort-rapid-crosscheck の off 時と同じ文言)。blue / green は off でも成果物ファイルだけで元状態を導出してリランできる | tier-ops | usecase の管理 DB 接続前判定 | RAPID_CROSSCHECK_MODE=off の rapid-crosscheck は管理 DB 無しとして拒否する |
 
@@ -138,7 +138,7 @@ sequenceDiagram
 | 計算名 | 入力情報 | 計算式/ロジック | 出力情報 | 適用 tier |
 |--------|---------|---------------|---------|----------|
 | 元 mode の解決(blue / green) | execution-spec.json の `slots` | `slots.{role}` 節が存在しない → mode=off とみなす(契約 execution_spec_rules「mode が off の slot は節を持たない」)。存在すれば `slots.{role}.mode`(foreground / background。C1 の構造) | mode | tier-ops |
-| 元状態の解決(blue / green。モードによらず) | `facade/<run_id>/<role>/started-at.txt`、`exitcode.txt`、`aborted.txt` | started-at.txt 無し → 未起動(status=`-`。不可 `source_not_started`)。exitcode.txt あり → `0` = SUCCEEDED、非 0 = FAILED。exitcode.txt 無く aborted.txt あり → ABORTED。どちらも無し → RUNNING(中止未確認扱い) | status | tier-ops |
+| 元状態の解決(blue / green。モードによらず) | `facade/<run_id>/<role>/started-at.txt`、`exitcode.txt`、`aborted.txt` | started-at.txt 無し → 未起動(status=`-`。不可 `source_not_started`)。exitcode.txt あり → `0` = SUCCEEDED、非 0 = FAILED。exitcode.txt 無く aborted.txt あり → ABORTED。どちらも無し → RUNNING(中止未確認扱い)。outcome.txt が result-unknown / stop-unconfirmed で aborted.txt が無ければ RUNNING | status | tier-ops |
 | 元実行の特定(rapid-crosscheck) | rapid_crosscheck_requests | `SELECT status WHERE run_id = ?`。0 行 → `request_not_found`。execution-spec.json とファイルシステムは読まない(元 run が rapid-crosscheck リランで作られた run でも成立する) | 存在 / status | tier-ops |
 | 可否判定 | role, mode, status | 判定表(分岐条件「リラン事前検証」) | eligible / reason | tier-ops |
 | 指示日時 | now(ローカル時刻) | 情報「リラン指示」の属性「指示日時」= 後続 UC が作成する新 run の `parallel_runs.requested_at` および実行ログ行(`INFO rerun requested` / `INFO precheck passed`)の ローカル時刻列 | requested_at / 実行ログ | tier-ops |
@@ -179,7 +179,7 @@ sequenceDiagram
 | REQ ID | SPEC ID | 対応 BDD Scenario |
 |---|---|---|
 | REQ-009 | SPEC-009-01 | rapid-crosscheck リランで作られた run を再度リラン元にできる(SPEC-009-01) ※ parent_run_id の数珠つなぎ |
-| REQ-009 | SPEC-009-03 | foreground の blue は拒否する(SPEC-009-03 / SPEC-009-04) / RUNNING の green は中止を促して拒否する(SPEC-009-03) / ABORTED の速報比較依頼は検証を通過する(SPEC-009-03) |
+| REQ-009 | SPEC-009-03 | foreground の blue は拒否する(SPEC-009-03 / SPEC-009-04) / RUNNING の green は中止を促して拒否する(SPEC-009-03) / 結果不明の green は中止を促して拒否する / ABORTED の速報比較依頼は検証を通過する(SPEC-009-03) |
 | REQ-009 | SPEC-009-04 | foreground の blue は拒否する(SPEC-009-03 / SPEC-009-04) ※ hint で正規ジョブ再実行を案内 |
 | REQ-010 | SPEC-010-01 | RAPID_CROSSCHECK_MODE=off で aborted.txt がある元 run は ABORTED として通過する(SPEC-010-01) |
 
@@ -263,6 +263,12 @@ Feature: リラン対象を検証する
     Given facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の green の mode が background、facade/20260830T113000-JOB001-3f9a1c2e/green/started-at.txt が存在しない
     When `background-rerun.sh --source-run-id 20260830T113000-JOB001-3f9a1c2e --role green` を起動する
     Then 終了コード 3 で stderr に `error: source run is not rerunnable run_id=20260830T113000-JOB001-3f9a1c2e role=green mode=background status=-` と `hint: source run has not started; rerun the scheduler job instead` が出る
+
+  Scenario: 結果不明の green は中止を促して拒否する
+    Given facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json の green の mode が background で、green/ に exitcode.txt(中身 6)と outcome.txt(result-unknown)があり aborted.txt は無い
+    When background-rerun.sh --source-run-id 20260830T113000-JOB001-3f9a1c2e --role green を起動する
+    Then 終了コード 3 で stderr に `error: source run is not rerunnable run_id=20260830T113000-JOB001-3f9a1c2e role=green status=RUNNING` と abort-green.sh を案内する hint が出る
+    And abort-green.sh で止まったことを確かめて aborted.txt が残ると、リランできる
 
   Scenario: RUNNING の速報比較依頼は拒否する
     Given rapid_crosscheck_requests に run_id=20260830T113000-JOB001-3f9a1c2e status=RUNNING がある

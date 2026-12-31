@@ -106,6 +106,30 @@ validate_rapid_crosscheck_load_input() {
   return "$VALIDATE_RAPID_CROSSCHECK_EXIT_OK"
 }
 
+# (iii) キーごとの検査と未知キーの warn。この段の stderr の順は info 行すべて(--verbose 時のみ)→ 未知キーの warn 行すべて
+# → 検証表の error 行(表の順)。info と warn はどちらもキーがファイルに初めて出た順(config_input_rules.env_files
+# 「validate-config.sh の --verbose の info 行」(c))。info は未知キー・値が空のキーも含み、値は出さない。
+# (i)(ii) で止めた回はこの段に来ないため info 行を出さない(同 (b))
+# 引数: known_key_check(知っているキーなら 0 を返す関数の名前) verbose shown_path
+validate_rapid_crosscheck_print_notices() {
+  local known_key_check="$1" verbose="$2" shown_path="$3" key notices=()
+  if [ "$verbose" = "true" ]; then
+    for key in ${RAPID_CROSSCHECK_ENV_KEYS[@]+"${RAPID_CROSSCHECK_ENV_KEYS[@]}"}; do
+      cli_field_safe_text "$key"
+      notices+=("info: key loaded key=$CLI_FIELD_SAFE_TEXT path: $shown_path")
+    done
+  fi
+  for key in ${RAPID_CROSSCHECK_ENV_KEYS[@]+"${RAPID_CROSSCHECK_ENV_KEYS[@]}"}; do
+    if ! "$known_key_check" "$key"; then
+      cli_field_safe_text "$key"
+      notices+=("warn: unknown key key=$CLI_FIELD_SAFE_TEXT path: $shown_path")
+    fi
+  done
+  if [ "${#notices[@]}" -gt 0 ]; then
+    printf '%s\n' "${notices[@]}" >&2
+  fi
+}
+
 # 引数: path verbose(true|false)
 validate_rapid_crosscheck_command() {
   local path="$1" verbose="${2:-false}" shown_path load_status=0
@@ -121,26 +145,7 @@ validate_rapid_crosscheck_command() {
     return "$load_status"
   fi
 
-  # (iii) キーごとの検査と未知キーの warn。この段の stderr の順は info 行すべて(--verbose 時のみ)→ 未知キーの warn 行すべて
-  # → 検証表の error 行(表の順)。info と warn はどちらもキーがファイルに初めて出た順(config_input_rules.env_files
-  # 「validate-config.sh の --verbose の info 行」(c))。info は未知キー・値が空のキーも含み、値は出さない。
-  # (i)(ii) で止めた回はこの段に来ないため info 行を出さない(同 (b))
-  local key notices=()
-  if [ "$verbose" = "true" ]; then
-    for key in ${RAPID_CROSSCHECK_ENV_KEYS[@]+"${RAPID_CROSSCHECK_ENV_KEYS[@]}"}; do
-      cli_field_safe_text "$key"
-      notices+=("info: key loaded key=$CLI_FIELD_SAFE_TEXT path: $shown_path")
-    done
-  fi
-  for key in ${RAPID_CROSSCHECK_ENV_KEYS[@]+"${RAPID_CROSSCHECK_ENV_KEYS[@]}"}; do
-    if ! validate_rapid_crosscheck_is_known_key "$key"; then
-      cli_field_safe_text "$key"
-      notices+=("warn: unknown key key=$CLI_FIELD_SAFE_TEXT path: $shown_path")
-    fi
-  done
-  if [ "${#notices[@]}" -gt 0 ]; then
-    printf '%s\n' "${notices[@]}" >&2
-  fi
+  validate_rapid_crosscheck_print_notices validate_rapid_crosscheck_is_known_key "$verbose" "$shown_path"
 
   local rules_status=0
   launch_command_rules "$RAPID_CROSSCHECK_ENV_HAS_COMPARE_COMMAND" "$RAPID_CROSSCHECK_ENV_COMPARE_COMMAND" "$shown_path" || rules_status=$?

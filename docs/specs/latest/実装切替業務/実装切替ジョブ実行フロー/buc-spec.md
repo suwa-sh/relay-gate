@@ -2,17 +2,18 @@
 
 ## 概要
 
-ジョブスケジューラの業務ジョブ定義を変更せずに、facade が feature flag 設定で選んだ slot(blue / green)の runner を foreground / background で起動し、runner がジョブマップで解決した実行先で実装スクリプトを実行して Runner Result Contract の成果物を残す。facade は foreground slot の結果だけを無加工でジョブスケジューラへ中継し、運用者は並行稼働中も単独本番中も同じ見え方で業務ジョブの成否を判定する。run_id(`{ローカル yyyymmddThhmmss}-{job_id}-{8 桁 hex}`)はモードによらず facade が発行し、速報クロスチェック有効時(RAPID_CROSSCHECK_MODE が foreground / background)だけ run_id で相関付けた parallel_run / slot 実行 / rapid_run を relay-gate 内部のジョブキュー兼管理 DB に記録する。slot 実行の状態は成果物ファイル(exitcode.txt / aborted.txt)から導出する。管理 DB slot_executions.status は runner / abort-* の条件付き UPDATE(WHERE status='RUNNING')で一度だけ終端値を書く列で、abort 後に実装が走り切って exitcode.txt を公開した経路だけ導出値(exitcode.txt 優先)と一致せず ABORTED のまま残る(再同期しない。正本: rdb-schema.yaml slot_executions.status)。
+ジョブスケジューラの業務ジョブ定義を変更せずに、facade が feature flag 設定で選んだ slot(blue / green)の runner を foreground / background で起動し、runner がジョブマップで解決した実行先で実装スクリプトを実行して Runner Result Contract の成果物を残す。facade は foreground slot の結果だけを無加工でジョブスケジューラへ中継し、facade は foreground を先に起動し、管理 DB への登録・background の起動・foreground 側の完了通知は、切り離して起動した検証の受け持ちが行う。検証側の不備で foreground を止めない。SSH が切れたときは、つなぎ直さずに結果不明(6)とする。同じジョブの重なりは確かめず、ジョブスケジューラに任せる。コンテナで動かすときは番人(`entrypoint.sh`)が最初のプロセスとして見届ける。運用者は並行稼働中も単独本番中も同じ見え方で業務ジョブの成否を判定する。run_id(`{ローカル yyyymmddThhmmss}-{job_id}-{8 桁 hex}`)はモードによらず facade が発行し、速報クロスチェック有効時(RAPID_CROSSCHECK_MODE が foreground / background)だけ run_id で相関付けた parallel_run / slot 実行 / rapid_run を relay-gate 内部のジョブキュー兼管理 DB に記録する。slot 実行の状態は成果物ファイル(exitcode.txt / aborted.txt)から導出する。管理 DB slot_executions.status は runner / abort-* の条件付き UPDATE(WHERE status='RUNNING')で一度だけ終端値を書く列で、abort 後に実装が走り切って exitcode.txt を公開した経路だけ導出値(exitcode.txt 優先)と一致せず ABORTED のまま残る(再同期しない。正本: rdb-schema.yaml slot_executions.status)。
 
 ## 所属 UC 一覧
 
 | UC名 | アクター | 主な操作 | 関連情報 |
 |------|---------|---------|---------|
-| [slot 実行モードを選択して runner を起動する](slot%20実行モードを選択して%20runner%20を起動する/spec.md) | 運用者(受益者)/ ジョブスケジューラ(起動元) | feature flag(9 キー + 任意の 2 キー)を読み込み、両 slot foreground を拒否し、background → foreground の順に runner を起動して foreground の PID だけを待機する。起動する slot のジョブマップの場所を決めて、自 slot の runner へ環境変数で渡す。run_id は常に発行し、RAPID_CROSSCHECK_MODE が off 以外のとき速報クロスチェック設定(rapid-crosscheck.env)の管理 DB 接続参照名で接続し parallel_run を STARTED → RUNNING にする | ジョブ起動要求、feature flag 設定、slot runner 割当、速報クロスチェック設定、並行稼働実行(parallel_run)、slot 実行、速報実行(rapid_run)、実行ログ |
+| [slot 実行モードを選択して runner を起動する](slot%20実行モードを選択して%20runner%20を起動する/spec.md) | 運用者(受益者)/ ジョブスケジューラ(起動元) | feature flag(9 キー + 任意の 2 キー)を読み込み、両 slot foreground を拒否し、foreground の runner を起動してから検証の受け持ち(管理 DB への登録、background の起動、foreground 側の完了通知)を切り離して起動し、foreground の PID だけを待機する。起動する slot のジョブマップの場所を決めて、自 slot の runner へ環境変数で渡す。run_id は常に発行し、RAPID_CROSSCHECK_MODE が off 以外のとき速報クロスチェック設定(rapid-crosscheck.env)の管理 DB 接続参照名で接続し parallel_run を STARTED → RUNNING にする | ジョブ起動要求、feature flag 設定、slot runner 割当、速報クロスチェック設定、並行稼働実行(parallel_run)、slot 実行、速報実行(rapid_run)、実行ログ |
 | [ジョブマップで JOB_ID から実行先を解決する](ジョブマップで%20JOB_ID%20から実行先を解決する/spec.md) | 運用者(受益者) | slot runner(標準の slot runner、または利用者が自作した runner)が、facade から環境変数で受け取った場所(未設定・空なら既定の場所)にある自 slot のジョブマップ(CSV)から JOB_ID の実行先(host・user・script・work_dir・fixed_params・hang_detect_limit_minutes。host / user はローカル実行では省略可)を解決し、固定引数の後ろに PARAM... を連結する。未定義なら 3 ファイルを揃えて非 0 終了 | ジョブ起動要求、ジョブマップ、ハング検知上限設定、Runner Result |
 | [execution-spec.json を確定保存する](execution-spec.json%20を確定保存する/spec.md) | 運用者(受益者) | 解決済みの実行設定を `facade/<run_id>/execution-spec.json` に一時ファイル経由で一度だけ確定保存する。認証情報は参照名のみ。以後のジョブマップ変更で上書きしない | 実行設定(execution-spec)、ジョブマップ、ハング検知上限設定、並行稼働実行(parallel_run) |
 | [実装スクリプトを実行して Runner Result を出力する](実装スクリプトを実行して%20Runner%20Result%20を出力する/spec.md) | 運用者(受益者)/ リモート実行ホスト・現行実装・新実装(外部) | 実行先ホストへ SSH 接続(ローカル実行では直接起動)して実装スクリプトを実行し、started-at.txt / stdout.log / stderr.log / exitcode.txt を原子的に出力する。状態はファイル正本から導出し exitcode 0 で SUCCEEDED、非 0 で FAILED(exitcode.txt が無く aborted.txt があれば ABORTED)。background slot リラン由来 run は終端時に parallel_run を COMPLETED にする | 実行設定(execution-spec)、slot 実行、Runner Result、並行稼働実行(parallel_run)、実行ログ |
-| [foreground slot の結果をジョブスケジューラへ中継する](foreground%20slot%20の結果をジョブスケジューラへ中継する/spec.md) | 運用者(受益者)/ ジョブスケジューラ(応答先) | foreground の 3 ファイルを標準出力・標準エラー・終了コードとして無加工で中継する。background と速報の結果は含めず待たない。RAPID_CROSSCHECK_MODE が off 以外のとき parallel_run を COMPLETED にする | Runner Result、ジョブスケジューラ応答、並行稼働実行(parallel_run)、slot 実行 |
+| [foreground slot の結果をジョブスケジューラへ中継する](foreground%20slot%20の結果をジョブスケジューラへ中継する/spec.md) | 運用者(受益者)/ ジョブスケジューラ(応答先) | foreground の 3 ファイルを標準出力・標準エラー・終了コードとして無加工で中継する。background と速報の結果は含めず待たない。relay-gate の都合で終わるとき(実行中・結果不明・停止未確認・中断・自身のエラー)だけ、標準エラーの最後に状態の 1 行を足す。RAPID_CROSSCHECK_MODE が off 以外のとき parallel_run を COMPLETED にする | Runner Result、ジョブスケジューラ応答、並行稼働実行(parallel_run)、slot 実行 |
+| [コンテナで業務ジョブを見届ける](コンテナで業務ジョブを見届ける/spec.md) | 運用者(受益者)/ ジョブスケジューラ(応答先) | コンテナの最初のプロセスとして番人が facade を起動し、facade が異常終了しても foreground の終了を待って出力と終了コードを返す。TERM / INT は停止処理につなぎ、HUP では実行を続ける。コンテナを使わないときは使わない | Runner Result、ジョブスケジューラ応答、slot 実行、実行ログ |
 | [業務ジョブの実行結果を確認する](業務ジョブの実行結果を確認する/spec.md) | 運用者(受益者) | ジョブスケジューラの実行結果(foreground の応答)で業務ジョブの成否を判定する。読む UC で状態を変更しない | ジョブスケジューラ応答、Runner Result、並行稼働実行(parallel_run) |
 
 すべての UC は tier-facade(facade / slot runner)で実現する。
@@ -33,10 +34,15 @@ graph LR
   UC4["実装スクリプトを実行して Runner Result を出力する"]
   UC5["foreground slot の結果をジョブスケジューラへ中継する"]
   UC6["業務ジョブの実行結果を確認する"]
+  UC7["コンテナで業務ジョブを見届ける(コンテナを使うとき)"]
   RAPID["速報クロスチェックフロー(別 BUC)"]
   MON["background 実行監視フロー(別 BUC)"]
 
-  SCHED -->|"ジョブ起動要求(JOB_ID, PARAM...)"| UC1
+  SCHED -->|"ジョブ起動要求(JOB_ID, PARAM...。入口は relay-gate.sh)"| UC1
+  SCHED -->|"relay-gate.sh からコンテナを起動"| UC7
+  UC7 -->|"facade を起動"| UC1
+  UC4 -->|"facade が異常終了したときの Runner Result"| UC7
+  UC7 -->|"stdout / stderr / exit code"| SCHED
   CFG -->|"feature flag 設定 / slot runner 割当 / 速報クロスチェック設定(off 以外)"| UC1
   CFG -->|"ジョブマップ / ハング検知上限設定"| UC2
   UC1 -->|"run_id / role / mode / PARAM...(runner IF)"| UC2
@@ -54,23 +60,23 @@ graph LR
 
 ### 情報 CRUD マトリクス
 
-列の UC は起動 → 解決 → 確定保存 → 実行 → 中継 → 確認の順。`R(間接)` は run_id による相関だけで直接読まないことを示す。
+列の UC は起動 → 解決 → 確定保存 → 実行 → 中継 → 確認の順で、最後の列はコンテナを使うときの見届け。並行稼働実行・速報実行の C / U と background の起動は、facade から切り離した検証の受け持ちが行う。`R(間接)` は run_id による相関だけで直接読まないことを示す。
 
-| 情報名 | slot 実行モードを選択して runner を起動する | ジョブマップで JOB_ID から実行先を解決する | execution-spec.json を確定保存する | 実装スクリプトを実行して Runner Result を出力する | foreground slot の結果をジョブスケジューラへ中継する | 業務ジョブの実行結果を確認する |
-|--------|:---:|:---:|:---:|:---:|:---:|:---:|
-| ジョブ起動要求 | R | R | - | - | - | - |
-| feature flag 設定 | R | - | - | - | - | - |
-| slot runner 割当 | R | - | - | - | - | - |
-| 速報クロスチェック設定 | R(off 以外。RAPID_DB_CONN_REF のみ) | - | - | - | - | - |
-| ジョブマップ | - | R | R | - | - | - |
-| ハング検知上限設定 | - | R | R | - | - | - |
-| 実行設定(execution-spec) | - | - | C | R | - | - |
-| 並行稼働実行(parallel_run) | C / U | - | R(間接) | U(リラン由来 run の COMPLETED) | U | R(間接) |
-| slot 実行 | C / U | - | - | U | R | - |
-| 速報実行(rapid_run) | C | - | - | - | - | - |
-| Runner Result | - | C(未定義時の 3 ファイル) | - | C | R | R(間接) |
-| ジョブスケジューラ応答 | - | - | - | - | C | R |
-| 実行ログ | C | - | - | C | - | - |
+| 情報名 | slot 実行モードを選択して runner を起動する | ジョブマップで JOB_ID から実行先を解決する | execution-spec.json を確定保存する | 実装スクリプトを実行して Runner Result を出力する | foreground slot の結果をジョブスケジューラへ中継する | 業務ジョブの実行結果を確認する | コンテナで業務ジョブを見届ける |
+|--------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| ジョブ起動要求 | R | R | - | - | - | - | R(facade へそのまま渡す) |
+| feature flag 設定 | R | - | - | - | - | - | - |
+| slot runner 割当 | R | - | - | - | - | - | - |
+| 速報クロスチェック設定 | R(off 以外。RAPID_DB_CONN_REF のみ) | - | - | - | - | - | - |
+| ジョブマップ | - | R | R | - | - | - | - |
+| ハング検知上限設定 | - | R | R | - | - | - | - |
+| 実行設定(execution-spec) | - | - | C | R | - | - | - |
+| 並行稼働実行(parallel_run) | C / U | - | R(間接) | U(リラン由来 run の COMPLETED) | U | R(間接) | - |
+| slot 実行 | C / U | - | - | U | R | - | U(停止を確かめた中止) |
+| 速報実行(rapid_run) | C | - | - | - | - | - | - |
+| Runner Result | - | C(未定義時の 3 ファイル) | - | C | R | R(間接) | R / C(aborted.txt) |
+| ジョブスケジューラ応答 | - | - | - | - | C | R | C(facade が先に消えたとき。終了コードだけ) |
+| 実行ログ | C | - | - | C | - | - | C |
 
 注記: execution_spec_uri は UC「slot 実行モードを選択して runner を起動する」が設定する。UC「execution-spec.json を確定保存する」は parallel_runs を読まず、URI の指す先へ保存するだけである。
 
@@ -89,9 +95,12 @@ stateDiagram-v2
   }
   state "slot 実行(状態はファイル正本 exitcode.txt / aborted.txt から導出)" as SE {
     state "RUNNING" as SE_RUNNING
+    state "ABORTED" as SE_ABORTED
     [*] --> SE_RUNNING: slot 実行モードを選択して runner を起動する
     SE_RUNNING --> SUCCEEDED: 実装スクリプトを実行して Runner Result を出力する(exitcode.txt=0)
     SE_RUNNING --> FAILED: 実装スクリプトを実行して Runner Result を出力する(exitcode.txt≠0)
+    SE_RUNNING --> SE_ABORTED: コンテナで業務ジョブを見届ける(TERM / INT を受け、停止を確かめた)
+    SE_ABORTED --> [*]
     SUCCEEDED --> [*]
     FAILED --> [*]
   }
@@ -112,6 +121,7 @@ stateDiagram-v2
 | slot 実行 | `[*]` | RUNNING | [slot 実行モードを選択して runner を起動する](slot%20実行モードを選択して%20runner%20を起動する/spec.md) |
 | slot 実行 | RUNNING | SUCCEEDED | [実装スクリプトを実行して Runner Result を出力する](実装スクリプトを実行して%20Runner%20Result%20を出力する/spec.md) |
 | slot 実行 | RUNNING | FAILED | [実装スクリプトを実行して Runner Result を出力する](実装スクリプトを実行して%20Runner%20Result%20を出力する/spec.md) |
+| slot 実行 | RUNNING | ABORTED | [コンテナで業務ジョブを見届ける](コンテナで業務ジョブを見届ける/spec.md)(TERM / INT を受けて停止を確かめたとき。コンテナを使わないときは facade が同じ停止処理を行う) |
 | 速報実行の完了状況 | `[*]` | 両系未完了 | [slot 実行モードを選択して runner を起動する](slot%20実行モードを選択して%20runner%20を起動する/spec.md) |
 
 ## BUC 内共有条件一覧
@@ -127,7 +137,8 @@ BUC 内の複数 UC で共有される条件の一覧。分母は BUC.tsv でこ
 | Runner Result 完備条件 | 終了時に stdout.log / stderr.log / exitcode.txt が揃う。exitcode.txt は数値 1 行で runner の終了コードと一致。異常時も可能な限り 3 ファイルを出力し、0 なら SUCCEEDED、非 0 なら FAILED | ジョブマップで JOB_ID から実行先を解決する, 実装スクリプトを実行して Runner Result を出力する, foreground slot の結果をジョブスケジューラへ中継する(spec) |
 | 成果物公開判定 | 一時ファイルへ出力してから確定名へリネームする。確定名のファイルが存在するときのみ書き込み完了とみなす | execution-spec.json を確定保存する, 実装スクリプトを実行して Runner Result を出力する |
 | 速報クロスチェック有効判定 | RAPID_CROSSCHECK_MODE が foreground または background のとき runner は完了通知を送信し、速報管理 DB に書き込み、parallel_run を作成・更新する(両値は同じ挙動)。off のときは完了通知を送信せず管理 DB へ接続も書き込みもせず、parallel_run も作成しない | slot 実行モードを選択して runner を起動する, 実装スクリプトを実行して Runner Result を出力する(spec), foreground slot の結果をジョブスケジューラへ中継する(spec) |
-| slot 実行の状態導出規則 | slot 実行の状態は成果物ファイルから導出する。exitcode.txt があれば 0 で SUCCEEDED / 非 0 で FAILED、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING。速報クロスチェック有効時は管理 DB の slot_executions.status に aborted.txt / exitcode.txt 公開時点の状態を条件付き更新(RUNNING のときだけ)で一度だけ書き、abort-blue / abort-green で ABORTED にした後に実装が走り切って exitcode.txt を公開しても ABORTED のまま残してファイル正本の導出値へ再同期しない。管理 DB の値は条件「中止済み run の比較依頼作成除外」の判定材料に使う(BUC.tsv 上の適用 UC は実行復旧業務 / 実行監視業務。本 BUC では Runner Result を出力する UC が spec で採用) | 実装スクリプトを実行して Runner Result を出力する(spec) |
+| slot 起動順序 | foreground slot を先に起動し、続けて検証の受け持ちを別のプロセスとして切り離して起動し、その成否を待たずに foreground の PID だけを待機する。検証側の不備では foreground を止めない | slot 実行モードを選択して runner を起動する, コンテナで業務ジョブを見届ける |
+| slot 実行の状態導出規則 | slot 実行の状態は成果物ファイルから導出する。exitcode.txt があれば 0 で SUCCEEDED / 非 0 で FAILED、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING(例外: outcome.txt が結果不明・停止未確認の slot は、aborted.txt があれば ABORTED、無ければ RUNNING とみなす)。速報クロスチェック有効時は管理 DB の slot_executions.status に aborted.txt / exitcode.txt 公開時点の状態を条件付き更新(RUNNING のときだけ)で一度だけ書き、abort-blue / abort-green で ABORTED にした後に実装が走り切って exitcode.txt を公開しても ABORTED のまま残してファイル正本の導出値へ再同期しない。管理 DB の値は条件「中止済み run の比較依頼作成除外」の判定材料に使う(BUC.tsv 上の適用 UC は実行復旧業務 / 実行監視業務。本 BUC では Runner Result を出力する UC が spec で採用) | 実装スクリプトを実行して Runner Result を出力する(spec) |
 
 ## BUC 内共有バリエーション一覧
 

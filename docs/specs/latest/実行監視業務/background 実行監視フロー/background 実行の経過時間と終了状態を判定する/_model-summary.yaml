@@ -86,6 +86,16 @@ models:
     layer: "repository"
     type: "record"
     rdra_info: "feature flag 設定"
+  - name: "ForegroundAnomaly"
+    tier: "tier-ops"
+    layer: "domain"
+    type: "value-object"
+    rdra_info: "監視記録"
+  - name: "hang-detector-last-run.txt"
+    tier: "tier-ops"
+    layer: "repository"
+    type: "record"
+    rdra_info: "監視記録"
 
 tables:
   # slot_executions は読まない: slot 実行の状態は成果物ファイル(exitcode.txt / aborted.txt)から導出する(条件「slot 実行の状態導出規則」)

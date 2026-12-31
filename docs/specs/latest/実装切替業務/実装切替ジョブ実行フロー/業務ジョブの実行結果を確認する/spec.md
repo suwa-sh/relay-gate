@@ -2,7 +2,7 @@
 
 ## 概要
 
-運用者が、ジョブスケジューラに中継された foreground slot の標準出力・標準エラー・終了コードを業務ジョブの実行結果として確認する。応答には速報クロスチェックの失敗や background slot の結果が含まれず、並行稼働中も単独本番中も同じ見え方で成否を判定できる。実行履歴・監査の正本はジョブスケジューラであり、relay-gate は成果物ディレクトリと実行ログを補助資料として残す。この UC は「読む」UC であり、relay-gate 側の処理は facade 応答の契約(何が含まれ、何が含まれないか)の定義である。
+運用者が、ジョブスケジューラに中継された foreground slot の標準出力・標準エラー・終了コードを業務ジョブの実行結果として確認する。応答には速報クロスチェックの失敗や background slot の結果が含まれず、並行稼働中も単独本番中も同じ見え方で成否を判定できる。relay-gate の都合で終わったとき(結果不明、停止未確認、実行中、中断)だけ、標準エラーの最後の状態の 1 行で、もう一度動かしてよいか(rerun)と次の操作(next)が分かる。実行履歴・監査の正本はジョブスケジューラであり、relay-gate は成果物ディレクトリと実行ログを補助資料として残す。この UC は「読む」UC であり、relay-gate 側の処理は facade 応答の契約(何が含まれ、何が含まれないか)の定義である。
 
 ## データフロー
 
@@ -29,7 +29,7 @@ graph LR
 |---------|------------|---------|
 | presentation | SchedulerResponse | foreground の stdout.log / stderr.log / exitcode.txt をそのまま(UC「foreground slot の結果をジョブスケジューラへ中継する」) |
 | ジョブスケジューラ | 実行履歴 | 標準出力・標準エラー・終了コードを記録し、運用者に提示する(外部システムの責務) |
-| 運用者 | 判定 | 終了コード 0 = 成功、非 0 = 失敗。並行稼働 / 単独本番で同じ判定 |
+| 運用者 | 判定 | 終了コード 0 = 成功、非 0 = 失敗。並行稼働 / 単独本番で同じ判定。標準エラーの最後に状態の 1 行があれば、relay-gate の都合で終わっており、rerun と next に従う |
 
 ## 処理フロー
 
@@ -42,7 +42,7 @@ sequenceDiagram
   end
   participant FS as FS(成果物 / 実行ログ)
 
-  Sched->>Pres: facade.sh JOB001 20260830
+  Sched->>Pres: relay-gate.sh JOB001 20260830(relay-gate.sh が facade.sh を呼ぶ)
   Pres-->>Sched: 標準出力 = blue/stdout.log、標準エラー = blue/stderr.log、終了コード = blue/exitcode.txt
   Sched->>Sched: 実行履歴に記録(正本)
   Ops->>Sched: 業務ジョブの実行結果を確認する
@@ -50,7 +50,12 @@ sequenceDiagram
   alt ジョブスケジューラ応答の決定: 終了コード 0
     Ops->>Ops: 成功と判定
   else 非 0
-    Ops->>Ops: 失敗と判定(foreground 実装の結果)。再実行はジョブスケジューラの正規ジョブ
+    Ops->>Ops: 標準エラーの最後の行を見る
+    alt 状態の 1 行 "relay-gate: status=..." がある
+      Ops->>Ops: rerun と next に従う(rerun=check なら、業務処理の結果を確かめてから再実行するかを決める)
+    else 無い
+      Ops->>Ops: 失敗と判定(foreground 実装の結果)。再実行はジョブスケジューラの正規ジョブ
+    end
   end
   opt 原因調査
     Ops->>FS: 実行ログ(facade.sh.log)を run_id で grep
@@ -66,7 +71,7 @@ sequenceDiagram
 | バリエーション名 | 値 | 処理内容 | 適用 tier | 適用箇所 |
 |----------------|---|---------|----------|---------|
 | slot 実行モード | foreground | この slot の結果だけが応答になる | tier-facade | presentation `relay_*` |
-| slot 実行モード | background | 応答に含まれない。成果物ディレクトリとハング検知ジョブの異常終了(alert 行)で確認 | tier-facade | usecase `relay_foreground_result`(待機・中継対象から除外) |
+| slot 実行モード | background | 応答に含まれない。成果物ディレクトリと異常の一覧(`list-anomalies.sh`)、ハング検知ジョブの alert 行(warning)で確認 | tier-facade | usecase `relay_foreground_result`(待機・中継対象から除外) |
 | slot 実行モード | off | 成果物も応答も無い | tier-facade | domain `plan_slot_launch`(起動対象から除外) |
 | 運用モード | 並行稼働 | 応答 = blue の結果 | tier-facade | facade.sh |
 | 運用モード | 新実装の単独本番 | 応答 = green の結果 | tier-facade | facade.sh |
@@ -79,7 +84,7 @@ sequenceDiagram
 
 | 条件名 | 判定ルール | 適用 tier | 適用箇所 | BDD Scenario |
 |--------|----------|----------|---------|-------------|
-| ジョブスケジューラ応答の決定 | 応答に含まれるのは foreground の 3 ファイルだけ。運用者は終了コードで成否を判定する。background と速報は含まれない | tier-facade | presentation `relay_*` | 並行稼働中の応答は blue の結果だけである(SPEC-001-03) |
+| ジョブスケジューラ応答の決定 | 応答に含まれるのは foreground の 3 ファイルだけ。運用者は終了コードで成否を判定する。relay-gate の都合で終わったときだけ、標準エラーの最後に状態の 1 行が付く。background と速報は含まれない | tier-facade | presentation `relay_*` | 並行稼働中の応答は blue の結果だけである(SPEC-001-03) / relay-gate の都合で終わったときは状態の 1 行で次の操作が分かる(SPEC-012-01) |
 | 速報結果の位置付け | 速報の失敗は応答に現れない。速報結果は `rapid-crosscheck-result.sh --run-id` で原因調査に使い、リリース判断には確報を用いる | tier-facade | usecase `relay_foreground_result`(速報の状態を参照しない。速報結果の参照は tier-rapid-crosscheck の `rapid-crosscheck-result.sh`) | 速報が失敗しても応答は変わらない(SPEC-005-05) |
 | 実行履歴はジョブスケジューラの責務 | 実行履歴・監査はジョブスケジューラで確認する。relay-gate の実行ログ(`facade.sh.log`)と成果物は run_id で相関付けた補助資料 | tier-facade | 実行ログ | 実行ログと成果物で run を追跡できる(SPEC-012-02) |
 
@@ -117,7 +122,7 @@ sequenceDiagram
 | REQ-001 | SPEC-001-03 | 並行稼働中の応答は blue の結果だけである(SPEC-001-03) / 単独本番中の応答は green の結果である(SPEC-001-03) |
 | REQ-002 | SPEC-002-02 | 並行稼働中の応答は blue の結果だけである(SPEC-001-03) |
 | REQ-005 | SPEC-005-05 | 速報が失敗しても応答は変わらない(SPEC-005-05) |
-| REQ-012 | SPEC-012-01 | 終了コードだけで成否を判定できる(SPEC-012-01) |
+| REQ-012 | SPEC-012-01 | 終了コードだけで成否を判定できる(SPEC-012-01) / relay-gate の都合で終わったときは状態の 1 行で次の操作が分かる(SPEC-012-01) |
 | REQ-012 | SPEC-012-02 | 実行ログと成果物で run を追跡できる(SPEC-012-02) |
 
 > 機械可読の正本は `spec-event.yaml` の `use_cases[].usdm`(本表と同内容)。「対応 BDD Scenario」列は本 UC の `Scenario:` 名(接尾の SPEC ID を含む完全名)を「 / 」で区切って列挙し、Scenario 名以外の補足は「※」以降に置く。区切りは人が読む用で、Scenario 名自体に「 / 」を含むものがあるため機械分割には使わず、機械照合は `spec-event.yaml` の `scenarios[]` を使う。
@@ -132,14 +137,14 @@ Feature: 業務ジョブの実行結果を確認する
   Scenario: 並行稼働中の応答は blue の結果だけである(SPEC-001-03)
     Given feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background がある
     And blue の実装は stdout "blue ok" 終了コード 0、green の実装は stdout "green ok" 終了コード 0 で終了する
-    When ジョブスケジューラが facade.sh JOB001 を実行し、運用者が実行履歴を確認する
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行し、運用者が実行履歴を確認する
     Then 標準出力は "blue ok" であり "green ok" を含まない
     And 終了コードは 0 である
 
   Scenario: 単独本番中の応答は green の結果である(SPEC-001-03)
     Given feature flag に BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off がある
     And green の実装は stdout "green ok" 終了コード 0 で終了する
-    When ジョブスケジューラが facade.sh JOB001 を実行し、運用者が実行履歴を確認する
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行し、運用者が実行履歴を確認する
     Then 標準出力は "green ok" で終了コードは 0 であり、並行稼働時と同じ 3 チャネルだけで判定できる
 
   Scenario: 終了コードだけで成否を判定できる(SPEC-012-01)
@@ -148,7 +153,7 @@ Feature: 業務ジョブの実行結果を確認する
     Then 終了コードは 4、標準エラーは "error: input file missing" である
 
   Scenario: 実行ログと成果物で run を追跡できる(SPEC-012-02)
-    Given facade.sh JOB001 が run_id=20260830T113000-JOB001-3f9a1c2e で実行された
+    Given relay-gate.sh JOB001 が run_id=20260830T113000-JOB001-3f9a1c2e で実行された
     When 運用者が RELAY_GATE_LOG_DIR/facade.sh.log を run_id で grep する
     Then "slot started slot=green mode=background" と "slot started slot=blue mode=foreground" と "relay finished" の行が得られる
     And facade/20260830T113000-JOB001-3f9a1c2e/green/ に background の 3 ファイルがある
@@ -163,11 +168,17 @@ Feature: 業務ジョブの実行結果を確認する
     Then 終了コードは 0 であり、標準出力・標準エラーに速報の結果は含まれない
     And 速報の結果は rapid-crosscheck-result.sh --run-id <run_id> で別途参照する
 
-  Scenario: background の失敗は応答に現れずハング検知ジョブの失敗で伝わる
+  Scenario: background の失敗は応答に現れず異常の一覧で分かる
     Given 並行稼働モードで blue は終了コード 0、green(background)は終了コード 1 で終了した
     When 運用者が実行履歴を確認する
     Then 終了コードは 0 である
-    And green の失敗は、ハング検知ジョブ(hang-detector.sh)が終了コード 6 で終わり標準エラーに "alert: level=error kind=background-exec-error" で始まる行を出すことで、ジョブスケジューラのジョブ監視・障害通知を通して運用者に届く
+    And 次のハング検知ジョブ(hang-detector.sh)は、標準エラーに "alert: level=warning kind=background-exec-error" で始まる行を出し、既定では終了コード 0 で終わる
+    And list-anomalies.sh の一覧に、その run_id の kind=background-exec-error の行が残る
+
+  Scenario: relay-gate の都合で終わったときは状態の 1 行で次の操作が分かる(SPEC-012-01)
+    Given blue(foreground)の実行が結果不明で終わった
+    When 運用者が実行履歴の標準エラーの最後の行を読む
+    Then その行は "relay-gate: status=result-unknown rerun=check run_id=<run_id>" で始まり、next に次の操作がある
 ```
 
 ## ティア別仕様

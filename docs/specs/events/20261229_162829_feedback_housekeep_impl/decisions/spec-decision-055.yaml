@@ -1,0 +1,25 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-055"
+title: "解除待ちと解除のコマンドを置かず、結果不明の後に再実行するかは運用者が決める"
+status: "approved"
+generated_at: "2026-12-29T13:01:41Z"
+context: |
+  - 元の運用には、起動を止める仕組みも解除も無い。運用者が状態を確かめ、再実行するかを決める。2026-12-29 に利用者が、この運用に合わせると決めた。
+  - 関連: spec-decision-050 / 051 / 058 / 059、変更要求 CR-PF-004 / CR-PF-008。
+decision: |
+  1. 前の実行が結果不明・停止未確認でも、次の起動を止めない。
+  2. 結果不明・停止未確認の状態行は rerun=check とし、業務処理が終わったかと結果を確かめてから再実行するかを決めるよう伝える。
+  3. 途中で消えた・結果不明・停止未確認は、どれも 1 回だけ知らせる。異常の一覧から外れる条件は spec-decision-059 で定める。
+  4. ハウスキープは、結果不明・停止未確認の実行も exitcode.txt の更新から保持日数で消す。途中で消えて exitcode.txt の無い foreground は、running.lock の更新から保持日数で消す。
+consequences:
+  positive:
+    - "元の運用と同じ手順で再実行できる"
+    - "解除を忘れて、次の回の業務ジョブが止まることが無い"
+  negative:
+    - "スケジューラに失敗時の自動再実行の設定があると、確かめる前に二重に動きうる"
+    - "確かめられなかった実行は、中止を記録するか保持日数が過ぎるまで異常の一覧に残ることがある"
+alternatives_considered:
+  - name: "解除待ちで止め、運用者が解除する"
+    reason_rejected: "元の運用に無い操作が増え、解除を忘れると次の回の業務ジョブが動かないため"

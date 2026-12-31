@@ -9,6 +9,7 @@
 #   段 11: ハング検知ジョブの異常終了確認・上限調整・復元起動・依頼再作成・運用モード実行(復旧系の消費者)
 #   段 12: 系譜追跡(リランが作る parent_run_id を読む最終消費者)
 #   段 13: ハウスキープ 2 件(全テーブル・成果物・通知済みの印を読んで判定し削除する最終消費者)
+#   コンテナで業務ジョブを見届ける UC は、前提の段 1〜6 と検知・片づけの後に行った(コンテナは選べる構成のため)
 # 同一段の UC は依存が無いため BUC のフロー順を保った。uc_id は state-schema.md の生成式(NFC + canonical JSON + sha256 先頭 8 桁)。
 # 2026-11-10 の追従(events/20261110_071000_config_confirmed_bootstrap_p2_mail_removal_housekeeping): メール受信 UC を削除し、
 #   その位置(段 11 の先頭)に「ハング検知ジョブの異常終了を確認する」を置き、ハウスキープ 2 UC を末尾(段 13)に追加した。
@@ -97,12 +98,23 @@ use_cases:
   - SPEC-001-04-2
   - SPEC-002-01-1
   - SPEC-002-01-2
+  - SPEC-002-01-4
+  - SPEC-002-01-5
+  - SPEC-002-01-6
   - SPEC-005-06-3
   - SPEC-005-06-4
   - SPEC-011-01-1
   - SPEC-011-04-1
   - SPEC-011-04-2
   - SPEC-011-04-3
+  - SPEC-010-03-4
+  - SPEC-010-03-5
+  - SPEC-017-01-1
+  - SPEC-018-01-1
+  - SPEC-018-01-2
+  - SPEC-018-01-3
+  - SPEC-018-02-1
+  - SPEC-018-02-2
   atdd_confirmed: true
 - uc_id: 7c41c7cd
   business: 実装切替業務
@@ -156,7 +168,12 @@ use_cases:
   - SPEC-003-01-1
   - SPEC-003-01-2
   - SPEC-003-01-3
+  - SPEC-003-01-4
+  - SPEC-003-01-5
   - SPEC-003-02-1
+  - SPEC-003-02-2
+  - SPEC-003-02-4
+  - SPEC-003-02-5
   - SPEC-003-03-1
   - SPEC-003-04-1
   - SPEC-004-02-1
@@ -165,6 +182,7 @@ use_cases:
   - SPEC-005-04-1
   - SPEC-005-06-4
   - SPEC-011-06-3
+  - SPEC-017-01-2
   atdd_confirmed: true
 - uc_id: f0147a84
   business: 実装切替業務
@@ -179,7 +197,7 @@ use_cases:
   - SPEC-001-03-1
   - SPEC-001-03-2
   - SPEC-001-03-3
-  - SPEC-002-01-2
+  - SPEC-002-01-5
   - SPEC-002-02-1
   - SPEC-002-02-2
   - SPEC-002-02-3
@@ -218,6 +236,8 @@ use_cases:
   atdd_scenarios:
   - SPEC-006-01-1
   - SPEC-006-04-1
+  - SPEC-018-04-1
+  - SPEC-018-04-2
   atdd_confirmed: true
 - uc_id: 052abe8b
   business: 実装切替業務
@@ -347,6 +367,7 @@ use_cases:
   - tier-rapid-crosscheck
   atdd_scenarios:
   - SPEC-011-02-1
+  - SPEC-018-05-1
   atdd_confirmed: true
 - uc_id: 4145bcb9
   business: クロスチェック業務
@@ -384,6 +405,7 @@ use_cases:
   - SPEC-005-01-5
   - SPEC-008-03-2
   - SPEC-008-05-1
+  - SPEC-018-03-1
   atdd_confirmed: true
 - uc_id: e4ea8aaa
   business: 実行監視業務
@@ -396,9 +418,9 @@ use_cases:
   - tier-ops
   atdd_scenarios:
   - SPEC-005-01-5
-  - SPEC-008-01-1
-  - SPEC-008-01-2
-  - SPEC-008-01-3
+  - SPEC-008-01-4
+  - SPEC-008-01-5
+  - SPEC-008-01-6
   - SPEC-008-02-1
   - SPEC-008-04-1
   - SPEC-008-06-1
@@ -423,6 +445,22 @@ use_cases:
   - SPEC-008-04-1
   - SPEC-010-01-4
   atdd_confirmed: true
+- uc_id: af2dc987
+  business: 実行監視業務
+  buc: background 実行監視フロー
+  uc: 片付いていない異常を一覧で見る
+  uc_english_name: List unsettled anomalies
+  branch_slug: list-unsettled-anomalies
+  path: docs/specs/latest/実行監視業務/background 実行監視フロー/片付いていない異常を一覧で見る
+  tiers:
+  - tier-ops
+  atdd_scenarios:
+  - SPEC-003-02-3
+  - SPEC-012-01-3
+  - SPEC-012-01-4
+  - SPEC-012-01-5
+  - SPEC-012-01-6
+  atdd_confirmed: false
 - uc_id: d0977c60
   business: 実行復旧業務
   buc: 実行中止フロー
@@ -500,6 +538,7 @@ use_cases:
   - SPEC-009-02-1
   - SPEC-010-01-3
   - SPEC-011-06-3
+  - SPEC-018-03-2
   atdd_confirmed: true
 - uc_id: 8af695ba
   business: 実行復旧業務
@@ -550,18 +589,82 @@ use_cases:
   business: ハウスキープ業務
   buc: ハウスキープフロー
   uc: 保持日数を過ぎた終了済みの実行と確報比較依頼を判定する
+  uc_english_name: Judge expired finished runs and final crosscheck requests
+  branch_slug: judge-expired-executions
   path: docs/specs/latest/ハウスキープ業務/ハウスキープフロー/保持日数を過ぎた終了済みの実行と確報比較依頼を判定する
   tiers:
   - tier-facade
   - tier-ops
-  atdd_scenarios: []
-  atdd_confirmed: false
+  atdd_scenarios:
+  - SPEC-014-01-1
+  - SPEC-014-01-2
+  - SPEC-014-01-3
+  - SPEC-014-01-4
+  - SPEC-014-02-1
+  - SPEC-014-02-2
+  - SPEC-014-02-3
+  - SPEC-014-02-4
+  - SPEC-014-03-1
+  - SPEC-014-03-2
+  - SPEC-014-03-3
+  - SPEC-014-03-4
+  - SPEC-014-03-5
+  - SPEC-014-03-6
+  - SPEC-014-03-7
+  - SPEC-014-03-8
+  - SPEC-014-03-9
+  - SPEC-014-03-10
+  - SPEC-014-03-11
+  - SPEC-014-04-1
+  - SPEC-014-04-2
+  - SPEC-014-04-3
+  - SPEC-014-04-4
+  - SPEC-014-07-4
+  - SPEC-014-07-5
+  - SPEC-014-08-1
+  - SPEC-014-08-2
+  - SPEC-014-08-3
+  - SPEC-014-08-4
+  atdd_confirmed: true
 - uc_id: 11f3d6b8
   business: ハウスキープ業務
   buc: ハウスキープフロー
   uc: 成果物と管理 DB の履歴を削除する
+  uc_english_name: Delete artifacts and management DB history
+  branch_slug: delete-expired-history
   path: docs/specs/latest/ハウスキープ業務/ハウスキープフロー/成果物と管理 DB の履歴を削除する
   tiers:
   - tier-ops
-  atdd_scenarios: []
-  atdd_confirmed: false
+  atdd_scenarios:
+  - SPEC-014-05-1
+  - SPEC-014-05-2
+  - SPEC-014-05-3
+  - SPEC-014-05-4
+  - SPEC-014-06-1
+  - SPEC-014-06-2
+  - SPEC-014-06-3
+  - SPEC-014-07-1
+  - SPEC-014-07-2
+  - SPEC-014-07-3
+  atdd_confirmed: true
+- uc_id: d42b45bb
+  business: 実装切替業務
+  buc: 実装切替ジョブ実行フロー
+  uc: コンテナで業務ジョブを見届ける
+  uc_english_name: Watch a business job in a container
+  branch_slug: watch-container-job
+  path: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける
+  tiers:
+  - tier-facade
+  atdd_scenarios:
+  - SPEC-015-01-1
+  - SPEC-015-01-2
+  - SPEC-015-01-3
+  - SPEC-015-01-4
+  - SPEC-015-01-5
+  - SPEC-015-02-1
+  - SPEC-015-02-2
+  - SPEC-015-02-3
+  - SPEC-015-03-1
+  - SPEC-015-03-2
+  atdd_confirmed: true

@@ -116,7 +116,7 @@ final-crosscheck.env は、RAPID_CROSSCHECK_MODE=off で接続参照名が無い
 | slot 実行 | SUCCEEDED / FAILED / ABORTED |
 | クロスチェック依頼(速報比較依頼・確報比較依頼) | SUCCEEDED / FAILED / ABORTED |
 
-成果物だけで判定する slot の終端は [条件.tsv](../../../../../../rdra/latest/条件.tsv) の「slot 実行の状態導出規則」に従い、exitcode.txt または aborted.txt があることで決める。
+成果物だけで判定する slot の終端は [条件.tsv](../../../../../../rdra/latest/条件.tsv) の「slot 実行の状態導出規則」に従い、exitcode.txt または aborted.txt があることで決める。結果不明・停止未確認の slot も、exitcode.txt があれば終わっている。途中で消えた foreground(running.lock が外れていて、どちらのファイルも無い)は、running.lock の更新時刻に終わったとみなす。起動しなかった background(skipped.txt)は判定に含めない。
 
 ## 関連 RDRA モデル
 
@@ -191,7 +191,7 @@ Feature: 保持日数を過ぎた終了済みの実行と確報比較依頼を�
 
   Scenario: 業務ジョブの起動では期限切れの実行を削除しない(SPEC-014-01)
     Given run_id=20260830T110000-JOB001-3f9a1c2e がすべて終端し、completed_at の最大が 2026-08-30T11:20:00 である
-    When ジョブスケジューラが facade.sh JOB001 20261128 を起動して終了コード 0 で終わる
+    When ジョブスケジューラが relay-gate.sh JOB001 20261128 を起動して終了コード 0 で終わる
     Then facade/20260830T110000-JOB001-3f9a1c2e/ と管理 DB の run_id=20260830T110000-JOB001-3f9a1c2e の行は残る
 
   Scenario: ハウスキープ設定の所有者は基盤適用設計者である(SPEC-014-01)

@@ -1,0 +1,77 @@
+round: 3
+reviewer: 独立したレビュー(別コンテキストのサブエージェント。生成の経緯を渡さず、仕様だけを読ませた)
+findings:
+- id: RV-001
+  severity: blocker
+  target: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/tier-facade.md:35
+  claim: In a container, the guard withholds the foreground result until the verification keeper and the background runner finish, with no time limit. A hung green, or a keeper that never ends, keeps the container running, so the scheduler never gets the production exit code. The keeper itself waits for foreground exitcode.txt, which is never written when the foreground is aborted (143) or vanishes, so that wait can be endless too (also for `--only background`).
+  evidence: '[''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/tier-facade.md:35 "検証の受け持ちと background の runner が残っていれば終了を待つ"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける/spec.md:58 "検証の受け持ちと background が残っていれば、その終了も待つ"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:108 "foreground の exitcode.txt を待ち、off 以外のとき"'', ''docs/pipeline/feedback-requests/(変更要求のファイル).md:36 "background の起動と失敗を待たずに、foreground の結果を返す"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md:194 "background の完了を待たずに応答する"'']'
+  suggested_fix: Give the guard wait a stated upper limit and say what happens to the background at the limit; or require separate containers when a background slot exists. Give the keeper wait an end condition (exitcode.txt, aborted.txt, running.lock released, or a limit). Add scenarios with a hung green and a hung DB under the guard.
+- id: RV-013
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:227
+  claim: The mark file rules do not cover the new kinds. Mark content may only be four codes, none of which fits the foreground kinds, management-db, compare-missing or verification-not-started, so an implementer who follows the rule writes marks that list-anomalies must report as invalid (exit 6). No file name is given for compare-missing and verification-not-started; with `<run_id>.<role>` they would share the file with the slot state, which is terminal, and be suppressed. The renotification rule also alerts only for three states.
+  evidence: '[''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:227 "通知済み状態の英字コード 1 行 + LF(HANG_SUSPECTED_NOTIFIED"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:227 "この 4 つの英字コードのどれか + LF(0x0A)1 つと完全に一致すること"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:226 "foreground の異常は <run_id>.foreground.<kind>"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:221 "S が HANG_SUSPECTED_NOTIFIED / EXEC_ERROR_NOTIFIED / COMPARE_ERROR_NOTIFIED のいずれか"'', ''docs/specs/latest/実行監視業務/background 実行監視フロー/片付いていない異常を一覧で見る/tier-ops.md:31 "異常の種類(契約 `state_codes.alert_kind` の 11 種)"'']'
+  suggested_fix: 'Add a table: kind -> file name, content, when rewritten, when cleared, and which rule decides re-alerting. Widen the valid content set.'
+- id: RV-014
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:247
+  claim: 'Housekeeping does not delete the new marks with the run: step 2 names only `<run_id>.<role>`. `<run_id>.foreground.<kind>` is left behind. `management-db` belongs to no run, so the orphan-mark sweep has no rule for it; if it is treated as an orphan while the DB is still down, the once-per-outage alert fires again.'
+  evidence: '[''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:247 "通知済みの印 hang-detector-notified/<run_id>.<role>(と <run_id>.<role>.tmp)"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:1047 "印の置き場にあり、run ディレクトリも parallel_runs 行も無い run_id の印"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:226 "run に属さない管理 DB の停止は management-db(回復したら消す)"'']'
+  suggested_fix: List all mark names in deletion_order step 2 and exclude management-db from the orphan sweep.
+- id: RV-015
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:2012
+  claim: execution-spec.json no longer records the real rapid_crosscheck_mode. The foreground runner is started first with RAPID_CROSSCHECK_MODE=off, and the first runner to write fixes the run-level keys for good. So the file says off (or depends on a race) while the feature flag says background. The unchanged SPEC UC scenario expects background, and housekeeping without a DB uses this key to decide what must be kept, so it can delete runs it should keep.
+  evidence: '[''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:103 "環境変数 RAPID_CROSSCHECK_MODE=off を渡し"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:2003 "は最初に書いた runner が書き、以後変更しない"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:2012 "rapid_crosscheck_mode は feature-flag.env の RAPID_CROSSCHECK_MODE の値"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md:200 "run 単位キーは 1 組だけで、rapid_crosscheck_mode=background である"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:240 "execution-spec.json の rapid_crosscheck_mode が off でない実行"'']'
+  suggested_fix: Pass the real mode and a separate flag that turns off DB access and notices for the foreground runner, or have the facade write the run-level keys.
+- id: RV-016
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:110
+  claim: TERM/INT ends with aborted.txt only. Only the abort commands are specified to update the management DB, so after a TERM the slot_executions and parallel_runs rows stay RUNNING and are never housekept. The dispatcher decides from the DB whether a run was aborted, so it can still create a comparison request for it. The keeper, waiting for a foreground exitcode.txt that never appears, does not close the rows either.
+  evidence: '[''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:110 "(4) 消えたことを確かめて aborted.txt を公開し、143(INT は 130)"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md:85 "RUNNING → SUCCEEDED / FAILED(条件付き UPDATE"'', ''docs/specs/latest/実行復旧業務/実行中止フロー/実行を ABORTED へ遷移させる/tier-ops.md:24 "UPDATE slot_executions SET status = \''ABORTED\''"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:148 "条件「中止済み run の比較依頼作成除外」の判定材料に使う"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:108 "foreground の exitcode.txt を待ち、off 以外のとき"'']'
+  suggested_fix: Say who writes ABORTED to the DB on TERM/INT (best effort, after the exit code is settled, with a limit) and make the keeper react to aborted.txt. Add a TERM scenario with RAPID_CROSSCHECK_MODE=background.
+- id: RV-019
+  severity: major
+  target: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:276
+  claim: Scenarios kept from the old design contradict the new rules, so no implementation can pass all of them. (a) A missing background GREEN_RUNNER must exit 2 in one scenario and must run production in another of the same file. (b) With both slots foreground and RAPID_CROSSCHECK_MODE=maybe, the contract example demands only the foreground-count error; the tier scenario for the same input demands the RAPID_CROSSCHECK_MODE error and forbids the foreground-count error. (c) Scenarios require the foreground runner to receive RAPID_CROSSCHECK_MODE=foreground or RAPID_CROSSCHECK_RUNNER, but the foreground now gets off, and off does not set the runner.
+  evidence: '[''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:276 "相対パスの runner 実体が無ければ解決後のパスを報告して終了コード 2 で終了する"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:280 "終了コード 2 で stderr に "error: file not executable key=GREEN_RUNNER path=<RELAY_GATE_CONFIG_DIR>/./green-runner.sh""'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:247 "background の runner 実体が実行不可でも本番を動かす"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:295 "1 行目 "error: invalid value key=RAPID_CROSSCHECK_MODE value=maybe""'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:296 "And stderr に "foreground slot must be exactly one" を含む行も"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:461 "RAPID_CROSSCHECK_MODE の列挙外は検証に必要なものの違反なので"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md:300 "各 runner の環境変数に RAPID_CROSSCHECK_MODE=foreground と RAPID_CROSSCHECK_RUNNER が設定されている"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:209 "blue のスタブ runner が記録した環境変数に RAPID_CROSSCHECK_RUNNER=<実行可能なスタブ> がある"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md:291 "RAPID_CROSSCHECK_MODE=off が設定され RAPID_CROSSCHECK_RUNNER は設定されない"'']'
+  suggested_fix: 'Rewrite these scenarios for the production/verification split: use a foreground fault for exit 2, a hint-bearing production fault (for example BLUE_MODE=parallel), and assert RAPID_CROSSCHECK_RUNNER on the background runner. Also correct same_line_as_validate_config, which still claims the same first line as validate-config.sh.'
+- id: RV-025
+  severity: minor
+  target: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md:184
+  claim: CR-PF-008 asks for a scenario showing that stderr is unchanged when the job itself fails. The non-zero relay scenario is the natural place but is titled and mapped only for the exit code; the absence of the status line is not asserted.
+  evidence: '[''docs/pipeline/feedback-requests/(変更要求のファイル).md:271 "業務処理の失敗では、標準エラーが元のままであるシナリオがある"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md:184 "非 0 の exitcode.txt をそのまま終了コードにする"'']'
+  suggested_fix: Assert that stderr is byte-identical to stderr.log and has no line starting with "relay-gate:".
+- id: RV-028
+  severity: minor
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:218
+  claim: The two new settings would be reported as unknown keys. unknown_key_warn and the keys table list three keys; NOTIFY_COMMAND and BACKGROUND_ALERT_EXIT_CODE appear only in a note, with no rule for a bad value. The same rule says the warning is not shown when the DB is down, while the tier scenario says it is.
+  evidence: '[''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:218 "hang-detector.env のキー表(HANG_DB_CONN_REF / RAPID_HANG_DETECT_LIMIT_MINUTES / HANG_SCAN_WINDOW_HOURS)に無いキー"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:1827 "任意の NOTIFY_COMMAND(1 行の起動コマンド)と BACKGROUND_ALERT_EXIT_CODE"'', ''docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:218 "管理 DB に接続・SELECT できない回(db_unavailable。error 1 行だけ)"'', ''docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md:282 "管理 DB に接続できない回も未知のキーの warn を先に出す"'']'
+  suggested_fix: Add both keys with validation to the keys table and to unknown_key_warn, and remove the DB-down exception.
+- id: RV-031
+  severity: minor
+  target: docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md:106
+  claim: 'compare-missing can fire in ordinary cases: there is no grace time, so a patrol between the last exitcode.txt and the notice (up to COMPLETION_NOTICE_LIMIT_SEC) alerts and leaves a mark. For a run whose DB registration failed, comparison is by design not done and not made up later, yet it is flagged and the documented recovery (re-running the notice) has no rapid_runs row to work on.'
+  evidence: '[''docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md:106 "比較の抜け(両系が成功したのに比較依頼が無い"'', ''docs/pipeline/feedback-requests/(変更要求のファイル).md:38 "その回は速報比較なしとする。後から補わない"'', ''docs/specs/latest/クロスチェック業務/速報クロスチェックフロー/速報クロスチェック runner へ完了通知を送信する/tier-facade.md:44 "復旧手段は「運用者が速報クロスチェック runner"'', ''docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md:106 "(a) が失敗していれば、background の runner へも RAPID_CROSSCHECK_MODE=off を渡す"'']'
+  suggested_fix: Wait at least the notice limit after the later exitcode.txt, and define the list entry and next step for runs with no DB registration.
+resolved:
+- id: RV-001
+  resolution: 'fixed: 番人は検証側を待たない。検証は別のコンテナに分け、1 つだけのときは動かさずに知らせる'
+- id: RV-013
+  resolution: 'fixed: kind_marks を定めた'
+- id: RV-014
+  resolution: 'fixed: <run_id>. で始まる印をすべて消し、management-db は残す'
+- id: RV-015
+  resolution: 'fixed: RELAY_GATE_RECORD_CROSSCHECK_MODE で実際のモードを渡す'
+- id: RV-016
+  resolution: 'fixed: 検証の受け持ちが aborted.txt を見て管理 DB を合わせる'
+- id: RV-019
+  resolution: 'fixed: 古いシナリオを、本番に必要な設定の違反だけを見る形に直した'
+- id: RV-025
+  resolution: 'fixed: 非 0 の中継のシナリオで標準エラーの一致を確かめる'
+- id: RV-028
+  resolution: 'fixed: キー表と未知キーの規則に 2 つを加えた'
+- id: RV-031
+  resolution: 'fixed: 待つ時間と、比較しない run の印を定めた'
+note: 下書きの途中でやめた案に触れている指摘 22 件は、最終版に当てはまらないため載せていない

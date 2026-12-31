@@ -7,7 +7,7 @@ x_cli_commands:
     tier: "tier-facade"
     role: "uses"
     synopsis: "<runner> --run-id <run_id> --job-id <JOB_ID> --role blue|green --mode foreground|background [--execution-spec <path>] [--help] -- [PARAM...]"
-    invoked_by: "facade.sh / background-rerun.sh(内部呼び出し。環境変数 RAPID_CROSSCHECK_MODE、off 以外なら RAPID_CROSSCHECK_RUNNER、通常起動なら BLUE_IMPL / GREEN_IMPL と、自 slot のジョブマップの場所 BLUE_JOB_MAP_CSV / GREEN_JOB_MAP_CSV を渡す)"
+    invoked_by: "facade.sh(foreground)/ 検証の受け持ち(background)/ background-rerun.sh(内部呼び出し。環境変数 RAPID_CROSSCHECK_MODE(foreground の runner には off)、background で off 以外なら RAPID_CROSSCHECK_RUNNER、通常起動なら BLUE_IMPL / GREEN_IMPL と、自 slot のジョブマップの場所 BLUE_JOB_MAP_CSV / GREEN_JOB_MAP_CSV を渡す)"
     args: []
     options:
       - name: "--execution-spec"
@@ -19,15 +19,19 @@ x_cli_commands:
     stderr: "なし(実装の stderr は stderr.log へ。SSH 失敗は stderr.log 末尾に error: 1 行)"
     exit_codes:
       - code: "exitcode.txt の値"
-        meaning: "実装の終了コードをそのまま返す(SSH 接続失敗は 6。仮採用)。0 → SUCCEEDED / 非 0 → FAILED(状態導出規則: exitcode.txt が無く aborted.txt があれば ABORTED)"
+        meaning: "実装の終了コードをそのまま返す。0 → SUCCEEDED / 非 0 → FAILED(状態導出規則: exitcode.txt が無く aborted.txt があれば ABORTED。outcome.txt が result-unknown / stop-unconfirmed の間は終端とみなさない)"
       - code: 2
-        meaning: "復元起動の spec 欠落・PARAM 併用・二重起動 / RAPID_CROSSCHECK_MODE が off 以外のとき rapid-crosscheck.env 不在・RAPID_DB_CONN_REF 欠落 / RAPID_CROSSCHECK_MODE が off 以外で RAPID_CROSSCHECK_RUNNER 未設定・実行不可(exitcode.txt=2)"
+        meaning: "復元起動の spec 欠落・PARAM 併用・二重起動 / background で RAPID_CROSSCHECK_MODE が off 以外のとき rapid-crosscheck.env 不在・RAPID_DB_CONN_REF 欠落 / background で RAPID_CROSSCHECK_MODE が off 以外のとき RAPID_CROSSCHECK_RUNNER 未設定・実行不可(exitcode.txt=2)"
       - code: 6
-        meaning: "3 ファイルを揃えられない書き込み失敗 / 中止済み slot(exitcode.txt 無し・aborted.txt あり)での再起動(実装を再実行せず実行ログ `WARN slot already aborted run_id=... role=...` を残し exitcode.txt は書かない)。終端 UPDATE 0 件は `WARN management db not updated run_id=... role=...` のみで終了コードは変えない"
+        meaning: "実装の起動前の SSH 接続失敗 / background で 3 ファイルを揃えられない書き込み失敗 / 中止済み slot(exitcode.txt 無し・aborted.txt あり)での再起動(実装を再実行せず実行ログ `WARN slot already aborted run_id=... role=...` を残し exitcode.txt は書かない)。終端 UPDATE 0 件は `WARN management db not updated run_id=... role=...` のみで終了コードは変えない"
+      - code: "6(結果不明 / 停止未確認)"
+        meaning: "結果不明(SSH が切れた) / 停止未確認。exitcode.txt に同じ値、outcome.txt に状態の名前を書く"
+      - code: "6(中断)"
+        meaning: "中断して停止を確かめた(TERM / INT)"
 async_events:
   - name: "slot-completed"
     channel: "slot-completed"
     direction: "publish"
     message: "SlotCompletedNotice"
-    summary: "3 ファイル確定後、RAPID_CROSSCHECK_MODE が off 以外(foreground / background)のときだけ、環境変数 RAPID_CROSSCHECK_RUNNER が指す速報クロスチェック runner の公開 function(blue-completed / green-completed)へ run_id / job_id / exit_code を通知する。送信失敗は条件「完了通知失敗の扱い」(WARN のみ、終了コード不変)。契約の定義は UC「速報クロスチェック runner へ完了通知を送信する」"
+    summary: "background の runner が、3 ファイル確定後、RAPID_CROSSCHECK_MODE が off 以外(foreground / background)のときだけ、環境変数 RAPID_CROSSCHECK_RUNNER が指す速報クロスチェック runner の公開 function(blue-completed / green-completed)へ run_id / job_id / exit_code を通知する(COMPLETION_NOTICE_LIMIT_SEC で打ち切る)。foreground の分は検証の受け持ちが同じ形で通知する。送信失敗は条件「完了通知失敗の扱い」(WARN のみ、終了コード不変)。契約の定義は UC「速報クロスチェック runner へ完了通知を送信する」"
 schemas: []

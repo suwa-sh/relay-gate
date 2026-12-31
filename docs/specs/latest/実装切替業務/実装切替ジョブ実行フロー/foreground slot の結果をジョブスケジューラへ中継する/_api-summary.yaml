@@ -6,8 +6,8 @@ x_cli_commands:
   - name: "facade.sh"
     tier: "tier-facade"
     role: "defines"
-    synopsis: "facade.sh JOB_ID [PARAM...]"
-    invoked_by: "ジョブスケジューラ(業務ジョブ定義)"
+    synopsis: "facade.sh [--run-id <run_id>] [--only foreground|background] JOB_ID [PARAM...]"
+    invoked_by: "relay-gate.sh(業務ジョブの入口)、またはコンテナの番人(entrypoint.sh)。ジョブスケジューラと運用者は直接呼ばない(テストで部品として単独で動かすときを除く)"
     args:
       - name: "JOB_ID"
         type: "string"
@@ -18,6 +18,14 @@ x_cli_commands:
         required: false
         description: "追加引数"
     options:
+      - name: "--run-id"
+        type: "string"
+        required: false
+        description: "relay-gate.sh が発行した run_id。形式と JOB_ID の一致を検証する。無ければ facade が発行する(部品として単独で動かすとき)"
+      - name: "--only"
+        type: "enum"
+        required: false
+        description: "foreground は本番だけ、background は検証の受け持ちだけを動かす(--run-id が必須)。無ければ本番を起動した後で検証の受け持ちを切り離して起動する"
       - name: "--help"
         type: "boolean"
         required: false
@@ -30,11 +38,17 @@ x_cli_commands:
         description: "info を実行ログに出す(stderr には出さない)"
     stdin: "なし"
     stdout: "foreground slot の stdout.log を無加工(バイト単位同一)で中継。出力規約の適用外"
-    stderr: "foreground slot の stderr.log を無加工で中継。中継前の relay-gate 自身のエラーのみ error: 形式"
+    stderr: "foreground slot の stderr.log を無加工で中継。中継前の relay-gate 自身のエラーは error: 形式。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す"
     exit_codes:
       - code: "exitcode.txt の値(0-255)"
         meaning: "foreground slot の終了コードをそのまま返す"
       - code: 6
-        meaning: "foreground の Runner Result が完備していない(exitcode.txt なし / 非数値)。中継後の parallel_runs COMPLETED UPDATE 失敗は 6 にしない(実行ログ ERROR のみ)"
+        meaning: "foreground の exitcode.txt が非数値。中継後の parallel_runs COMPLETED UPDATE 失敗は 6 にしない(実行ログ ERROR のみ)"
+      - code: "6(結果不明)"
+        meaning: "結果不明。SSH が切れた、または exitcode.txt が無いまま runner が消えて終了コードの記録も無い"
+      - code: "6(停止未確認)"
+        meaning: "runner が書いた exitcode.txt の値を中継する(停止未確認)"
+      - code: "6(中断)"
+        meaning: "中断して停止を確かめた(TERM / INT)"
 async_events: []
 schemas: []

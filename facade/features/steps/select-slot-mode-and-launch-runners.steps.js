@@ -15,12 +15,13 @@
 //     rapid-crosscheck.env)を補う(docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md「仕様に書かれていない前提」)
 // リポジトリの中にはファイルを書かない。書くのは Before が作る一時ディレクトリ(this.workDir)の中だけ。
 'use strict';
-const { Given, Then, When, After, AfterAll } = require('@cucumber/cucumber');
+const { Given, Then, When, Before, After, AfterAll } = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const pg = require('./support/temp-postgres');
+const verification = require('./support/verification');
 
 const FACADE_HOME = path.resolve(__dirname, '../..');
 const FACADE_SH = path.join(FACADE_HOME, 'bin', 'facade.sh');
@@ -35,7 +36,10 @@ function literal(text) {
 // ---- runner スタブ ----
 // 記録用スタブ: --help には runner-if-version=1 を返す(validate-config.sh の問い合わせを起動記録に数えない)。
 // runner IF で起動されると、自分の PID を <スタブ>.self、起動引数を <スタブ>.invoked(1 起動 1 行)、環境変数を <スタブ>.env に記録する。
-// behavior: exit0 … Runner Result の 3 ファイル(exitcode.txt=0)を書いて終わる
+// 記録を取る起動では、実装の開始の印(started-at.txt)を結果より先に書く(検証の受け持ちはこれを待つ)。
+// behavior: exit0 / exit3 … Runner Result の 3 ファイル(exitcode.txt=0 または 3)を書いて終わる
+//           slow … 3 秒後に started-at.txt、さらに 2 秒後に exitcode.txt=0 を書く
+//           done4 … 標準出力に done を書いて終了コード 4 で終わる(記録なしの起動)
 //           sleep30 … PID を <スタブ>.pid に書いて exec sleep 30(exitcode.txt は書かない。After が止める)
 //           fail2db … exitcode.txt=2 を書き、自分の slot_executions 行を RUNNING → FAILED に更新して、<スタブ>.done を書いて終わる
 function stubBody(behavior, eventLog) {
@@ -55,7 +59,17 @@ function stubBody(behavior, eventLog) {
     'dir="$RELAY_GATE_ARTIFACT_ROOT/facade/$run_id/$role"',
   );
   // 記録を書き終えた印(<スタブ>.ready)は記録の最後に書く。facade は background を待たないため、読む側はこの印を待ってから記録を読む
-  if (behavior === 'sleep30') {
+  if (behavior === 'slow') {
+    lines.push(': >"$0.ready"', 'sleep 3');
+  }
+  if (behavior !== 'done4') {
+    lines.push('date -u +%Y-%m-%dT%H:%M:%SZ >"$dir/started-at.txt"');
+  }
+  if (behavior === 'slow') {
+    lines.push('sleep 2', ': >"$dir/stdout.log"; : >"$dir/stderr.log"; echo 0 >"$dir/exitcode.txt"');
+  } else if (behavior === 'done4') {
+    lines.push(': >"$0.ready"', 'echo done', 'exit 4');
+  } else if (behavior === 'sleep30') {
     lines.push('printf "%s\\n" "$$" >"$0.pid"', ': >"$0.ready"', 'exec sleep 30');
   } else if (behavior === 'fail2db') {
     lines.push(
@@ -67,7 +81,7 @@ function stubBody(behavior, eventLog) {
       ': >"$0.done"',
     );
   } else {
-    lines.push(': >"$0.ready"', ': >"$dir/stdout.log"; : >"$dir/stderr.log"; echo 0 >"$dir/exitcode.txt"');
+    lines.push(': >"$0.ready"', `: >"$dir/stdout.log"; : >"$dir/stderr.log"; echo ${behavior === 'exit3' ? 3 : 0} >"$dir/exitcode.txt"`);
   }
   lines.push('exit 0');
   return lines.join('\n') + '\n';
@@ -162,6 +176,7 @@ function supplementFlags(world) {
 // 一時 PostgreSQL に Scenario 用のデータベースを作り、参照名 mgmt-db を pg_service.conf で結び付け、rapid-crosscheck.env を置く
 function startManagementDb(world) {
   world.db = pg.createDatabase();
+  verification.installStatusHistory(world.db);
   world.pgServiceFile = path.join(world.workDir, 'pg_service.conf');
   pg.writeServiceFile(world.pgServiceFile, CONN_REF, world.db);
   const rapidEnv = path.join(world.configDir, 'rapid-crosscheck.env');
@@ -226,6 +241,20 @@ function runFacade(world, args, cwd = world.workDir) {
   const runRoot = path.join(world.artifactRoot, 'facade');
   const runs = fs.existsSync(runRoot) ? fs.readdirSync(runRoot) : [];
   world.runId = runs.length === 1 ? runs[0] : null;
+  if (world.runId) {
+    verification.waitVerification(world.runId, () => heldSlotIsStarted(world));
+  }
+}
+
+// 動き続けるスタブ(sleep30)を background に起動し終えたか(検証の受け持ちはその終わりを待つため、終了までは待てない)
+function heldSlotIsStarted(world) {
+  return Object.keys(world.stubs || {}).some((file) => fs.existsSync(`${file}.pid`) && fs.existsSync(`${file}.ready`)
+    && executionLog(world).includes(`pid=${fs.readFileSync(`${file}.self`, 'utf8').trim()}`));
+}
+
+// RUNNING の行ができたこと。foreground が終わると続けて COMPLETED に進むため、状態の履歴で見る
+function assertBecameRunning(world) {
+  assert.deepEqual(verification.statusHistory(world.db, world.runId).slice(0, 2), ['STARTED', 'RUNNING']);
 }
 
 function dump(world) {
@@ -249,6 +278,14 @@ function executionLog(world) {
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
 }
 
+// facade の終了コードが blue の exitcode.txt の値(スタブが書いた 3)である
+function assertRelayedBlueExitcode(world) {
+  const code = fs.readFileSync(path.join(world.artifactRoot, 'facade', world.runId, 'blue', 'exitcode.txt'), 'utf8').trim();
+  assert.equal(code, '3');
+  assertExit(world, 3);
+  assert.deepEqual(stderrLines(world), []);
+}
+
 function assertNoInvocations(world) {
   for (const file of Object.keys(world.stubs || {})) {
     assert.deepEqual(invocations(file), [], `runner stub should not be started: ${file}\n${dump(world)}`);
@@ -270,19 +307,21 @@ function stubPid(file) {
   return fs.readFileSync(`${file}.self`, 'utf8').trim();
 }
 
-function sleepMs(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
 // facade の終了後も動く runner スタブが書く印を待つ(上限 10 秒。出なければ失敗)
 function waitForFile(file) {
   for (let i = 0; i < 100; i += 1) {
     if (fs.existsSync(file)) {
       return;
     }
-    sleepMs(100);
+    verification.sleepMs(100);
   }
   throw new Error(`timed out waiting for ${file}`);
+}
+
+// ローカル実行の行だけのジョブマップを置く
+function writeLocalJobMap(world, slot, jobIds, script = `/opt/app/bin/${slot}-job001.sh`) {
+  const rows = jobIds.map((id) => `${id},${world.workDir},${script},[],60\n`);
+  fs.writeFileSync(path.join(world.configDir, `${slot}-job-map.csv`), `job_id,work_dir,script,fixed_params,hang_detect_limit_minutes\n${rows.join('')}`);
 }
 
 // 作業ディレクトリ work(RELAY_GATE_CONFIG_DIR とは別)
@@ -307,11 +346,16 @@ After(function () {
   }
 });
 
+// relay-foreground-slot-result.steps.js が、同じ起動のしかたを使う
+Before(function () {
+  this.runFacadeJob = (args) => runFacade(this, args);
+});
+
 AfterAll(function () {
   pg.stopTempPostgres();
 });
 
-// ---- facade_sh は background を先に起動し foreground だけを wait する ----
+// ---- facade_sh は foreground を先に起動し foreground だけを wait する ----
 
 Given(literal('RELAY_GATE_CONFIG_DIR/feature-flag.env に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=off BLUE_IMPL=v1 GREEN_IMPL=v2 BLUE_RUNNER=<記録用スタブ runner> GREEN_RUNNER=<記録用スタブ runner> がある'), function () {
   setFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=off BLUE_IMPL=v1 GREEN_IMPL=v2');
@@ -328,14 +372,14 @@ When(literal('`facade.sh JOB001 20260830 full` を実行する'), function () {
   runFacade(this, ['JOB001', '20260830', 'full']);
 });
 
-Then(literal('終了コード 0 で終了し、green の起動記録が blue より先である'), function () {
+Then(literal('終了コード 0 で終了し、blue の起動記録が green より先である'), function () {
   assertExit(this, 0);
   // 起動の順は facade の実行ログの slot started の行の順で見る(行の pid は各スタブが記録した自分の PID と同じ。
   // スタブの中で書く記録どうしの前後は、起動直後のプロセスの進み方で入れ替わりうるため使わない)
   const log = executionLog(this).split('\n');
   const green = log.findIndex((l) => l.includes(`slot started slot=green mode=background pid=${stubPid(this.flags.GREEN_RUNNER)}`));
   const blue = log.findIndex((l) => l.includes(`slot started slot=blue mode=foreground pid=${stubPid(this.flags.BLUE_RUNNER)}`));
-  assert.ok(green >= 0 && blue >= 0 && green < blue, `green must be started before blue\n${log.join('\n')}`);
+  assert.ok(green >= 0 && blue >= 0 && blue < green, `blue must be started before green\n${log.join('\n')}`);
 });
 
 Then(literal('green の起動引数は "--run-id <run_id> --job-id JOB001 --role green --mode background -- 20260830 full" である'), function () {
@@ -393,8 +437,8 @@ Given(literal('管理 DB が起動している'), function () {
 
 Then(literal('parallel_runs に run_id job_id=JOB001 status=RUNNING parameters=[] の行が 1 件ある'), function () {
   assertExit(this, 0);
-  const rows = dbRows(this, 'SELECT run_id, job_id, status, parameters FROM parallel_runs');
-  assert.deepEqual(rows, [`${this.runId}|JOB001|RUNNING|[]`]);
+  assert.deepEqual(dbRows(this, 'SELECT run_id, job_id, parameters FROM parallel_runs'), [`${this.runId}|JOB001|[]`]);
+  assertBecameRunning(this);
 });
 
 Then(literal('parallel_runs.run_id は成果物ディレクトリ facade/<run_id>/ の名前と同じ値である'), function () {
@@ -419,8 +463,11 @@ Then(literal('実行ログの "feature flag loaded" 行に "blue_impl=v1" と "o
   assert.ok(!line.includes('config_version='), line);
 });
 
-Then(literal('blue のスタブ runner が記録した環境変数に RAPID_CROSSCHECK_RUNNER=<実行可能なスタブ> がある'), function () {
-  assert.equal(recordedEnv(this.flags.BLUE_RUNNER).RAPID_CROSSCHECK_RUNNER, this.flags.RAPID_CROSSCHECK_RUNNER);
+Then(literal('blue のスタブ runner が記録した環境変数は RAPID_CROSSCHECK_MODE=off と RELAY_GATE_RECORD_CROSSCHECK_MODE=background で、RAPID_CROSSCHECK_RUNNER は無い'), function () {
+  const env = recordedEnv(this.flags.BLUE_RUNNER);
+  assert.equal(env.RAPID_CROSSCHECK_MODE, 'off');
+  assert.equal(env.RELAY_GATE_RECORD_CROSSCHECK_MODE, 'background');
+  assert.equal(env.RAPID_CROSSCHECK_RUNNER, undefined);
 });
 
 // ---- facade_sh は RAPID_CROSSCHECK_MODE=foreground を background と同じに扱う ----
@@ -433,7 +480,8 @@ Given(literal('feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CR
 
 Then(literal('parallel_runs に run_id の行が status=RUNNING で 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある'), function () {
   assertExit(this, 0);
-  assert.deepEqual(dbRows(this, 'SELECT run_id, status FROM parallel_runs'), [`${this.runId}|RUNNING`]);
+  assert.deepEqual(dbRows(this, 'SELECT run_id FROM parallel_runs'), [this.runId]);
+  assertBecameRunning(this);
   assert.deepEqual(dbRows(this, 'SELECT run_id, completion_status FROM rapid_runs'), [`${this.runId}|PENDING`]);
 });
 
@@ -476,22 +524,29 @@ Then(literal('最終的に slot_executions の slot=green の行は status=FAILE
   ]);
 });
 
-// ---- facade_sh は RAPID_CROSSCHECK_MODE=background で rapid-crosscheck.env が無ければ終了コード 2 で終了する ----
+// ---- facade_sh は RAPID_CROSSCHECK_MODE=background で rapid-crosscheck.env が無くても本番を動かす ----
 
 Given(literal('feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1 BLUE_RUNNER=<記録用スタブ runner> RAPID_CROSSCHECK_RUNNER=<実行可能なスタブ> RAPID_CROSSCHECK_WORKER=<実行可能なスタブ> がある(feature-flag.env のキーごとの検査を通る設定)'), function () {
   setFlags(this, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1');
-  this.flags.BLUE_RUNNER = writeStub(this, 'blue-runner.sh');
+  // 「blue の exitcode.txt の値」を 0 以外の値で確かめる
+  this.flags.BLUE_RUNNER = writeStub(this, 'blue-runner.sh', 'exit3');
   this.flags.RAPID_CROSSCHECK_RUNNER = writePlainExecutable(this, 'rapid-crosscheck-runner.sh');
   this.flags.RAPID_CROSSCHECK_WORKER = writePlainExecutable(this, 'rapid-crosscheck-worker.sh');
 });
 
 Given(literal('RELAY_GATE_CONFIG_DIR/rapid-crosscheck.env が存在しない'), function () {
+  writePsqlWrapper(this, false);
   fs.rmSync(path.join(this.configDir, 'rapid-crosscheck.env'), { force: true });
 });
 
-Then(literal('終了コード 2 で stderr に "error: config file not found path: <RELAY_GATE_CONFIG_DIR>/rapid-crosscheck.env" が出る'), function () {
-  assertExit(this, 2);
-  assertStderrIncludes(this, `error: config file not found path: ${this.configDir}/rapid-crosscheck.env`);
+Then(literal('終了コードは blue の exitcode.txt の値で、実行ログに "verification skipped reason=config" を含む行がある'), function () {
+  assertRelayedBlueExitcode(this);
+  assert.ok(executionLog(this).includes('verification skipped reason=config'), executionLog(this));
+});
+
+Then(literal('管理 DB への接続は行われない'), function () {
+  assert.equal(this.pgServiceFile, undefined, 'the connection must not be prepared');
+  assert.equal(fs.existsSync(this.psqlLog), false, 'RDB client must not be called');
 });
 
 Then(literal('どの runner も起動されない'), function () {
@@ -516,7 +571,8 @@ Given(literal('RDB クライアント CLI のパスに引数と環境変数を�
 
 Then(literal('parallel_runs に run_id の行が status=RUNNING で 1 件ある'), function () {
   assertExit(this, 0);
-  assert.deepEqual(dbRows(this, 'SELECT run_id, status FROM parallel_runs'), [`${this.runId}|RUNNING`]);
+  assert.deepEqual(dbRows(this, 'SELECT run_id FROM parallel_runs'), [this.runId]);
+  assertBecameRunning(this);
 });
 
 Then(literal('RDB クライアントラッパーの記録には参照名 mgmt-db があり、実行ログと stderr には参照名から解決した接続情報の値が無い'), function () {
@@ -550,13 +606,13 @@ Then(literal('blue と green のスタブ runner の起動記録がある'), fun
   assert.equal(startedInvocations(this.flags.GREEN_RUNNER).length, 1);
 });
 
-// ---- facade_sh は runner 実体が実行不可なら終了コード 2 で終了する ----
+// ---- facade_sh は background の runner 実体が実行不可でも本番を動かす ----
 
 Given(literal('feature-flag.env に BLUE_MODE=foreground BLUE_IMPL=v1 BLUE_RUNNER=<実行可能な runner> GREEN_MODE=background GREEN_IMPL=v2 GREEN_RUNNER=/opt/relay-gate/runners/missing.sh RAPID_CROSSCHECK_MODE=off がある'), function () {
   this.flags = {
     BLUE_MODE: 'foreground',
     BLUE_IMPL: 'v1',
-    BLUE_RUNNER: writeStub(this, 'blue-runner.sh'),
+    BLUE_RUNNER: writeStub(this, 'blue-runner.sh', 'exit3'),
     GREEN_MODE: 'background',
     GREEN_IMPL: 'v2',
     GREEN_RUNNER: '/opt/relay-gate/runners/missing.sh',
@@ -564,13 +620,21 @@ Given(literal('feature-flag.env に BLUE_MODE=foreground BLUE_IMPL=v1 BLUE_RUNNE
   };
 });
 
-Then(literal('終了コード 2 で stderr に "error: file not executable key=GREEN_RUNNER path=/opt/relay-gate/runners/missing.sh" が出る'), function () {
-  assertExit(this, 2);
-  assertStderrIncludes(this, 'error: file not executable key=GREEN_RUNNER path=/opt/relay-gate/runners/missing.sh');
+Then(literal('終了コードは blue の exitcode.txt の値で、green/skipped.txt の内容は "reason=config" である'), function () {
+  assertRelayedBlueExitcode(this);
+  assert.equal(fs.readFileSync(path.join(this.artifactRoot, 'facade', this.runId, 'green', 'skipped.txt'), 'utf8'), 'reason=config\n');
 });
 
-Then(literal('blue runner も起動されない'), function () {
-  assert.deepEqual(invocations(this.flags.BLUE_RUNNER), []);
+// ---- facade_sh は foreground の runner 実体が実行不可なら終了コード 2 で終了する ----
+
+Given(literal('feature-flag.env に BLUE_MODE=foreground BLUE_IMPL=v1 BLUE_RUNNER=/opt/relay-gate/runners/missing.sh GREEN_MODE=off RAPID_CROSSCHECK_MODE=off がある'), function () {
+  setFlags(this, 'BLUE_MODE=foreground BLUE_IMPL=v1 BLUE_RUNNER=/opt/relay-gate/runners/missing.sh GREEN_MODE=off RAPID_CROSSCHECK_MODE=off');
+});
+
+Then(literal('終了コード 2 で stderr に "error: file not executable key=BLUE_RUNNER path=/opt/relay-gate/runners/missing.sh" が出て、どの runner も起動されない'), function () {
+  assertExit(this, 2);
+  assertStderrIncludes(this, 'error: file not executable key=BLUE_RUNNER path=/opt/relay-gate/runners/missing.sh');
+  assertNoRunDirectory(this);
 });
 
 // ---- facade_sh は未知キーを warn にとどめ 9 キー以外を必須にしない ----
@@ -608,27 +672,27 @@ Then(literal('終了コード 2 で stderr に "error: JOB_ID required" が出�
 
 // ---- facade_sh は相対パスの runner を設定ファイルのあるディレクトリ基準で起動し速報 runner を解決後のパスで渡す ----
 
-Given(literal('RELAY_GATE_CONFIG_DIR/feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1 BLUE_RUNNER=./blue-runner.sh RAPID_CROSSCHECK_RUNNER=./rapid-crosscheck-runner.sh RAPID_CROSSCHECK_WORKER=./rapid-crosscheck-worker.sh がある'), function () {
+Given(literal('RELAY_GATE_CONFIG_DIR/feature-flag.env に BLUE_MODE=foreground GREEN_MODE=background GREEN_IMPL=v2 GREEN_RUNNER=./green-runner.sh RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1 BLUE_RUNNER=./blue-runner.sh RAPID_CROSSCHECK_RUNNER=./rapid-crosscheck-runner.sh RAPID_CROSSCHECK_WORKER=./rapid-crosscheck-worker.sh がある'), function () {
   setFlags(
     this,
-    'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1 BLUE_RUNNER=./blue-runner.sh RAPID_CROSSCHECK_RUNNER=./rapid-crosscheck-runner.sh RAPID_CROSSCHECK_WORKER=./rapid-crosscheck-worker.sh',
+    'BLUE_MODE=foreground GREEN_MODE=background GREEN_IMPL=v2 GREEN_RUNNER=./green-runner.sh RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1 BLUE_RUNNER=./blue-runner.sh RAPID_CROSSCHECK_RUNNER=./rapid-crosscheck-runner.sh RAPID_CROSSCHECK_WORKER=./rapid-crosscheck-worker.sh',
   );
 });
 
-Given(literal('RELAY_GATE_CONFIG_DIR のディレクトリに、起動引数と環境変数を記録して exitcode.txt に 0 を書く実行可能なスタブ blue-runner.sh と、実行可能な rapid-crosscheck-runner.sh / rapid-crosscheck-worker.sh があり、管理 DB が起動している'), function () {
+Given(literal('RELAY_GATE_CONFIG_DIR のディレクトリに、起動引数と環境変数を記録して exitcode.txt に 0 を書く実行可能なスタブ blue-runner.sh と green-runner.sh、実行可能な rapid-crosscheck-runner.sh / rapid-crosscheck-worker.sh があり、管理 DB が起動している'), function () {
   this.configBlueRunner = writeStub(this, 'blue-runner.sh', 'exit0', this.configDir);
+  this.configGreenRunner = writeStub(this, 'green-runner.sh', 'exit0', this.configDir);
   writePlainExecutable(this, 'rapid-crosscheck-runner.sh', this.configDir);
   writePlainExecutable(this, 'rapid-crosscheck-worker.sh', this.configDir);
   startManagementDb(this);
 });
 
-Given(literal('RELAY_GATE_CONFIG_DIR は末尾に `/` の無い絶対パスで、そのディレクトリに RAPID_DB_CONN_REF を書いた rapid-crosscheck.env と、JOB001 の行を含む blue-job-map.csv がある'), function () {
+Given(literal('RELAY_GATE_CONFIG_DIR は末尾に `/` の無い絶対パスで、そのディレクトリに RAPID_DB_CONN_REF を書いた rapid-crosscheck.env と、JOB001 の行を含む blue-job-map.csv と green-job-map.csv がある'), function () {
   assert.ok(path.isAbsolute(this.configDir) && !this.configDir.endsWith('/'));
   fs.writeFileSync(path.join(this.configDir, 'rapid-crosscheck.env'), `RAPID_DB_CONN_REF=${CONN_REF}\n`);
-  fs.writeFileSync(
-    path.join(this.configDir, 'blue-job-map.csv'),
-    'job_id,work_dir,script,fixed_params,hang_detect_limit_minutes\nJOB001,/var/app/work,/opt/app/bin/blue-job001.sh,[],60\n',
-  );
+  for (const slot of ['blue', 'green']) {
+    writeLocalJobMap(this, slot, ['JOB001']);
+  }
 });
 
 Given(literal('作業ディレクトリにするディレクトリ work(RELAY_GATE_CONFIG_DIR とは別)に、起動されたら記録を残す別の実行可能な blue-runner.sh がある'), function () {
@@ -645,33 +709,33 @@ Then(literal('終了コード 0 で、RELAY_GATE_CONFIG_DIR のスタブ blue-ru
   assert.deepEqual(invocations(this.workBlueRunner), []);
 });
 
-Then(literal('スタブが記録した環境変数 RAPID_CROSSCHECK_RUNNER は "<RELAY_GATE_CONFIG_DIR>/./rapid-crosscheck-runner.sh" である(契約 config_files.feature-flag.env.runner_path_resolution)'), function () {
-  assert.equal(recordedEnv(this.configBlueRunner).RAPID_CROSSCHECK_RUNNER, `${this.configDir}/./rapid-crosscheck-runner.sh`);
+Then(literal('green のスタブが記録した環境変数 RAPID_CROSSCHECK_RUNNER は "<RELAY_GATE_CONFIG_DIR>/./rapid-crosscheck-runner.sh" である(契約 config_files.feature-flag.env.runner_path_resolution)'), function () {
+  assert.equal(recordedEnv(this.configGreenRunner).RAPID_CROSSCHECK_RUNNER, `${this.configDir}/./rapid-crosscheck-runner.sh`);
 });
 
 // ---- facade_sh は相対パスの runner 実体が無ければ解決後のパスを報告して終了コード 2 で終了する ----
 
-Given(literal('RELAY_GATE_CONFIG_DIR/feature-flag.env に BLUE_MODE=foreground BLUE_IMPL=v1 BLUE_RUNNER=<実行可能な runner の絶対パス> GREEN_MODE=background GREEN_IMPL=v2 GREEN_RUNNER=./green-runner.sh RAPID_CROSSCHECK_MODE=off がある'), function () {
+Given(literal('RELAY_GATE_CONFIG_DIR/feature-flag.env に BLUE_MODE=foreground BLUE_IMPL=v1 BLUE_RUNNER=./blue-runner.sh GREEN_MODE=background GREEN_IMPL=v2 GREEN_RUNNER=<実行可能な runner の絶対パス> RAPID_CROSSCHECK_MODE=off がある'), function () {
   this.flags = {
     BLUE_MODE: 'foreground',
     BLUE_IMPL: 'v1',
-    BLUE_RUNNER: writeStub(this, 'blue-runner.sh'),
+    BLUE_RUNNER: './blue-runner.sh',
     GREEN_MODE: 'background',
     GREEN_IMPL: 'v2',
-    GREEN_RUNNER: './green-runner.sh',
+    GREEN_RUNNER: writeStub(this, 'green-runner.sh'),
     RAPID_CROSSCHECK_MODE: 'off',
   };
 });
 
-Given(literal('RELAY_GATE_CONFIG_DIR は末尾に `/` の無い絶対パスで、そのディレクトリに green-runner.sh は無く、作業ディレクトリにするディレクトリ work に実行可能な green-runner.sh がある'), function () {
+Given(literal('RELAY_GATE_CONFIG_DIR は末尾に `/` の無い絶対パスで、そのディレクトリに blue-runner.sh は無く、作業ディレクトリにするディレクトリ work に実行可能な blue-runner.sh がある'), function () {
   assert.ok(path.isAbsolute(this.configDir) && !this.configDir.endsWith('/'));
-  assert.equal(fs.existsSync(path.join(this.configDir, 'green-runner.sh')), false);
-  writeStub(this, 'green-runner.sh', 'exit0', workCwd(this));
+  assert.equal(fs.existsSync(path.join(this.configDir, 'blue-runner.sh')), false);
+  writeStub(this, 'blue-runner.sh', 'exit0', workCwd(this));
 });
 
-Then(literal('終了コード 2 で stderr に "error: file not executable key=GREEN_RUNNER path=<RELAY_GATE_CONFIG_DIR>/./green-runner.sh" が出る'), function () {
+Then(literal('終了コード 2 で stderr に "error: file not executable key=BLUE_RUNNER path=<RELAY_GATE_CONFIG_DIR>/./blue-runner.sh" が出る'), function () {
   assertExit(this, 2);
-  assertStderrIncludes(this, `error: file not executable key=GREEN_RUNNER path=${this.configDir}/./green-runner.sh`);
+  assertStderrIncludes(this, `error: file not executable key=BLUE_RUNNER path=${this.configDir}/./blue-runner.sh`);
 });
 
 Then(literal('どの runner も起動されず、stderr に "path is not absolute" を含む行は出ない'), function () {
@@ -718,13 +782,13 @@ Then(literal('スタブ runner の起動記録は存在せず、RELAY_GATE_ARTIF
 
 // ---- facade_sh は最初の違反に hint が続くとき error 行と hint の 2 行だけを出す ----
 
-Given(literal('RELAY_GATE_CONFIG_DIR/feature-flag.env に BLUE_MODE=foreground GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=maybe だけがある'), function () {
-  this.flags = { BLUE_MODE: 'foreground', GREEN_MODE: 'foreground', RAPID_CROSSCHECK_MODE: 'maybe' };
+Given(literal('RELAY_GATE_CONFIG_DIR/feature-flag.env に BLUE_MODE=parallel GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off だけがある'), function () {
+  this.flags = { BLUE_MODE: 'parallel', GREEN_MODE: 'foreground', RAPID_CROSSCHECK_MODE: 'off' };
 });
 
-Then(literal('終了コード 2 で、stderr は 1 行目 "error: invalid value key=RAPID_CROSSCHECK_MODE value=maybe"、2 行目 "hint: use foreground, background or off" の 2 行だけである'), function () {
+Then(literal('終了コード 2 で、stderr は 1 行目 "error: invalid value key=BLUE_MODE value=parallel"、2 行目 "hint: use foreground, background or off" の 2 行だけである'), function () {
   assertExit(this, 2);
-  assert.deepEqual(stderrLines(this), ['error: invalid value key=RAPID_CROSSCHECK_MODE value=maybe', 'hint: use foreground, background or off']);
+  assert.deepEqual(stderrLines(this), ['error: invalid value key=BLUE_MODE value=parallel', 'hint: use foreground, background or off']);
 });
 
 Then(literal('stderr に "foreground slot must be exactly one" を含む行も "option required" を含む行も出ない'), function () {
@@ -812,4 +876,68 @@ Then(literal('終了コード 0 で終了し、green のスタブが記録した
 
 Then(literal('stderr に "warn: unknown key key=GREEN_JOB_MAP_CSV" を含む行は出ない'), function () {
   assert.deepEqual(stderrLines(this).filter((l) => l.includes('warn: unknown key key=GREEN_JOB_MAP_CSV')), []);
+});
+
+// ---- facade_sh は foreground の開始を確かめてから background を起動する ----
+
+Given(literal('blue のスタブ runner は 3 秒後に started-at.txt を書き、さらに 2 秒後に exitcode.txt に 0 を書く'), function () {
+  writeStub(this, 'blue-runner.sh', 'slow');
+});
+
+When(literal('`facade.sh JOB001` を GREEN_MODE=background で実行する'), function () {
+  setFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=off BLUE_IMPL=v1 GREEN_IMPL=v2');
+  this.flags.BLUE_RUNNER = path.join(stubDir(this), 'blue-runner.sh');
+  this.flags.GREEN_RUNNER = writeStub(this, 'green-runner.sh');
+  runFacade(this, ['JOB001']);
+});
+
+Then(literal('green の起動記録は blue の started-at.txt の後である'), function () {
+  assertExit(this, 0);
+  assert.equal(startedInvocations(this.flags.GREEN_RUNNER).length, 1);
+  const startedAt = fs.statSync(path.join(this.artifactRoot, 'facade', this.runId, 'blue', 'started-at.txt')).mtimeMs;
+  assert.ok(fs.statSync(`${this.flags.GREEN_RUNNER}.self`).mtimeMs >= startedAt, 'green must be started after blue/started-at.txt');
+});
+
+// ---- facade_sh は成果物の置き場に書けなければ記録なしで foreground を動かす ----
+
+Given(literal('RELAY_GATE_ARTIFACT_ROOT は書き込み権限の無いディレクトリで、blue のスタブ runner は stdout に "done" を書いて終了コード 4 で終わる'), function () {
+  assert.notEqual(process.getuid(), 0, 'environment: root can write anywhere; run the tests as a non-root user');
+  fs.mkdirSync(path.join(this.workDir, 'artifacts'), { mode: 0o555 });
+  writeStub(this, 'blue-runner.sh', 'done4');
+});
+
+Then(literal('blue のスタブ runner が RELAY_GATE_RECORD=off で 1 回起動され、stdout は "done"、終了コードは 4 である'), function () {
+  assert.equal(startedInvocations(this.flags.BLUE_RUNNER).length, 1);
+  assert.equal(recordedEnv(this.flags.BLUE_RUNNER).RELAY_GATE_RECORD, 'off');
+  assert.equal(this.result.stdout, 'done\n');
+  assertExit(this, 4);
+});
+
+Then(literal('stderr の 1 行目は "warn: artifact root is not writable; foreground runs without records path: <RELAY_GATE_ARTIFACT_ROOT>" で、green の起動記録は無い'), function () {
+  assert.equal(stderrLines(this)[0], `warn: artifact root is not writable; foreground runs without records path: ${this.artifactRoot}`);
+  assert.deepEqual(invocations(this.flags.GREEN_RUNNER), []);
+});
+
+// ---- facade_sh はジョブマップに行が無い foreground では検証を始めない ----
+
+Given(literal('blue のジョブマップに JOB009 の行が無く、green のジョブマップにはある'), function () {
+  // ジョブマップを読むのは標準の slot runner。parallel_runs に行ができないことを見るため、管理 DB も用意する
+  setFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background');
+  this.flags.BLUE_RUNNER = path.join(FACADE_HOME, 'runners', 'standard-runner.sh');
+  this.flags.GREEN_RUNNER = writeStub(this, 'green-runner.sh');
+  supplementFlags(this);
+  writeLocalJobMap(this, 'blue', ['JOB001']);
+  writeLocalJobMap(this, 'green', ['JOB009']);
+  startManagementDb(this);
+});
+
+When(literal('`facade.sh JOB009` を実行する'), function () {
+  runFacade(this, ['JOB009']);
+});
+
+Then(literal('終了コード 2 で終わり、green の起動記録は無く、green/skipped.txt は "reason=foreground-not-started" で、parallel_runs に行は無い'), function () {
+  assertExit(this, 2);
+  assert.deepEqual(invocations(this.flags.GREEN_RUNNER), []);
+  assert.equal(fs.readFileSync(path.join(this.artifactRoot, 'facade', this.runId, 'green', 'skipped.txt'), 'utf8'), 'reason=foreground-not-started\n');
+  assert.deepEqual(dbRows(this, 'SELECT count(*) FROM parallel_runs'), ['0']);
 });
