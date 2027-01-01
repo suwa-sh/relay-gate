@@ -223,3 +223,66 @@ setup() {
 	# Assert
 	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
 }
+
+@test "filesystem_adapter_lock_acquire_mkdirが既にあるlockにも成功を返す環境の場合_持ち主の印があれば既にあるを返すこと" {
+	# Arrange(同時に実行した mkdir が両方とも成功を返す実装を、常に成功する mkdir で再現する。相手は印を置き終えている)
+	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock"
+	command mkdir -p "$lock_dir"
+	: >"$lock_dir/owner"
+	mkdir() { command mkdir -p "$@"; }
+
+	# Act
+	local status=0
+	filesystem_adapter_lock_acquire "$lock_dir" || status=$?
+
+	# Assert(相手の lock を自分のものにしない。印にも触れない)
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_HELD" ]
+	[ -f "$lock_dir/owner" ]
+}
+
+@test "filesystem_adapter_lock_release_取得したlockの場合_持ち主の印ごと消してlockを残さないこと" {
+	# Arrange
+	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock"
+	mkdir -p "$BATS_TEST_TMPDIR/run"
+	filesystem_adapter_lock_acquire "$lock_dir"
+	[ -f "$lock_dir/owner" ]
+
+	# Act
+	filesystem_adapter_lock_release "$lock_dir"
+
+	# Assert
+	[ ! -e "$lock_dir" ]
+}
+
+@test "filesystem_adapter_lock_acquire_2つを同時に取りにいくことを繰り返した場合_同時に取得できるのは常に1つだけであること" {
+	# Arrange(実装の違う mkdir でも成り立つことを、実際の競合で確かめる。時間は測らない)
+	command mkdir -p "$BATS_TEST_TMPDIR/race"
+	local i both=0
+
+	# Act
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40; do
+		(filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/race/l$i" && echo got >>"$BATS_TEST_TMPDIR/race/got$i") &
+		(filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/race/l$i" && echo got >>"$BATS_TEST_TMPDIR/race/got$i") &
+		wait
+		[ "$(grep -c got "$BATS_TEST_TMPDIR/race/got$i")" -eq 1 ] || both=$((both + 1))
+	done
+
+	# Assert
+	[ "$both" -eq 0 ]
+}
+
+@test "filesystem_adapter_lock_acquire_lockは作れるが持ち主の印を置けない場合_空のlockを残さず作れないを返すこと" {
+	# Arrange(作ったディレクトリに書き込めない umask)
+	mkdir -p "$BATS_TEST_TMPDIR/run"
+	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock" status=0
+
+	# Act
+	(
+		umask 0222
+		filesystem_adapter_lock_acquire "$lock_dir"
+	) || status=$?
+
+	# Assert
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
+	[ ! -e "$lock_dir" ]
+}

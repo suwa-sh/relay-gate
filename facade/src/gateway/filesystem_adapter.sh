@@ -185,8 +185,12 @@ FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE=2
 
 # mkdir に失敗して lock も無いときに取り直す回数の上限(下の filesystem_adapter_lock_acquire を参照)
 FILESYSTEM_ADAPTER_LOCK_ACQUIRE_TRIES=3
+# lock の持ち主の印(lock ディレクトリの中の空ファイル。仕様に無い。lock を持つ間だけあり、解放で消す)
+FILESYSTEM_ADAPTER_LOCK_OWNER_NAME="owner"
 
 # lock ディレクトリを mkdir で取りにいく(待たない)
+# 排他の根拠は mkdir の成功ではなく、持ち主の印を置けたこと: mkdir の実装によっては、同時に実行した 2 つが両方とも成功を返す。
+# 印は bash 自身の排他的な作成(noclobber)で置くので、外部コマンドの実装に左右されず、置けるのは 1 つだけになる。
 # mkdir の失敗と「lock があるか」の確認の間に持ち主が解放すると、lock が無いのに作れなかったように見える。
 # これを「作れない」と決めつけず、すぐ取り直す。上限まで取り直しても同じなら、親ディレクトリへ書き込めるかで分ける:
 # 書き込める … 競合が続いているだけなので「既にある」(呼び出し元が待って再試行する)/ 書き込めない・親が無い … 「作れない」
@@ -196,7 +200,20 @@ filesystem_adapter_lock_acquire() {
   local tries=0
   while [ "$tries" -lt "$FILESYSTEM_ADAPTER_LOCK_ACQUIRE_TRIES" ]; do
     if mkdir -- "$1" 2>/dev/null; then
-      return "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED"
+      if (
+        set -o noclobber
+        : >"$1/$FILESYSTEM_ADAPTER_LOCK_OWNER_NAME"
+      ) 2>/dev/null; then
+        return "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED"
+      fi
+      # 印を置けず、他の持ち主の印も無い: 自分の作った空の lock を残さない(残すと、持ち主のいない lock を他が待ち続ける)。
+      # rmdir は空のときだけ成功するので、その間に他が印を置いた lock は消えない
+      if [ ! -e "$1/$FILESYSTEM_ADAPTER_LOCK_OWNER_NAME" ]; then
+        rmdir -- "$1" 2>/dev/null || true
+        if [ ! -e "$1" ] && [ ! -L "$1" ]; then
+          return "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE"
+        fi
+      fi
     fi
     if [ -e "$1" ] || [ -L "$1" ]; then
       return "$FILESYSTEM_ADAPTER_LOCK_HELD"
@@ -210,9 +227,10 @@ filesystem_adapter_lock_acquire() {
   return "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE"
 }
 
-# lock ディレクトリを rmdir で解放する(無ければ何もしない。失敗しても止めない)
+# lock ディレクトリを解放する(持ち主の印を消してから rmdir。無ければ何もしない。失敗しても止めない)
 # 引数: lock_dir
 filesystem_adapter_lock_release() {
+  rm -f -- "$1/$FILESYSTEM_ADAPTER_LOCK_OWNER_NAME" 2>/dev/null || true
   rmdir -- "$1" 2>/dev/null || true
 }
 
