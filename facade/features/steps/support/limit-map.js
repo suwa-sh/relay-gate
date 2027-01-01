@@ -96,7 +96,7 @@ function launch(scene, name, { mode = 'off', env = {} } = {}) {
   assert.equal(proc.status, 0, proc.stderr);
   [scene.runId] = fs.readdirSync(path.join(scene.artifactRoot, 'facade')).filter((entry) => !before.includes(entry));
   waitUntil(() => fs.existsSync(path.join(scene.artifactRoot, 'facade', scene.runId, 'green', 'exitcode.txt')), 'the green result');
-  waitVerification(scene.runId);
+  waitVerification(scene.artifactRoot, scene.runId);
   return scene.runId;
 }
 

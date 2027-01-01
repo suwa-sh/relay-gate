@@ -30,7 +30,7 @@ function run(world, args = ['JOB001'], options = {}) {
   assert.ok(added.length <= 1, added.join(' '));
   world.runId = added[0] || null;
   if (world.runId && !options.backgroundHeld) {
-    verification.waitVerification(world.runId);
+    verification.waitVerification(world.artifactRoot, world.runId);
   }
   return world.result;
 }
