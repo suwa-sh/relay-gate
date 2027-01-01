@@ -736,3 +736,18 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 影響した UC: execution-spec.json を確定保存する(spec / tier-facade)、実装スクリプトを実行して Runner Result を出力する(spec のシーケンス図の通常起動の分岐の文言 / tier-facade の冪等性に参照。反証レビューの指摘)。横断は CLI 契約(cli-command-contract.yaml)の runner IF の idempotency だけ。USDM 受入基準対応表・トレーサビリティは不変
 - 方針資料との照合: 「リラン時の正本」は background-rerun.sh が新しい run_id で復元起動する経路を指し、同じ run_id の通常起動の再起動は対象外。保存済みの節を上書きしないので「job map を変更しても実行済み・リラン対象の設定を上書きしない」と食い違わない
 - Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`
+
+## 差分更新履歴(event 20270101_170000_feedback_impl_feedback_f0147a84)
+
+- trigger_event: `rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location`(上流は今回どれも変わらない。spec だけの差分更新)
+- design_available: false(引数で指定)。UC ツリー(34 UC / 8 BUC / 6 業務)とティア構成は不変。RDRA の要素の追加なし(網羅率の分母・分子は変わらない)
+- 反映した決定(利用者決定 2026-12-19。文面だけを直し、実装の動きは変えない):
+
+| 決定 | 仕様で決めたこと | 正本 | 判断記録 |
+|---|---|---|---|
+| 結果の 3 ファイルがそろわないときの標準エラーと終了コード 6 | そろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは中継をせず、`error: foreground runner result incomplete ...` と `artifact_dir: <path>` の 2 行を出して終了コード 6。そろっていれば relay-gate 自身の出力を足さない | UC「foreground slot の結果をジョブスケジューラへ中継する」の spec.md / tier-facade.md(不変)、CLI 契約 facade.sh | spec-decision-049 |
+| 起動の機能のシナリオの並行稼働実行の状態 | facade.sh の終了後に RUNNING を期待しない。STARTED → RUNNING の遷移で書くか、状態を条件から外す | UC「slot 実行モードを選択して runner を起動する」の spec.md / tier-facade.md | spec-decision-050 |
+
+- 影響した UC: slot 実行モードを選択して runner を起動する(spec / tier-facade / _api-summary)、foreground slot の結果をジョブスケジューラへ中継する(_api-summary だけ)、切り替えた運用モードで業務ジョブを実行する(tier-facade / _api-summary)。横断は CLI 契約(cli-command-contract.yaml)と出力規約(ui-design.md)。USDM 受入基準対応表・トレーサビリティは不変(シナリオ名は変えていない)
+- 方針資料との照合: そろわないときに facade.sh が返すものと、並行稼働実行の状態が変わる時点は、どちらも方針に記載が無い。3 ファイルの中継と、起動 → 待機 → 中継の順序とは食い違わない
+- Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`

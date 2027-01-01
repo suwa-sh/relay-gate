@@ -128,9 +128,11 @@ Then(literal('facade は blue の PID だけを待機する'), function () {
   h.assertWaitedOnly(this, 'blue', 'green');
 });
 
-Then(literal('parallel_runs に run_id の行が status=RUNNING job_id=JOB001 parameters=["20260830","full"] で存在する'), function () {
-  const rows = h.dbRows(this, 'SELECT run_id, status, job_id FROM parallel_runs');
-  assert.deepEqual(rows, [`${h.runDir(this) && this.runId}|RUNNING|JOB001`]);
+// facade の終了後の parallel_runs は、行の有無と job_id / parameters だけを見る(status は見ない)。起動の段が RUNNING にした行は、
+// 同じプロセスが続けて行う中継の段で COMPLETED になる。STARTED → RUNNING の遷移は、直前の Then が管理 DB の側の履歴で確かめる
+Then(literal('parallel_runs に run_id の行が job_id=JOB001 parameters=["20260830","full"] で存在する'), function () {
+  const rows = h.dbRows(this, 'SELECT run_id, job_id FROM parallel_runs');
+  assert.deepEqual(rows, [`${this.runId}|JOB001`], h.dump(this));
   const parameters = h.dbRows(this, 'SELECT parameters FROM parallel_runs');
   assert.equal(parameters.length, 1);
   assert.deepEqual(JSON.parse(parameters[0]), ['20260830', 'full']);
@@ -255,8 +257,9 @@ Then(literal('parallel_runs に status=STARTED の行が INSERT された後に 
   h.assertExit(this, 0);
   // 管理 DB の側で記録した履歴(テスト用のトリガ)で、INSERT と UPDATE の順を見る
   const history = h.dbRows(this, 'SELECT op, run_id, status FROM test_parallel_run_status_history ORDER BY seq');
-  assert.deepEqual(history, [`INSERT|${this.runId}|STARTED`, `UPDATE|${this.runId}|RUNNING`]);
-  assert.deepEqual(h.dbRows(this, 'SELECT run_id, status FROM parallel_runs'), [`${this.runId}|RUNNING`]);
+  // 履歴の 3 件目(中継の段の COMPLETED。機能 f0147a84)は、この Scenario の文言の範囲の後に続くもの。
+  // facade.sh は起動の段と中継の段を 1 つのプロセスで続けて行うため、終了後の行は RUNNING ではなく COMPLETED になる
+  assert.deepEqual(history, [`INSERT|${this.runId}|STARTED`, `UPDATE|${this.runId}|RUNNING`, `UPDATE|${this.runId}|COMPLETED`]);
 });
 
 Then(literal('execution_spec_uri が <RELAY_GATE_ARTIFACT_ROOT>/facade/<run_id>/execution-spec.json を指す'), function () {
@@ -301,11 +304,6 @@ Then(literal('facade 単独で発行した run_id 形式の成果物ディレク
 
 Given(literal('feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=foreground が定義されている'), function () {
   defineFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=foreground');
-});
-
-Then(literal('parallel_runs に run_id の行が status=RUNNING で存在する'), function () {
-  h.assertExit(this, 0);
-  assert.deepEqual(h.dbRows(this, 'SELECT run_id, status FROM parallel_runs'), [`${h.runDir(this) && this.runId}|RUNNING`]);
 });
 
 Then(literal('各 runner の環境変数に RAPID_CROSSCHECK_MODE=foreground と RAPID_CROSSCHECK_RUNNER が設定されている'), function () {

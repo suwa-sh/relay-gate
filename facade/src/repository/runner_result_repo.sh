@@ -88,3 +88,67 @@ runner_result_repo_slot_status() {
   fi
   judge_slot_status "$exitcode_present" "$exit_code" "$aborted_present"
 }
+
+# runner_result_repo_load_foreground の結果(3 ファイルのパス、exitcode.txt の値、stdout.log / stderr.log のバイト数)
+RUNNER_RESULT_REPO_FOREGROUND_STDOUT=""
+RUNNER_RESULT_REPO_FOREGROUND_STDERR=""
+RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE=""
+RUNNER_RESULT_REPO_FOREGROUND_STDOUT_BYTES=""
+RUNNER_RESULT_REPO_FOREGROUND_STDERR_BYTES=""
+
+# exitcode.txt の中身が数値 1 行(`^[0-9]+$` かつ 0〜255。末尾の改行は有っても無くてもよい)なら、値を
+# RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE に載せる(仕様: UC「foreground slot の結果をジョブスケジューラへ中継する」
+# tier-facade.md「UC ロジック」バリデーション / spec.md「計算ルール一覧」終了コード)
+# 引数: file
+# 戻り値: 0 … 載せた / 1 … 無い・読めない・数値 1 行でない
+# shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
+runner_result_repo_read_single_exit_code() {
+  local file="$1" value="" size
+  RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE=""
+  if [ ! -f "$file" ] || ! IFS= read -r value 2>/dev/null <"$file"; then
+    if [ -z "$value" ]; then
+      return 1
+    fi
+  fi
+  if [ "${LC_ALL:-}" != C ]; then
+    local LC_ALL=C
+  fi
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+    return 1
+  fi
+  # 1 行だけであること(2 行目・NUL などの余りが無い)を、ファイルのバイト数で確かめる
+  size="$(wc -c <"$file" 2>/dev/null)" || return 1
+  size=$((size))
+  if [ "$size" -ne "${#value}" ] && [ "$size" -ne $((${#value} + 1)) ]; then
+    return 1
+  fi
+  # 先頭の 0 を外してから範囲を見る(8 進数と解釈させない。桁の多い値で演算を溢れさせない)
+  value="${value#"${value%%[!0]*}"}"
+  if [ "${#value}" -gt 3 ] || [ "$((10#${value:-0}))" -gt 255 ]; then
+    return 1
+  fi
+  RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE="$((10#${value:-0}))"
+}
+
+# 条件「Runner Result 完備条件」: foreground の 3 ファイルが中継できる形で揃っているかを確かめ、パスと exitcode.txt の値を返す。
+# stdout.log / stderr.log の内容は読み込まない(presentation が流す。バイト数は実行ログ用)
+# 引数: role_dir
+# 戻り値: 0 … 完備(RUNNER_RESULT_REPO_FOREGROUND_* に結果)/ 1 … 未完備(exitcode.txt が無い・数値 1 行でない、
+#         stdout.log・stderr.log が通常のファイルでない・読めない)
+# shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
+runner_result_repo_load_foreground() {
+  local role_dir="$1" bytes
+  RUNNER_RESULT_REPO_FOREGROUND_STDOUT="$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE"
+  RUNNER_RESULT_REPO_FOREGROUND_STDERR="$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE"
+  RUNNER_RESULT_REPO_FOREGROUND_STDOUT_BYTES=""
+  RUNNER_RESULT_REPO_FOREGROUND_STDERR_BYTES=""
+  runner_result_repo_read_single_exit_code "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" || return 1
+  if [ ! -f "$RUNNER_RESULT_REPO_FOREGROUND_STDOUT" ] || [ ! -r "$RUNNER_RESULT_REPO_FOREGROUND_STDOUT" ] \
+    || [ ! -f "$RUNNER_RESULT_REPO_FOREGROUND_STDERR" ] || [ ! -r "$RUNNER_RESULT_REPO_FOREGROUND_STDERR" ]; then
+    return 1
+  fi
+  bytes="$(wc -c <"$RUNNER_RESULT_REPO_FOREGROUND_STDOUT" 2>/dev/null)" || return 1
+  RUNNER_RESULT_REPO_FOREGROUND_STDOUT_BYTES=$((bytes))
+  bytes="$(wc -c <"$RUNNER_RESULT_REPO_FOREGROUND_STDERR" 2>/dev/null)" || return 1
+  RUNNER_RESULT_REPO_FOREGROUND_STDERR_BYTES=$((bytes))
+}

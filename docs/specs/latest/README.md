@@ -1,6 +1,6 @@
 # Spec 一覧
 
-> 最新イベント: `20261216_032000_feedback_restart_same_run_execution_target`(design 無しモード。UI 画面なし。2026-12-16: 同じ run_id の通常起動の再起動では、実装はそのときのジョブマップから解決した実行先で動き、保存済みの execution-spec.json の自 slot の節は使わず変えないこと、再起動の前にジョブマップを変更すると食い違いうることを、CLI 契約と UC「execution-spec.json を確定保存する」に明記し、実装を起動する UC の通常起動の説明もそろえた。動き・操作・結果は不変)。UC 34 件 / BUC 8 件。
+> 最新イベント: `20270101_170000_feedback_impl_feedback_f0147a84`(design 無しモード。UI 画面なし。2027-01-01: foreground の結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 の条件を、CLI 契約・出力規約・関係する UC のコマンド要約で中継の機能の仕様にそろえ、起動の機能のシナリオ 5 件の結果を、facade.sh の終了後に RUNNING を期待しない書き方に直した。実装の動きは不変)。UC 34 件 / BUC 8 件。
 
 ## UC 仕様
 
@@ -30,8 +30,8 @@
 | 実行監視業務 | background 実行監視フロー | [ハング疑い・実行エラー・比較異常を通知する](実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md) | 0 | 無 | 20261105_092000_feedback_external_review_round2 |
 | 実行監視業務 | background 実行監視フロー | [監視記録を保存する](実行監視業務/background 実行監視フロー/監視記録を保存する/spec.md) | 0 | 無 | 20261104_092000_feedback_external_review_fixes |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [execution-spec.json を確定保存する](実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md) | 0 | 無 | 20261216_032000_feedback_restart_same_run_execution_target |
-| 実装切替業務 | 実装切替ジョブ実行フロー | [foreground slot の結果をジョブスケジューラへ中継する](実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md) | 0 | 無 | 20261101_125000_feedback_mail_removal_housekeeping |
-| 実装切替業務 | 実装切替ジョブ実行フロー | [slot 実行モードを選択して runner を起動する](実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md) | 0 | 無 | 20261116_021000_feedback_standard_runner_job_map_location |
+| 実装切替業務 | 実装切替ジョブ実行フロー | [foreground slot の結果をジョブスケジューラへ中継する](実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md) | 0 | 無 | 20270101_170000_feedback_impl_feedback_f0147a84 |
+| 実装切替業務 | 実装切替ジョブ実行フロー | [slot 実行モードを選択して runner を起動する](実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md) | 0 | 無 | 20270101_170000_feedback_impl_feedback_f0147a84 |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [ジョブマップで JOB_ID から実行先を解決する](実装切替業務/実装切替ジョブ実行フロー/ジョブマップで JOB_ID から実行先を解決する/spec.md) | 0 | 無 | 20261215_131000_feedback_impl_feedback_43850d68 |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [実装スクリプトを実行して Runner Result を出力する](実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md) | 0 | 有 | 20261216_032000_feedback_restart_same_run_execution_target |
 | 実装切替業務 | 実装切替ジョブ実行フロー | [業務ジョブの実行結果を確認する](実装切替業務/実装切替ジョブ実行フロー/業務ジョブの実行結果を確認する/spec.md) | 0 | 無 | 20261101_125000_feedback_mail_removal_housekeeping |
@@ -39,7 +39,7 @@
 | 適用構成業務 | 適用構成定義フロー | [slot runner の実体スクリプトを割り当てる](適用構成業務/適用構成定義フロー/slot runner の実体スクリプトを割り当てる/spec.md) | 0 | 有 | 20261123_201000_feedback_impl_feedback_7c41c7cd |
 | 適用構成業務 | 適用構成定義フロー | [slot ごとのジョブマップを定義する](適用構成業務/適用構成定義フロー/slot ごとのジョブマップを定義する/spec.md) | 0 | 無 | 20261123_201000_feedback_impl_feedback_7c41c7cd |
 | 適用構成業務 | 適用構成定義フロー | [クロスチェックのジョブマップと比較定義を定義する](適用構成業務/適用構成定義フロー/クロスチェックのジョブマップと比較定義を定義する/spec.md) | 0 | 無 | 20261110_153000_feedback_impl_feedback_dcd8234d |
-| 適用構成業務 | 適用構成定義フロー | [切り替えた運用モードで業務ジョブを実行する](適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/spec.md) | 0 | 無 | 20261116_021000_feedback_standard_runner_job_map_location |
+| 適用構成業務 | 適用構成定義フロー | [切り替えた運用モードで業務ジョブを実行する](適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/spec.md) | 0 | 無 | 20270101_170000_feedback_impl_feedback_f0147a84 |
 
 ## BUC 仕様
 
@@ -73,5 +73,5 @@
 - [spec-event.yaml](spec-event.yaml) / [spec-event.md](spec-event.md): イベントメタデータ(UC 一覧・横断仕様サマリー・レビュー履歴)
 - [_inference.md](_inference.md): 分析根拠(UC ツリー・UC-ティアマッピング・確認推奨項目)
 - [_inputs-digest.md](_inputs-digest.md): arch / nfr の入力ダイジェスト
-- [decisions/](decisions/): 設計判断記録(spec-decision-001〜048)
+- [decisions/](decisions/): 設計判断記録(spec-decision-001〜050)
 - [source.txt](source.txt): トリガー・入力の正本

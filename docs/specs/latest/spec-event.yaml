@@ -1,14 +1,14 @@
 version: "1.0"
-event_id: "20261216_032000_feedback_restart_same_run_execution_target"
-created_at: "2026-12-16T03:20:00Z"
-source: "Spec 差分更新(design 無しモード。2026-12-16 の利用者決定(案 A)の反映。動き・操作・結果・受入基準は変えず、文章で明記するだけ)。同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で動き、保存済みの execution-spec.json の自 slot の節は使わず変えもしないこと、再起動の前にジョブマップを変更していると保存済みの節と実際に動かした実行先が食い違いうることを、CLI 契約 runner IF の idempotency と UC「execution-spec.json を確定保存する」の spec.md(概要・分岐条件「実行設定の確定条件」)/ tier-facade.md(クラッシュ耐性・ビジネスルール)に書いた。反証レビューの指摘で、実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget を使う(保存済みの節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足した(spec-decision-048)。既存のシナリオの When / Then、シナリオ名、受入基準(USDM)、RDRA は変えない。元の方針資料(しくみ)との照合: 方針の「リラン時の正本」は background-rerun.sh が新しい run_id で execution-spec.json から復元起動する経路を指し、同じ run_id の通常起動の再起動はリランに当たらない。保存済みの節を上書きしないので「job map を変更しても実行済み・リラン対象の設定を上書きしない」と食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: specs:20261216_015000_feedback_impl_feedback_5ebe8db7"
+event_id: "20270101_170000_feedback_impl_feedback_f0147a84"
+created_at: "2027-01-01T17:00:00Z"
+source: "Spec 差分更新(design 無しモード。2026-12-19 の利用者決定 2 件の反映。文面だけを直し、実装の動きは変えない)。(1) foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは、標準エラーへ error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6、という中継の機能の仕様に、CLI 契約(facade.sh の stderr・終了コード 6・共通規則 runner_result_incomplete・終了コードの共通規約・エラーの書式)、出力規約、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md、中継の機能の _api-summary.yaml、UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md をそろえた。3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない(spec-decision-049)。(2) UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に RUNNING を期待しない書き方(遷移で書く、または状態を条件から外す)に直した(spec-decision-050)。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md は変えない。元の方針資料(しくみ・利用イメージ)との照合: 2 件とも方針に記載の無い場面で、食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location"
 design_available: false
-previous_event_ref: "20261216_015000_feedback_impl_feedback_5ebe8db7"
+previous_event_ref: "20261216_032000_feedback_restart_same_run_execution_target"
 feedback_request:
-  feedback_request_id: "20261216_restart_same_run_execution_target"
-  input_sha256: "901e3d465e13a422e674a70576adcc20eef79dc765b6e733ab081587b93967a4"
-  request_ids: ["CR-5ebe8db7-003"]
-  work_unit_ids: ["CR-5ebe8db7-003#1"]
+  feedback_request_id: "20261219_162815_impl_feedback_f0147a84"
+  input_sha256: "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b"
+  request_ids: ["CR-f0147a84-001","CR-f0147a84-002"]
+  work_unit_ids: ["CR-f0147a84-001#1","CR-f0147a84-002#1"]
 
 use_cases:
   - business: "クロスチェック業務"
@@ -1104,11 +1104,19 @@ stats:
   bucs: 8
 
 review:
-  method: "差分更新(2026-12-16 の利用者決定(案 A): 同じ run_id の通常起動の再起動で実装を動かす実行先を、いまの動きのまま明記する)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・CLI 契約 runner IF の idempotency と保存の入口の example・実装を起動する UC の記述・元の方針資料・確定済みの利用者決定を読み、追加した文言が 1 つの意味に読めるか・他の箇所に保存済みの節を使うと読める記述が残っていないか・既存の規則と食い違わないか・操作と結果が変わっていないかを照合した。修正はオーケストレータが行い、機械検証を再実行した"
+  method: "差分更新(2026-12-19 の利用者決定 2 件: 結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 の条件を中継の機能の仕様にそろえる、起動の機能のシナリオ 5 件で facade.sh の終了後に RUNNING を期待しない)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・完了条件・既存の規則・元の方針資料を照合した。修正はオーケストレータが行い、機械検証を再実行した"
   rounds: 2
   converged: true
-  final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: major 1 / minor 2(すべて fixed。実装を起動する UC の図の文言、同 tier の冪等性の参照、再起動の条件を started-at.txt の有無によらない形に)。round 2: round 1 の 3 件の解消を確認、新規 minor 1(変更内容の説明の条件の書き方。fixed)"
+  final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: minor 1(CLI 契約の終了コードの共通規約への反映漏れ。fixed)。round 2: round 1 の指摘の解消を確認、新規 minor 1(中継の機能の _api-summary.yaml の標準エラーの説明の時点の限定。fixed)"
   history:
+    - round: 1
+      event: "20270101_170000_feedback_impl_feedback_f0147a84"
+      findings: "minor 1(R-1。fixed)"
+      resolution: "_review/round-1.yaml の resolved"
+    - round: 2
+      event: "20270101_170000_feedback_impl_feedback_f0147a84"
+      findings: "minor 1(R-2。fixed)"
+      resolution: "_review/round-2.yaml の resolved(blocker 0 / 未解決 major 0 で収束)"
     - round: 1
       event: "20261216_032000_feedback_restart_same_run_execution_target"
       findings: "major 1 / minor 2(R-1〜R-3。すべて fixed)"

@@ -54,3 +54,5 @@
 | 46 | [シナリオ「既存の節は上書きしない」の前提に、Runner Result がまだ公開されていないことを書き足す](../../specs/events/20261216_015000_feedback_impl_feedback_5ebe8db7/decisions/spec-decision-046.yaml) | approved |
 | 47 | [SSH 接続失敗と速報クロスチェックの場面の前提を、ジョブマップの列と起動の約束で表せる形に直す](../../specs/events/20261216_015000_feedback_impl_feedback_5ebe8db7/decisions/spec-decision-047.yaml) | approved |
 | 48 | [同じ run_id の通常起動の再起動では、実装をそのときのジョブマップの解決結果で動かし、保存済みの節は使わず変えないことを明記する](../../specs/events/20261216_032000_feedback_restart_same_run_execution_target/decisions/spec-decision-048.yaml) | approved |
+| 49 | [結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 の条件を、中継の機能の仕様にそろえる](../../specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-049.yaml) | approved |
+| 50 | [runner を起動する機能のシナリオで、facade.sh の終了後に並行稼働実行が RUNNING であることを期待しない](../../specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-050.yaml) | approved |

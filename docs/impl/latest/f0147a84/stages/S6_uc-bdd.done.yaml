@@ -1,0 +1,100 @@
+stage: S6
+uc_id: f0147a84
+manifest_sha256: 2cdf02d250a2d3ef52de44e52a78989590a71ae097d3c7fc7d7381897146a96b
+manifest_projection: v2
+result: pass
+rerun: true
+rerun_reason: '仕様への要望の反映後のやり直し。前の機能のシナリオの Then の文面が変わった(facade.sh の終了後に status=RUNNING を期待しない書き方)'
+branch_slug: relay-foreground-slot-result
+tiers:
+- tier-facade
+tier_impl_attempt: 1
+source: 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md#E2E完了条件(BDD)'
+feature: features/uc/relay-foreground-slot-result.feature
+feature_changed: false
+steps:
+- features/uc/steps/relay-foreground-slot-result.steps.js
+- features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+- features/uc/steps/support/facade-harness.js
+steps_changed: true
+changed_files:
+- features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+- features/uc/steps/support/facade-harness.js
+tier_impl_changed: false
+target_feature_run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc/relay-foreground-slot-result.feature
+  exit_code: 0
+  summary: '7 scenarios (7 passed), 49 steps (49 passed)'
+  scenarios_total: 7
+  scenarios_passed: 7
+  scenarios_skipped: 0
+  scenarios_failed: 0
+prior_feature_run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc/select-slot-mode-and-launch-runners.feature
+  exit_code: 0
+  summary: '19 scenarios (19 passed), 169 steps (169 passed)'
+run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc
+  exit_code: 0
+  summary: '131 scenarios (130 passed, 1 skipped), 993 steps (992 passed, 1 skipped)'
+  scenarios_total: 131
+  scenarios_passed: 130
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  runs: 1
+dry_run:
+  command: npx cucumber-js --config cucumber.cjs features/uc --dry-run --format usage-json
+  exit_code: 0
+  step_definitions: 495
+  unused_steps: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+prior_feature_steps_changed:
+- file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+  step: 'parallel_runs に run_id の行が job_id=JOB001 parameters=["20260830","full"] で存在する'
+  feature_location: features/uc/select-slot-mode-and-launch-runners.feature:14
+  change: '未実装の足場を実装した。行が 1 件で run_id と job_id が一致し、parameters が ["20260830","full"] であることを見る。status は見ない'
+  reason: '仕様の Then の文面が変わった'
+- file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+  step: 'parallel_runs に run_id の行が status=RUNNING job_id=JOB001 parameters=["20260830","full"] で存在する'
+  change: '削除した'
+  reason: 'どの feature からも使われなくなった古い文面'
+- file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+  step: 'parallel_runs に run_id の行が status=RUNNING で存在する'
+  change: '削除した'
+  reason: 'どの feature からも使われなくなった古い文面'
+- file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+  step: 'parallel_runs に status=STARTED の行が INSERT された後に status=RUNNING へ更新される'
+  feature_location: features/uc/select-slot-mode-and-launch-runners.feature:13
+  change: '判定は管理 DB の側の履歴 3 件(INSERT STARTED、UPDATE RUNNING、UPDATE COMPLETED)の比較だけにした。補助 assertRunningThenCompleted の呼び出しを外し、コメントを直した'
+  reason: '履歴の比較が遷移と終了後の状態の両方を含むため、補助の判定は重複していた'
+harness_changed:
+- file: features/uc/steps/support/facade-harness.js
+  change: '補助 assertRunningThenCompleted と、古い文面(終了後に status=RUNNING)を説明するコメントを削除した'
+  reason: '使う step が無くなった'
+reinterpretations_ref: 'docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md の 2. と 5.'
+reinterpretations_note: '前回のまま。この段で変えた読み替えは無い'
+injections:
+- what: '参照名 mgmt-db を一時の pg_service.conf で一時 PostgreSQL に結び付ける(既存の補助のまま)'
+  ref: '前提 A-001。docs/impl/latest/09730858/stages/attempt-3/S4_tier-impl.tier-facade.assumptions.yaml'
+injections_note: 'この段で新しく足した注入は無い。前提の新規抽出なし'
+skipped_scenarios:
+- scenario: 'RAPID_CROSSCHECK_MODE=foreground でも background と同じく slot_executions を更新し完了通知を送る(SPEC-005-04)'
+  location: features/uc/execute-implementation-and-publish-runner-result.feature:65
+  reason: 'この機能のシナリオではない。前の機能 5ebe8db7 の段から保留のままで、完了通知の送信は機能 71e88789 の担当'
+skipped_note: 'この機能の 7 件に保留は無い'
+spec_mismatch:
+  tier_impl_vs_spec: none
+  note: 'tier-facade の実装と、この機能の仕様の食い違いは見つかっていない'
+not_added: '時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない'
+not_verified:
+- 'Linux での実行(実行したのは macOS だけ)'
+issues: []
+issues_note: '新規起票なし'
+completed_at: '2027-01-01T17:45:00+09:00'
+completed_by: dist-impl-implement@0.15.1

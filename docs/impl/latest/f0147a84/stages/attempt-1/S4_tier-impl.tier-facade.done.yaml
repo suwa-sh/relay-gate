@@ -1,0 +1,77 @@
+stage: "S4"
+tier: "tier-facade"
+attempt: 1
+uc_id: "f0147a84"
+manifest_sha256: "2cdf02d250a2d3ef52de44e52a78989590a71ae097d3c7fc7d7381897146a96b"
+manifest_projection: v2
+result: pass
+rerun: true
+rerun_reason: "仕様の反映(specs event 20270101_170000_feedback_impl_feedback_f0147a84)後のやり直し。同じ attempt 1"
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_details:
+  format:
+    command: "shfmt -d ."
+    exit_code: 0
+  lint:
+    command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+    exit_code: 0
+  tdd:
+    command: "bats -r test"
+    exit_code: 0
+    tests: 946
+    passed: 946
+    added: 0
+  bdd_tier:
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 0
+    scenarios: 202
+    passed: 202
+    steps: 1889
+    steps_passed: 1889
+    skipped: 0
+assumptions:
+  path: "attempt-1/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 13
+  by_category:
+    input_validation: 2
+    data_format: 4
+    error_handling: 5
+    persistence: 1
+    performance: 1
+    security: 0
+  sha256: "cbad3ba47fefefcac3c20c8349a979bf93c4421facf126675dd8dd42d8678b0e"
+  extraction:
+    candidate_count: 21
+    excluded_as_explicit: 8
+    recorded_count: 13
+spec_conformance_review:
+  result: no_src_change_needed
+  facade_src_changed: false
+  unit_tests_changed: false
+  compared:
+    - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml(終了コード 6 の条件、stderr の共通規約、runner_result_incomplete、commands の facade.sh の stderr / exit_codes)"
+    - "docs/specs/latest/_cross-cutting/ux-ui/ui-design.md(適用範囲と適用外、終了コードの表、メッセージ表現規約の『成果物の場所』)"
+    - "この機能の _api-summary.yaml(stderr / exit_codes の文面)"
+  findings:
+    - "3 ファイルがそろわないとき、何も中継せず、標準エラーに error 行と artifact_dir 行の 2 行だけを出して終了コード 6 で返す。実装(usecase/relay_foreground_result.sh)と単体テスト(relay_foreground_result.bats / facade_relay.bats / facade_launch.bats)は新しい文面どおり"
+    - "そろわない条件(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)の 3 つとも repository/runner_result_repo.sh が判定している"
+    - "3 ファイルがそろっていれば、標準エラーには stderr.log の内容だけが出る(cat 自身のエラーは捨て、中継中の失敗と管理 DB の UPDATE 失敗は実行ログだけ)"
+    - "error 行は 1 回だけで、hint 行は出さない"
+changed_files:
+  - file: "facade/features/steps/select-slot-mode-and-launch-runners.steps.js"
+    change: "新しい文面の Then 3 件を実装した(parallel_runs の行の有無と job_id / parameters、rapid_runs の completion_status だけを見る。status は見ない)。古い文面(status=RUNNING)の Then 3 件、補助の STATUS_AFTER_RELAY / assertBecameRunning、古い文面を説明するコメントを削除した"
+unused_steps:
+  method: "cucumber の --dry-run --format usage で UNUSED を数えた"
+  count: 0
+issues_filed: []
+issues_note: "新しい issue は書いていない。以前の 2 件(標準エラーの文面、前の機能の RUNNING)が求めた内容は、今回の仕様の反映で解消している"
+observations:
+  - "時間を確かめるテスト、MB 級の入力を作るテストは書いていない"
+  - "ゲートは step 定義の最後の変更の後に実行した。bats と cucumber は直列に実行した。macOS の手元で実行し、PostgreSQL は既存の補助が起こす一時インスタンス"
+  - "UC 側(features/uc/)の未実装 step 1 件と古い step 2 件、features/uc/steps/support/facade-harness.js の古いコメントは次の段階の担当のため触っていない"
+completed_at: "2027-01-01T17:31:00+09:00"
+completed_by: "dist-impl-implement@0.15.1"

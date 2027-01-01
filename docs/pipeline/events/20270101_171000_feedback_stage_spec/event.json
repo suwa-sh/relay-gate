@@ -1,0 +1,342 @@
+{
+  "event_id": "20270101_171000_feedback_stage_spec",
+  "type": "feedback_stage_completed",
+  "run_id": "feedback-20261219_162815_impl_feedback_f0147a84-20270101_165057-23757",
+  "attempt": 1,
+  "created_at": "2027-01-01T17:00:00Z",
+  "stage": "spec",
+  "direct_work_unit_ids": [
+    "CR-f0147a84-001#1",
+    "CR-f0147a84-002#1"
+  ],
+  "causal_work_unit_ids": [
+    "CR-f0147a84-001#1",
+    "CR-f0147a84-002#1"
+  ],
+  "work_unit_results": [
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "disposition": "applied",
+      "reason": "foreground の結果の 3 ファイルがそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは、中継をせず標準エラーへ error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6、という中継の機能の仕様に、CLI 契約(終了コードの共通規約・エラーの書式・共通規則 runner_result_incomplete・facade.sh の stderr と終了コード 6)、出力規約、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md をそろえた(2026-12-19 利用者決定)。横断検索で見つけた同じ趣旨の食い違いとして、中継の機能の _api-summary.yaml と UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md も直した。3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない。中継の機能の spec.md / tier-facade.md、実装の動き、USDM、RDRA は変えない。判断は spec-decision-049",
+      "artifact_refs": [
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/spec-event.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/_cross-cutting/api/cli-command-contract.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/_cross-cutting/ux-ui/ui-design.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/_api-summary.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/_api-summary.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/tier-facade.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-049.yaml"
+      ]
+    },
+    {
+      "work_unit_id": "CR-f0147a84-002#1",
+      "disposition": "applied",
+      "reason": "UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に並行稼働実行の行が RUNNING であることを期待しない書き方(STARTED から RUNNING への遷移で書く、または状態を条件から外す)に直した(2026-12-19 利用者決定)。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md、実装の動きは変えない。判断は spec-decision-050",
+      "artifact_refs": [
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/spec-event.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-050.yaml"
+      ]
+    }
+  ],
+  "reconciliation_results": [
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "status": "changed",
+      "reason": "foreground の結果の 3 ファイルがそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは、中継をせず標準エラーへ error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6、という中継の機能の仕様に、CLI 契約(終了コードの共通規約・エラーの書式・共通規則 runner_result_incomplete・facade.sh の stderr と終了コード 6)、出力規約、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md をそろえた(2026-12-19 利用者決定)。横断検索で見つけた同じ趣旨の食い違いとして、中継の機能の _api-summary.yaml と UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md も直した。3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない。中継の機能の spec.md / tier-facade.md、実装の動き、USDM、RDRA は変えない。判断は spec-decision-049",
+      "artifact_refs": [
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/spec-event.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/_cross-cutting/api/cli-command-contract.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/_cross-cutting/ux-ui/ui-design.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/_api-summary.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/_api-summary.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/tier-facade.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-049.yaml"
+      ]
+    },
+    {
+      "work_unit_id": "CR-f0147a84-002#1",
+      "status": "changed",
+      "reason": "UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に並行稼働実行の行が RUNNING であることを期待しない書き方(STARTED から RUNNING への遷移で書く、または状態を条件から外す)に直した(2026-12-19 利用者決定)。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md、実装の動きは変えない。判断は spec-decision-050",
+      "artifact_refs": [
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/spec-event.yaml",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md",
+        "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-050.yaml"
+      ]
+    }
+  ],
+  "work_unit_evidence_refs": [
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/spec-event.yaml",
+      "sha256": "a9be3dd48c2553dea8fed0861d6de6551c32f2b30a4e5f9d6e3ffa4fe2b488cf"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/_cross-cutting/api/cli-command-contract.yaml",
+      "sha256": "64266b0abe130b68188616dc301c87183c579bc968322ea7c15e1d613ae34f36"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/_cross-cutting/ux-ui/ui-design.md",
+      "sha256": "b3a191d37f63a30a6d1fff727b55b713761661e790d8332a238b5337ff51afe5"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml",
+      "sha256": "3b5e6d079f7f849bdacfffd38e10b3e7e39a117cc7cfce18b1642f6d4be8b897"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md",
+      "sha256": "40448dc25db0ce81965c6d541443681484c48c73ec03d8e0fb993765b927f865"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/_api-summary.yaml",
+      "sha256": "74798fa9db6af5451d49cd9aa0fb18b25eff9bb36bbdb5d5d2e94adf92b45908"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/_api-summary.yaml",
+      "sha256": "cef82fc35406f4f7c014819b69c3bae07bff32d3c49ef3fa3848590443c4638c"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/適用構成業務/適用構成定義フロー/切り替えた運用モードで業務ジョブを実行する/tier-facade.md",
+      "sha256": "36b01a2efaa4636f5718da17256fcbb0ed20001b5f219cae1dd15d00f18a5b3b"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-001#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-049.yaml",
+      "sha256": "aa342962d055e50b0d2e85908f98907b306885edcfba2800bc4f2ee7d656df0c"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-002#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/spec-event.yaml",
+      "sha256": "a9be3dd48c2553dea8fed0861d6de6551c32f2b30a4e5f9d6e3ffa4fe2b488cf"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-002#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md",
+      "sha256": "dd2ee61f5acd1d26da31fb37cf4907b443f7009da0ccfdd198a27d421d7b7b66"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-002#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md",
+      "sha256": "40448dc25db0ce81965c6d541443681484c48c73ec03d8e0fb993765b927f865"
+    },
+    {
+      "work_unit_id": "CR-f0147a84-002#1",
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/decisions/spec-decision-050.yaml",
+      "sha256": "82b28921264bbbdeb12466b7b8147e19b368129aed34f03b210150cc065e660e"
+    }
+  ],
+  "domain_event_refs": [
+    {
+      "path": "specs/events/20270101_170000_feedback_impl_feedback_f0147a84/spec-event.yaml",
+      "sha256": "a9be3dd48c2553dea8fed0861d6de6551c32f2b30a4e5f9d6e3ffa4fe2b488cf"
+    }
+  ],
+  "feedback_request": {
+    "feedback_request_id": "20261219_162815_impl_feedback_f0147a84",
+    "input_sha256": "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b",
+    "request_ids": [
+      "CR-f0147a84-001",
+      "CR-f0147a84-002"
+    ],
+    "work_unit_ids": [
+      "CR-f0147a84-001#1",
+      "CR-f0147a84-002#1"
+    ]
+  },
+  "post_execution_basis": {
+    "repository_head": "12b6ae4d0ee2e4175792c812c9c9734aee3fa012",
+    "latest_domain_event_ids": {
+      "requirements": {
+        "rdra/events": "20261116_013000_feedback_standard_runner_job_map_location",
+        "usdm/events": "20261116_013000_feedback_standard_runner_job_map_location"
+      },
+      "quality_attributes": {
+        "nfr/events": "20261116_014000_feedback_standard_runner_job_map_location"
+      },
+      "architecture": {
+        "arch/events": "20261116_015000_feedback_standard_runner_job_map_location"
+      },
+      "infrastructure": {
+        "infra/events": "20261116_020000_feedback_standard_runner_job_map_location"
+      },
+      "design_system": {
+        "design/events": null
+      },
+      "spec": {
+        "specs/events": "20270101_170000_feedback_impl_feedback_f0147a84"
+      },
+      "spec_stories": {
+        "design/events": null
+      }
+    },
+    "domain_event_root_snapshots": {
+      "rdra/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "758385a692477c72fdb910828f0f3328da65ea659a5fa76f707933c162707dec",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "a0ccc8f89943b0a769be8be672e1d3cf43c2f3c32a6503a5ef8c801ca22fd9f2"
+      },
+      "usdm/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "1282000f4877536f1163b9adadaa58a8f8cb406f48a7dc741d2853befc0e2775",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "c85fad1166d8725ddf2aa4e1e74932c12fe26eb2420c0f2c1470e97f92f84e7b"
+      },
+      "nfr/events": {
+        "head_event_id": "20261116_014000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "38bb0ee2349828c8a850f4ed85a3f2813526c9c060be368ca21c245e4c1c0cf1",
+        "event_ids": [
+          "20260830_183726_initial_nfr",
+          "20260905_085000_feedback_todo_resolution",
+          "20260907_013000_feedback_todo_followup",
+          "20260907_120000_feedback_abort_consistency",
+          "20260908_013000_feedback_slot_status_wording",
+          "20260921_090000_feedback_impl_feedback_eff24f55",
+          "20261010_201000_feedback_impl_feedback_dcd8234d",
+          "20261101_102000_feedback_impl_feedback_dcd8234d",
+          "20261101_122000_feedback_mail_removal_housekeeping",
+          "20261103_082000_feedback_housekeeping_followups",
+          "20261103_132000_feedback_housekeeping_db_required",
+          "20261115_135000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_014000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "d1aa1df52c9e9d9e880d9b9849c6c10f2532c657565f70af8da17be7065693b2",
+        "latest_tree_sha256": "12490438310ace0b863320236a1aae4659b2f7f60aaf92cbb84bb57b3805d572"
+      },
+      "arch/events": {
+        "head_event_id": "20261116_015000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "0480eec377d4e5171de7f2c280f379eec0d8535ab0b1cbbffbb4dc288f314ab7",
+        "event_ids": [
+          "20260830_184457_initial_arch",
+          "20260830_202427_arch_infra_feedback_20260830_190412_infra_product_design",
+          "20260905_091000_feedback_todo_resolution",
+          "20260907_015000_feedback_todo_followup",
+          "20260907_122000_feedback_abort_consistency",
+          "20260908_015000_feedback_slot_status_wording",
+          "20260921_092000_feedback_impl_feedback_eff24f55",
+          "20261010_202000_feedback_impl_feedback_dcd8234d",
+          "20261101_103000_feedback_impl_feedback_dcd8234d",
+          "20261101_123000_feedback_mail_removal_housekeeping",
+          "20261103_083000_feedback_housekeeping_followups",
+          "20261103_133000_feedback_housekeeping_db_required",
+          "20261115_140000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_015000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "a1c8751a87e69b96af7148ec69704a5989b317882662b86ba02b5411f0c8104f",
+        "latest_tree_sha256": "d60f3ea6cc61bdede57012574e0abe7c18b91176381d2305d1720e8630d0f892"
+      },
+      "infra/events": {
+        "head_event_id": "20261116_020000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "093f75bf0de2b6bf432bccd8cdf7cbdb002d7eaa85880c2be290d38c8fbff5e9",
+        "event_ids": [
+          "20260830_190412_infra_product_design",
+          "20260905_093000_feedback_todo_resolution",
+          "20260907_021000_feedback_todo_followup",
+          "20260907_124000_feedback_abort_consistency",
+          "20260908_021000_feedback_slot_status_wording",
+          "20260921_094000_feedback_impl_feedback_eff24f55",
+          "20261010_203000_feedback_impl_feedback_dcd8234d",
+          "20261101_104000_feedback_impl_feedback_dcd8234d",
+          "20261101_124000_feedback_mail_removal_housekeeping",
+          "20261103_084000_feedback_housekeeping_followups",
+          "20261103_134000_feedback_housekeeping_db_required",
+          "20261104_091000_feedback_external_review_fixes",
+          "20261104_101000_feedback_rapid_env_deploy_check",
+          "20261105_091000_feedback_final_env_per_segment",
+          "20261105_111000_feedback_single_management_db",
+          "20261115_141000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_020000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "b89c15113e8ee255c81265f99e8a49d0d68b4582ba29da67e0c5b8e6a4387725",
+        "latest_tree_sha256": "4fecf467480b70fb9074010cc475dc5e9275ab6fc71a422ce203e93ae5e4ebd6"
+      },
+      "design/events": {
+        "head_event_id": null,
+        "head_event_sha256": null,
+        "event_ids": [],
+        "event_set_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "latest_tree_sha256": null
+      },
+      "specs/events": {
+        "head_event_id": "20270101_170000_feedback_impl_feedback_f0147a84",
+        "head_event_sha256": "b460a6d46c947f269d32e5032161cf723ff1132f89c4824d8a686c3fb6519500",
+        "event_ids": [
+          "20260830_202851_spec_generation",
+          "20260905_100000_feedback_todo_resolution",
+          "20260907_024000_feedback_todo_followup",
+          "20260907_131000_feedback_abort_consistency",
+          "20260908_024000_feedback_slot_status_wording",
+          "20260908_062000_feedback_spec_machine_readable",
+          "20260917_050000_feedback_impl_feedback_fd678b04",
+          "20260917_100000_feedback_impl_feedback_fd678b04_cycle2",
+          "20260921_100000_feedback_impl_feedback_eff24f55",
+          "20260923_112000_feedback_impl_feedback_eff24f55_cycle2",
+          "20261010_204000_feedback_impl_feedback_dcd8234d",
+          "20261027_055000_feedback_impl_feedback_dcd8234d",
+          "20261101_105000_feedback_impl_feedback_dcd8234d",
+          "20261101_125000_feedback_mail_removal_housekeeping",
+          "20261103_085000_feedback_housekeeping_followups",
+          "20261103_135000_feedback_housekeeping_db_required",
+          "20261103_151000_feedback_env_duplicate_key",
+          "20261104_092000_feedback_external_review_fixes",
+          "20261104_102000_feedback_rapid_env_deploy_check",
+          "20261105_092000_feedback_external_review_round2",
+          "20261105_112000_feedback_single_management_db",
+          "20261110_153000_feedback_impl_feedback_dcd8234d",
+          "20261115_142000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261115_164000_feedback_runner_relative_path",
+          "20261116_010000_feedback_impl_feedback_fd678b04_cycle4",
+          "20261116_021000_feedback_standard_runner_job_map_location",
+          "20261123_201000_feedback_impl_feedback_7c41c7cd",
+          "20261215_131000_feedback_impl_feedback_43850d68",
+          "20261216_015000_feedback_impl_feedback_5ebe8db7",
+          "20261216_032000_feedback_restart_same_run_execution_target",
+          "20270101_170000_feedback_impl_feedback_f0147a84"
+        ],
+        "event_set_sha256": "f684fe7d9413bb2913d19660ce28cda199e35cc7df580a5b0e799c954fb2a6e2",
+        "latest_tree_sha256": "1c904b072191b93e52c550aee69be8486e3b424cb916de62e9baaf6574256c7f"
+      }
+    }
+  }
+}

@@ -4,8 +4,9 @@
 # 仕様: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md
 #       「コマンド契約」(引数・オプション)「出力契約」/ _cross-cutting/api/cli-command-contract.yaml commands の facade.sh
 #       (option_placement: オプションは JOB_ID より前にだけ置ける。JOB_ID 以降はすべて PARAM として runner へ渡す)
+#       foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md「出力契約」(中継の段。launch_slots に続けて実行する)
 # 終了コード: foreground の exitcode.txt の値 / 2 入力・設定の検証エラー / 6 実行エラー(1 は set -e の予期しない終了として区別する)
-# stdout: facade 自身は出力しない(--help を除く)
+# stdout: facade 自身は出力しない(--help を除く)。foreground の stdout.log / stderr.log を無加工で中継する
 # 引数の検証エラーは usecase の launch_slots_reject_arguments で stderr と実行ログ(run_id 未確定の `-`)に出す
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -56,6 +57,14 @@ source "$FACADE_SRC_DIR/usecase/validate_feature_flag.sh"
 source "$FACADE_SRC_DIR/usecase/validate_rapid_crosscheck.sh"
 # shellcheck source=../usecase/launch_slots.sh
 source "$FACADE_SRC_DIR/usecase/launch_slots.sh"
+# shellcheck source=../domain/parallel_run.sh
+source "$FACADE_SRC_DIR/domain/parallel_run.sh"
+# shellcheck source=../repository/runner_result_repo.sh
+source "$FACADE_SRC_DIR/repository/runner_result_repo.sh"
+# shellcheck source=scheduler_response.sh
+source "$FACADE_SRC_DIR/presentation/scheduler_response.sh"
+# shellcheck source=../usecase/relay_foreground_result.sh
+source "$FACADE_SRC_DIR/usecase/relay_foreground_result.sh"
 
 facade_usage() {
   cat <<USAGE
@@ -108,7 +117,9 @@ facade_main() {
     return "$LAUNCH_SLOTS_EXIT_VALIDATION_ERROR"
   fi
 
-  launch_slots "$verbose" "$@"
+  launch_slots "$verbose" "$@" || return $?
+  relay_foreground_result "$LAUNCH_SLOTS_RUN_ID" "$SLOT_LAUNCH_PLAN_FOREGROUND" "$LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR" \
+    "$RAPID_CROSSCHECK_MODE" "$LAUNCH_SLOTS_CONN_REF"
 }
 
 facade_status=0

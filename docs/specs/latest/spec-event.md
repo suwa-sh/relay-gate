@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20261216_032000_feedback_restart_same_run_execution_target |
-| Created At | 2026-12-16T03:20:00Z |
-| Source | Spec 差分更新(design 無しモード。2026-12-16 の利用者決定(案 A)の反映。動き・操作・結果・受入基準は変えず、文章で明記するだけ)。同じ run_id / role の通常起動の再起動(exitcode.txt も aborted.txt も無い。started-at.txt があるかどうかによらない)では、実装はそのときのジョブマップから解決した実行先(EXECUTION_TARGET_*)で動き、保存済みの execution-spec.json の自 slot の節は使わず変えもしないこと、再起動の前にジョブマップを変更していると保存済みの節と実際に動かした実行先が食い違いうることを、CLI 契約 runner IF の idempotency と UC「execution-spec.json を確定保存する」の spec.md(概要・分岐条件「実行設定の確定条件」)/ tier-facade.md(クラッシュ耐性・ビジネスルール)に書いた。反証レビューの指摘で、実装を起動する UC「実装スクリプトを実行して Runner Result を出力する」の spec.md のシーケンス図の通常起動の分岐を「前 UC で解決した ExecutionTarget を使う(保存済みの節は読まない)」に直し、tier-facade.md の冪等性に CLI 契約への参照を足した(spec-decision-048)。既存のシナリオの When / Then、シナリオ名、受入基準(USDM)、RDRA は変えない。元の方針資料(しくみ)との照合: 方針の「リラン時の正本」は background-rerun.sh が新しい run_id で execution-spec.json から復元起動する経路を指し、同じ run_id の通常起動の再起動はリランに当たらない。保存済みの節を上書きしないので「job map を変更しても実行済み・リラン対象の設定を上書きしない」と食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: specs:20261216_015000_feedback_impl_feedback_5ebe8db7 |
+| Event ID | 20270101_170000_feedback_impl_feedback_f0147a84 |
+| Created At | 2027-01-01T17:00:00Z |
+| Source | Spec 差分更新(design 無しモード。2026-12-19 の利用者決定 2 件の反映。文面だけを直し、実装の動きは変えない)。(1) foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは、標準エラーへ error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6、という中継の機能の仕様に、CLI 契約(facade.sh の stderr・終了コード 6・共通規則 runner_result_incomplete・終了コードの共通規約・エラーの書式)、出力規約、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md、中継の機能の _api-summary.yaml、UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md をそろえた。3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない(spec-decision-049)。(2) UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に RUNNING を期待しない書き方(遷移で書く、または状態を条件から外す)に直した(spec-decision-050)。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md は変えない。元の方針資料(しくみ・利用イメージ)との照合: 2 件とも方針に記載の無い場面で、食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location |
 | UC 総数 | 34 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |

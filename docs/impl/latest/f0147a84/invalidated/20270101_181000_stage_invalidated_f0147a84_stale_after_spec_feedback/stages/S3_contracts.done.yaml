@@ -1,0 +1,15 @@
+stage: S3
+uc_id: f0147a84
+manifest_sha256: 2c172e9ba376b3588d2eba97d83c097e8ae969546068acf7fc2cca71d024a88d
+manifest_projection: v2
+result: pass
+contracts_verified:
+- id: management-db
+  type: rdb-schema
+  result: pass
+  lock_fresh: true
+  input_sha256: bbe77902949f155ada1a352661e41cc16409fa58b4076cde648cb028b5de11ac
+  uc_scope_check: pass
+  detail: '_model-summary.yaml tables: parallel_runs UPDATE (status, completed_at; where run_id, status). all columns exist in the source and the table is in the contract scope'
+completed_at: '2026-12-19T15:56:00+09:00'
+completed_by: dist-impl-run@0.15.0

@@ -1,0 +1,162 @@
+stage: S8
+uc_id: "f0147a84"
+manifest_sha256: "2c172e9ba376b3588d2eba97d83c097e8ae969546068acf7fc2cca71d024a88d"
+manifest_projection: v2
+mode: initial
+result: pass
+tier_impl_attempt: 1
+policy:
+  source: "CLAUDE.md「方針の正本」と利用者の方針"
+  summary: "要望は元の方針資料 2 ファイルと照合して決める。読み手を誤らせる仕様同士の食い違いは今回の下書きに入れる。実装が機能の仕様どおりに動き、読み替えの形が決まっている枝葉の文言は記録に留める。性能・作為的な入力の指摘は要望にしない。利用者が却下していない前提は要望にしない"
+inputs:
+  issues_dir: "docs/impl/latest/f0147a84/issues/"
+  findings:
+    - "docs/impl/latest/f0147a84/stages/attempt-1/S5_verify.tier-facade.findings.yaml"
+  ui_review_findings: []
+  assumptions: "docs/impl/latest/f0147a84/stages/attempt-1/S4_tier-impl.tier-facade.assumptions.yaml"
+  s1_done: "docs/impl/latest/f0147a84/stages/S1_uc-init.done.yaml"
+  s4_done: "docs/impl/latest/f0147a84/stages/attempt-1/S4_tier-impl.tier-facade.done.yaml"
+  s5_done: "docs/impl/latest/f0147a84/stages/attempt-1/S5_verify.tier-facade.done.yaml"
+  s6_done: "docs/impl/latest/f0147a84/stages/S6_uc-bdd.done.yaml"
+  s7_done: "docs/impl/latest/f0147a84/stages/S7_atdd.done.yaml"
+  review_notes: null
+  review_notes_note: "review/review-notes.md はまだ無い。前提への人の判断は 0 件"
+  original_policy_docs_checked:
+    - "tmp/RelayGateのしくみ.md"
+    - "tmp/RelayGateの利用イメージ.md"
+  specs_checked:
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/_api-summary.yaml"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml"
+    - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml"
+    - "docs/specs/latest/_cross-cutting/ux-ui/ui-design.md"
+resolution:
+  issues:
+    - path: "docs/impl/latest/f0147a84/issues/20261219_170000_incomplete-result-stderr-wording.md"
+      verdict: requested
+      origin: spec
+      request_id: CR-f0147a84-001
+      evidence: "中継の機能の tier-facade.md と spec.md は、結果がそろわないとき標準エラーに 2 行を出すと定める。cli-command-contract.yaml の facade.sh の stderr は「foreground 起動後は stderr を汚さない」、前の機能の _api-summary.yaml にも同じ文面がある。ui-design.md のエラーの書式に artifact_dir の行が無い。契約の終了コード 6 の条件に stdout.log・stderr.log が読めない場合が無い。前の機能の実装は契約の文面に従い何も出していなかった"
+      policy_docs: "そろわないときの振る舞いは方針資料に記載なし。「可能な限り 3 ファイルを出力」はそろわない場合を前提にしており、どちらの文面も方針資料と矛盾しない"
+    - path: "docs/impl/latest/f0147a84/issues/20261219_171500_prior-feature-running-status.md"
+      verdict: requested
+      origin: spec
+      request_id: CR-f0147a84-002
+      evidence: "前の機能の spec.md のシナリオ 2 件と tier-facade.md のシナリオ 3 件が、facade.sh の実行後に parallel_runs の行は status=RUNNING と書く。今回の機能の spec.md の状態遷移と cli-command-contract.yaml の状態の一覧は、中継の後に COMPLETED と定める。テストは文言を変えず判定を COMPLETED に直している"
+      policy_docs: "方針資料は parallel_run の状態の値と変わる時点を定めていない。起動、待機、中継を 1 回の実行とする順序と矛盾しない方向へ直す"
+    - path: "docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md"
+      verdict: record_only
+      origin: record
+      evidence: "機能をまたぐシナリオの一覧と読み替えの記録。要望の候補 3 点(1 MB、秒数、シナリオ名と前提のずれ)は not_requested_candidates のとおり要望にしない。問い 2 件は推奨案で決まり、テストは合格している"
+  findings:
+    attempt_1:
+      blocker: 0
+      major: 0
+      minor: 14
+      verdict: "findings 起因の要望なし。13 件は前提の確認記録(spec_absent 12 / consistent 1)、1 件は実装起因の軽微な指摘(F-001。改行なしの exitcode.txt に NUL が 1 バイト混ざる作為的な入力)"
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+classification:
+  spec_origin: 2
+  implementation_origin: 1
+  environment_origin: 1
+  record_only: 7
+  note: "仕様起因 = 要望 2 件。実装起因 = F-001。環境起因 = Linux で未実行。記録のみ = 1 MB の文面、秒数の文面、シナリオ名と前提のずれ、外部の責務を含む受入シナリオの文面、テストでの前提の作り方、速報の失敗の一時的な前提づくり、前提 13 件"
+not_requested_candidates:
+  - key: size_in_binary_scenario
+    summary: "ティア単位のシナリオ「バイナリを含む stdout.log を変換しない」の「1 MB のデータ」"
+    related_assumptions: [A-012]
+    reason: "方針資料に量の記載が無く、戻す先の文面が無い。シナリオの意図(変換しない)は方針資料の「3 ファイルを中継する」と一致し、256 バイトのデータで同じことを確かめた。量の読み替えは前の機能から同じ扱いで、読み手を誤らせない"
+  - key: seconds_in_no_wait_scenario
+    summary: "シナリオ「background の完了を待たずに応答する」の「5 秒 / 600 秒 / 10 秒以内」"
+    related_assumptions: []
+    reason: "方針資料に秒数の記載が無い。方針資料が定めるのは「foreground の PID だけを待機する」ことで、シナリオの意図と一致する。応答時点で background が生きていることで確かめた。時間は測らない決まりで、秒数は実行中の状態を指す書き方として読む扱いが続いている"
+  - key: rapid_failure_scenario_name
+    summary: "シナリオ「速報クロスチェックが失敗しても応答は変わらない」の名前と前提(green が終了コード 1)のずれ"
+    related_assumptions: []
+    reason: "実装は速報の結果を読まず、機能の仕様どおりに動く。速報比較が失敗した状態は受入テスト 2 件で確かめている。方針資料の受入条件を満たしており、実装やテストを誤る余地が小さい枝葉の文言"
+  - key: external_responsibility_wording
+    summary: "受入シナリオの「実行日時の履歴はジョブスケジューラが保持する」「ジョブスケジューラの実行履歴」「任意のスクリプト」"
+    related_assumptions: []
+    reason: "外部の責務、またはまだ無いスクリプトを含む文面。方針資料の受入条件と合っており誤りではない。relay-gate の側で判定できる部分を判定した"
+  - key: minor_spec_absent_assumptions
+    summary: "仕様に記載なし・矛盾なしの細部の前提 12 件と、仕様の復唱 1 件"
+    related_assumptions: [A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013]
+    reason: "重要な前提は 0 件。利用者が却下していない前提は要望にしない。枝葉は推奨案で進める方針"
+  - key: nul_byte_in_exitcode
+    summary: "改行なしの exitcode.txt に NUL が 1 バイト混ざると数値として受け取る(F-001)"
+    related_assumptions: [A-009]
+    reason: "実装起因の軽微な指摘。標準の runner が作らない作為的な入力で、仕様の問題ではない"
+  - key: rapid_failure_injection
+    summary: "速報クロスチェックの失敗を前提にする受入テスト 2 件の、管理 DB の書き換え"
+    related_assumptions: []
+    reason: "速報クロスチェックの機能がまだ無いための前提づくり。その機能ができたら外して通し直す"
+assumptions_summary:
+  count: 13
+  consistent: 1
+  spec_absent: 12
+  contradicts: 0
+  unlisted: 0
+  major: 0
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+  human_decisions: 0
+  handling: "要望にせず as-built の事実として記録した(feedback/as-built-summary.md 第 4 節)"
+  assumptions_sha256: "9c1aa4ec736877c84de23b12afe3e726fbe71aa7ed124e06712f8451c4792540"
+  assumption_verdicts_sha256: "7dd751a05f9f4ab997c238d63d01f71b237d47d60c34b7ce68eec8623b6cf5df"
+  sha256_note: "検証の完了記録からの転記(再計算していない)"
+test_results:
+  tdd: "946 tests, all ok"
+  bdd_tier: "202 scenarios (202 passed)"
+  uc_bdd_target: "7 scenarios (7 passed)"
+  uc_bdd: "131 scenarios (130 passed, 1 skipped)"
+  atdd: "10 scenarios (10 passed)"
+  atdd_regression: "64 scenarios (63 passed, 1 skipped)"
+  tests_run_in_this_stage: false
+feedback_request:
+  feedback_id: "20261219_162815_impl_feedback_f0147a84"
+  created_at: "2026-12-19T16:28:15+09:00"
+  draft_path: null
+  published_path: "docs/impl/latest/f0147a84/feedback-requests/20261219_162815_impl_feedback_f0147a84.md"
+  input_sha256: "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b"
+  published_sha256: "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b"
+  review_approved_event_id: "20261219_191000_review_approved_f0147a84_feedback_publish"
+  review_evidence_event_id: "20261219_190000_s9_review_generated_f0147a84"
+  publish_started_event_id: "20261219_192000_feedback_request_publish_started_f0147a84"
+  published_event_id: "20261219_192001_feedback_request_published_f0147a84"
+  published_at: "2026-12-19T19:20:01+09:00"
+  draft_sha256: "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b"
+  request_count: 2
+  blocker_count: 0
+  supersedes: null
+  requests:
+    - id: CR-f0147a84-001
+      severity: spec-gap
+      title: "結果がそろわないときの標準エラーについて、CLI コマンド契約と出力規約の文面を、中継の機能の仕様にそろえる"
+    - id: CR-f0147a84-002
+      severity: spec-gap
+      title: "前の機能のシナリオにある「facade の終了後に並行稼働実行の行は RUNNING」を、中継の完了で COMPLETED になる仕様と合う書き方に直す"
+as_built_summary: "docs/impl/latest/f0147a84/feedback/as-built-summary.md"
+issues_added: []
+learnings: 2
+learning_files:
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_same-command-next-part-changes-end-state.md"
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_shared-contract-wording-vs-feature-spec.md"
+proposals:
+  skill: true
+  context: true
+proposal_files:
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_proposal-skill.md"
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_proposal-context.md"
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  draft_format: "feedbackRequest.js verify が PASS(2 requests)。UTF-8、BOM なし、LF、NFC"
+  mermaid_lint: "npx md-mermaid-lint docs/impl/latest/f0147a84/feedback/as-built-summary.md"
+  tests_run: false
+  existing_files_edited: "SKILL.md / CLAUDE.md / dev-rules / issues / 仕様は編集していない"
+  git_commands_executed: "git は実行していない"
+completed_at: "2026-12-19T16:31:50+09:00"
+completed_by: "dist-impl-feedback@0.15.0"

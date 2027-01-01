@@ -154,3 +154,135 @@ setup() {
 	# Assert
 	[ "$FILESYSTEM_ADAPTER_SLOT_STATE" = "$FILESYSTEM_ADAPTER_SLOT_PUBLISHED" ]
 }
+
+@test "filesystem_adapter_lock_acquire_mkdirの失敗の直後に持ち主が解放した場合_作れないと決めつけず取り直して取得すること" {
+	# Arrange(1 回目の mkdir は「他の runner が持っていて失敗し、確認の前に解放された」ことにする。lock は残らない)
+	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock" first="$BATS_TEST_TMPDIR/first-mkdir"
+	command mkdir -p "$BATS_TEST_TMPDIR/run"
+	mkdir() {
+		if [ ! -e "$first" ]; then
+			: >"$first"
+			return 1
+		fi
+		command mkdir "$@"
+	}
+
+	# Act
+	local status=0
+	filesystem_adapter_lock_acquire "$lock_dir" || status=$?
+
+	# Assert
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED" ]
+	[ -d "$lock_dir" ]
+}
+
+@test "filesystem_adapter_lock_acquire_親ディレクトリが無い場合_取り直しても作れず作れないを返すこと" {
+	# Act
+	local status=0
+	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/missing/execution-spec.lock" || status=$?
+
+	# Assert
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
+}
+
+@test "filesystem_adapter_lock_acquire_lockが既にある場合_取り直さず既にあるを返すこと" {
+	# Arrange
+	mkdir -p "$BATS_TEST_TMPDIR/run/execution-spec.lock"
+
+	# Act
+	local status=0
+	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" || status=$?
+
+	# Assert
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_HELD" ]
+}
+
+@test "filesystem_adapter_lock_acquire_取り直すたびに競合で失敗し親へは書き込める場合_作れないではなく既にあるを返すこと" {
+	# Arrange(mkdir は毎回「他の runner が持っていて失敗し、確認の前に解放された」ことにする)
+	command mkdir -p "$BATS_TEST_TMPDIR/run"
+	mkdir() { return 1; }
+
+	# Act
+	local status=0
+	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" || status=$?
+
+	# Assert(呼び出し元は待って再試行する)
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_HELD" ]
+}
+
+@test "filesystem_adapter_lock_acquire_親ディレクトリが読み取り専用の場合_作れないを返すこと" {
+	# Arrange
+	mkdir -p "$BATS_TEST_TMPDIR/run"
+	chmod 0555 "$BATS_TEST_TMPDIR/run"
+
+	# Act
+	local status=0
+	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" || status=$?
+	chmod 0755 "$BATS_TEST_TMPDIR/run"
+
+	# Assert
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
+}
+
+@test "filesystem_adapter_lock_acquire_mkdirが既にあるlockにも成功を返す環境の場合_持ち主の印があれば既にあるを返すこと" {
+	# Arrange(同時に実行した mkdir が両方とも成功を返す実装を、常に成功する mkdir で再現する。相手は印を置き終えている)
+	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock"
+	command mkdir -p "$lock_dir"
+	: >"$lock_dir/owner"
+	mkdir() { command mkdir -p "$@"; }
+
+	# Act
+	local status=0
+	filesystem_adapter_lock_acquire "$lock_dir" || status=$?
+
+	# Assert(相手の lock を自分のものにしない。印にも触れない)
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_HELD" ]
+	[ -f "$lock_dir/owner" ]
+}
+
+@test "filesystem_adapter_lock_release_取得したlockの場合_持ち主の印ごと消してlockを残さないこと" {
+	# Arrange
+	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock"
+	mkdir -p "$BATS_TEST_TMPDIR/run"
+	filesystem_adapter_lock_acquire "$lock_dir"
+	[ -f "$lock_dir/owner" ]
+
+	# Act
+	filesystem_adapter_lock_release "$lock_dir"
+
+	# Assert
+	[ ! -e "$lock_dir" ]
+}
+
+@test "filesystem_adapter_lock_acquire_2つを同時に取りにいくことを繰り返した場合_同時に取得できるのは常に1つだけであること" {
+	# Arrange(実装の違う mkdir でも成り立つことを、実際の競合で確かめる。時間は測らない)
+	command mkdir -p "$BATS_TEST_TMPDIR/race"
+	local i both=0
+
+	# Act
+	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40; do
+		(filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/race/l$i" && echo got >>"$BATS_TEST_TMPDIR/race/got$i") &
+		(filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/race/l$i" && echo got >>"$BATS_TEST_TMPDIR/race/got$i") &
+		wait
+		[ "$(grep -c got "$BATS_TEST_TMPDIR/race/got$i")" -eq 1 ] || both=$((both + 1))
+	done
+
+	# Assert
+	[ "$both" -eq 0 ]
+}
+
+@test "filesystem_adapter_lock_acquire_lockは作れるが持ち主の印を置けない場合_空のlockを残さず作れないを返すこと" {
+	# Arrange(作ったディレクトリに書き込めない umask)
+	mkdir -p "$BATS_TEST_TMPDIR/run"
+	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock" status=0
+
+	# Act
+	(
+		umask 0222
+		filesystem_adapter_lock_acquire "$lock_dir"
+	) || status=$?
+
+	# Assert
+	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
+	[ ! -e "$lock_dir" ]
+}

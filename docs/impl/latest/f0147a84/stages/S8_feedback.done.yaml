@@ -1,0 +1,207 @@
+stage: S8
+uc_id: "f0147a84"
+manifest_sha256: "2cdf02d250a2d3ef52de44e52a78989590a71ae097d3c7fc7d7381897146a96b"
+manifest_projection: v2
+mode: initial
+result: pass
+rerun: true
+rerun_reason: "仕様への要望 2 件の反映(specs event 20270101_170000_feedback_impl_feedback_f0147a84)の後のやり直し"
+tier_impl_attempt: 1
+policy:
+  source: "CLAUDE.md「方針の正本」と利用者の方針"
+  summary: "要望は元の方針資料 2 ファイルと照合して決める。読み手を誤らせる仕様同士の食い違いは今回の下書きに入れる。読み手を誤らせない枝葉の文言は理由つきで記録に留める。性能・作為的な入力の指摘は要望にしない。利用者が却下していない前提は要望にしない"
+inputs:
+  issues_dir: "docs/impl/latest/f0147a84/issues/"
+  findings:
+    - "docs/impl/latest/f0147a84/stages/attempt-1/S5_verify.tier-facade.findings.yaml"
+  ui_review_findings: []
+  assumptions: "docs/impl/latest/f0147a84/stages/attempt-1/S4_tier-impl.tier-facade.assumptions.yaml"
+  s1_done: "docs/impl/latest/f0147a84/stages/S1_uc-init.done.yaml"
+  s4_done: "docs/impl/latest/f0147a84/stages/attempt-1/S4_tier-impl.tier-facade.done.yaml"
+  s5_done: "docs/impl/latest/f0147a84/stages/attempt-1/S5_verify.tier-facade.done.yaml"
+  s6_done: "docs/impl/latest/f0147a84/stages/S6_uc-bdd.done.yaml"
+  s7_done: "docs/impl/latest/f0147a84/stages/S7_atdd.done.yaml"
+  review_notes: "docs/impl/latest/f0147a84/review/review-notes.md"
+  review_notes_note: "2026-12-19 の最終確認の回答(実装 = 承認、要望 = 2 件とも出す)。前提への個別の回答は無く、却下は 0 件"
+  published_feedback_request: "docs/impl/latest/f0147a84/feedback-requests/20261219_162815_impl_feedback_f0147a84.md"
+  specs_event: "docs/specs/events/20270101_170000_feedback_impl_feedback_f0147a84/"
+  original_policy_docs_checked:
+    - "tmp/RelayGateのしくみ.md"
+    - "tmp/RelayGateの利用イメージ.md"
+  specs_checked:
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/_api-summary.yaml"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md"
+    - "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml"
+    - "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml"
+    - "docs/specs/latest/_cross-cutting/ux-ui/ui-design.md"
+    - "docs/specs/latest/decisions/spec-decision-049.yaml"
+published_requests_resolution:
+  feedback_id: "20261219_162815_impl_feedback_f0147a84"
+  published_path: "docs/impl/latest/f0147a84/feedback-requests/20261219_162815_impl_feedback_f0147a84.md"
+  published_sha256: "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b"
+  published_file_edited: false
+  method: "完了条件ごとに docs/specs/latest/ の現物を検索・通読して確かめた"
+  requests:
+    - id: CR-f0147a84-001
+      verdict: resolved
+      done_criteria:
+        - criterion: "そろわないときに出す 2 行と終了コード 6 の条件が、CLI コマンド契約、出力規約、前の機能のコマンド要約、中継の機能の仕様のどれを読んでも同じ"
+          result: met
+          evidence: "cli-command-contract.yaml の conventions.exit_codes(6)、exit_code_notes、output_format.stderr、shared_rules.runner_result_incomplete、commands の facade.sh の stderr と exit_codes(6)。ui-design.md の 16 / 24 / 42 / 187 行目。前の機能の _api-summary.yaml(stderr、終了コード 6)と tier-facade.md(64 / 71 / 88 行目)。中継の機能の _api-summary.yaml(stderr、終了コード 6)と tier-facade.md の出力契約の終了コード 6。どれも同じ 2 行と、同じ 3 条件(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)"
+          note: "中継の機能の spec.md は exitcode.txt の場合だけを書く。要約の粒度の差と判定した(candidate_judgments の spec_md_unreadable_logs)"
+        - criterion: "「foreground を起動した後は標準エラーへ何も出さない」と読める文面が残っていない"
+          result: met
+          evidence: "docs/specs/latest/ 全体で「foreground 起動後」「起動後は stderr」の文面は、変更の経緯を書いた decisions/spec-decision-049.yaml の 1 件だけ。残る「stderr を汚さない」は ui-design.md の、relay-gate 自身の info / warn を実行ログへ出す決まり(2 件)と _inputs-digest.md のログの出力先の説明"
+        - criterion: "結果がそろっているときに relay-gate 自身の出力を足さないことが、引き続きどの文面からも読み取れる"
+          result: met
+          evidence: "cli-command-contract.yaml の facade.sh の stderr、ui-design.md の 16 行目、2 つの機能の _api-summary.yaml が「そろっていれば stderr.log の内容のほかに何も出さない」と書く"
+    - id: CR-f0147a84-002
+      verdict: resolved
+      done_criteria:
+        - criterion: "前の機能のシナリオに、facade.sh が正常に終わった後の並行稼働実行の行を RUNNING と期待する文面が残っていない"
+          result: met
+          evidence: "前の機能の spec.md と tier-facade.md を RUNNING で検索。parallel_runs の結果の文面は「status=STARTED の行が INSERT された後に status=RUNNING へ更新される」(spec.md 233 / 270 / 286 行目)と、状態を含まない「行が 1 件ある」(tier-facade.md 202 / 211 / 234 行目)だけ。指摘した 5 件はすべて書き換わっている"
+        - criterion: "前の機能のシナリオと今回の機能の仕様を続けて読んだとき、STARTED → RUNNING → COMPLETED と変わることが食い違いなく読み取れる"
+          result: met
+          evidence: "前の機能は遷移の文面と、実行ログの「parallel_run status changed from=STARTED to=RUNNING」で書く。今回の機能の spec.md の状態遷移一覧(RUNNING → COMPLETED)と cli-command-contract.yaml の状態の一覧(235 / 236 行目)が続きを書く"
+        - criterion: "直したシナリオの文言を、判定の読み替え無しでそのままテストにできる"
+          result: met
+          evidence: "前の機能の feature と step を新しい文面へ移した。古い文面の step 2 件と、終了後の RUNNING を COMPLETED と読み替える補助は削除済み(stages/S6_uc-bdd.done.yaml の prior_feature_steps_changed / harness_changed)。前の機能の機能全体のシナリオ 19 件と、ティア単位のシナリオ全体 202 件が合格"
+resolution:
+  issues:
+    - path: "docs/impl/latest/f0147a84/issues/20261219_170000_incomplete-result-stderr-wording.md"
+      verdict: resolved_by_spec
+      origin: spec
+      request_id: CR-f0147a84-001
+      evidence: "published_requests_resolution の CR-f0147a84-001 のとおり"
+    - path: "docs/impl/latest/f0147a84/issues/20261219_171500_prior-feature-running-status.md"
+      verdict: resolved_by_spec
+      origin: spec
+      request_id: CR-f0147a84-002
+      evidence: "published_requests_resolution の CR-f0147a84-002 のとおり"
+    - path: "docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md"
+      verdict: record_only
+      origin: record
+      evidence: "機能をまたぐシナリオの一覧と読み替えの記録。要望の候補 3 点(1 MB、秒数、シナリオ名と前提のずれ)は not_requested_candidates のとおり要望にしない。仕様の反映の後も読み替えは変えていない"
+  issues_note: "3 件とも 2026-12-19 の起票。仕様の反映の後に足された課題は無い"
+  findings:
+    attempt_1:
+      blocker: 0
+      major: 0
+      minor: 14
+      verdict: "findings 起因の要望なし。13 件は前提の確認記録(spec_absent 12 / consistent 1)、1 件は実装起因の軽微な指摘(F-001。改行なしの exitcode.txt に NUL が 1 バイト混ざる作為的な入力)"
+  s6_s7:
+    spec_mismatch: none
+    new_issues: 0
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+classification:
+  spec_origin_open: 0
+  spec_origin_resolved: 2
+  implementation_origin: 1
+  environment_origin: 1
+  record_only: 8
+  note: "仕様起因で残るもの = 0 件(2026-12-19 の 2 件は解消)。実装起因 = F-001。環境起因 = Linux で未実行。記録のみ = spec.md の要約の粒度の差、1 MB の文面、秒数の文面、シナリオ名と前提のずれ、外部の責務を含む受入シナリオの文面、テストでの前提の作り方、速報の失敗の一時的な前提づくり、前提 13 件"
+candidate_judgments:
+  - key: spec_md_unreadable_logs
+    summary: "中継の機能の spec.md に「stdout.log・stderr.log が読めない場合」に終了コード 6 になる記載が無い(同じ機能の tier-facade.md の出力契約、_api-summary.yaml、cli-command-contract.yaml、ui-design.md にはある)"
+    verdict: not_requested
+    classification: record
+    observed:
+      - "spec.md 41 行目: repository は exitcode.txt の存在で完備を判定"
+      - "spec.md 64 / 77 行目: 処理フローの分岐は「exitcode.txt がある / 無い」"
+      - "spec.md 108 行目: exitcode.txt が無ければ中継せず終了コード 6"
+      - "spec.md 114 行目: 数値 1 行以外は完備違反として終了コード 6"
+      - "tier-facade.md 31 行目: 終了コード 6 の条件は 3 つ(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)"
+      - "tier-facade.md 37 行目: バリデーションの説明は exitcode.txt だけ(同じファイルの中でも代表の書き方と全部の書き方が分かれている)"
+    reason: "spec.md は 6 になる場合を書くだけで、「exitcode.txt があればログが読めなくても中継する」とは書いていない。3 条件と同時に成り立つ。spec.md の中でも図は 2 分岐、計算の表が非数値を足しており、図と表が代表の分岐を書く粒度であることが読み取れる。条件の全部は tier-facade.md の終了コードの表と CLI コマンド契約で 1 通りに決まる。方針資料は「実行終了後に 3 ファイルを揃えて公開する」と定めており、exitcode.txt を代表として書くのは方針と合う。実装・テスト・独立検証に、この書き方で誤った例が無い。要望 1 は、打ち消す文面(起動後は stderr を汚さない)、単独で読まれる共通の契約、誤った実例の 3 点がそろっていた点で異なる"
+    policy_docs: "tmp/RelayGateのしくみ.md の 163 / 183 / 185 / 186 行目。ログが読めない場合の振る舞いは方針資料に記載なし"
+    recorded_in: "docs/impl/latest/f0147a84/feedback/as-built-summary.md 第 4.2 節"
+not_requested_candidates:
+  - key: size_in_binary_scenario
+    summary: "ティア単位のシナリオ「バイナリを含む stdout.log を変換しない」の「1 MB のデータ」"
+    related_assumptions: [A-012]
+    reason: "方針資料に量の記載が無く、戻す先の文面が無い。シナリオの意図(変換しない)は方針資料の「3 ファイルを中継する」と一致し、256 バイトのデータで同じことを確かめた"
+  - key: seconds_in_no_wait_scenario
+    summary: "シナリオ「background の完了を待たずに応答する」の「5 秒 / 600 秒 / 10 秒以内」"
+    related_assumptions: []
+    reason: "方針資料に秒数の記載が無い。方針資料が定めるのは「foreground の PID だけを待機する」ことで、シナリオの意図と一致する。時間は測らない決まり"
+  - key: rapid_failure_scenario_name
+    summary: "シナリオ「速報クロスチェックが失敗しても応答は変わらない」の名前と前提(green が終了コード 1)のずれ"
+    related_assumptions: []
+    reason: "実装は速報の結果を読まず、機能の仕様どおりに動く。速報比較が失敗した状態は受入テスト 2 件で確かめている。実装やテストを誤る余地が小さい枝葉の文言"
+  - key: external_responsibility_wording
+    summary: "受入シナリオの「実行日時の履歴はジョブスケジューラが保持する」「ジョブスケジューラの実行履歴」「任意のスクリプト」"
+    related_assumptions: []
+    reason: "外部の責務、またはまだ無いスクリプトを含む文面。方針資料の受入条件と合っており誤りではない"
+  - key: minor_spec_absent_assumptions
+    summary: "仕様に記載なし・矛盾なしの細部の前提 12 件と、仕様の復唱 1 件"
+    related_assumptions: [A-001, A-002, A-003, A-004, A-005, A-006, A-007, A-008, A-009, A-010, A-011, A-012, A-013]
+    reason: "重要な前提は 0 件。利用者が却下した前提は 0 件。枝葉は推奨案で進める方針"
+  - key: nul_byte_in_exitcode
+    summary: "改行なしの exitcode.txt に NUL が 1 バイト混ざると数値として受け取る(F-001)"
+    related_assumptions: [A-009]
+    reason: "実装起因の軽微な指摘。標準の runner が作らない作為的な入力で、仕様の問題ではない"
+  - key: rapid_failure_injection
+    summary: "速報クロスチェックの失敗を前提にする受入テスト 2 件の、管理 DB の書き換え"
+    related_assumptions: []
+    reason: "速報クロスチェックの機能がまだ無いための前提づくり。その機能ができたら外して通し直す"
+assumptions_summary:
+  count: 13
+  consistent: 1
+  spec_absent: 12
+  contradicts: 0
+  unlisted: 0
+  major: 0
+  rejected_spec_change: 0
+  rejected_implementation_change: 0
+  human_decisions: 0
+  handling: "要望にせず as-built の事実として記録した(feedback/as-built-summary.md 第 5 節)"
+  assumptions_sha256: "cbad3ba47fefefcac3c20c8349a979bf93c4421facf126675dd8dd42d8678b0e"
+  assumption_verdicts_sha256: "f12dd34aa6d7417c242e0aeecf31f1cc55c00439d1853c76f697e71619536d9a"
+  sha256_note: "検証の完了記録からの転記(再計算していない)"
+test_results:
+  tdd: "946 tests, all ok"
+  bdd_tier: "202 scenarios (202 passed)"
+  uc_bdd_target: "7 scenarios (7 passed)"
+  uc_bdd: "131 scenarios (130 passed, 1 skipped)"
+  atdd: "10 scenarios (10 passed)"
+  atdd_regression: "64 scenarios (63 passed, 1 skipped)"
+  tests_run_in_this_stage: false
+  source_note: "uc_bdd / atdd は各段の完了記録からの転記。tdd / bdd_tier は依頼元から受け取った値"
+feedback_request:
+  draft_path: null
+  request_count: 0
+  blocker_count: 0
+  feedback_id: null
+  supersedes: null
+  supersedes_note: "新しい要望が無いため、訂正版を作らない。公開済みの 20261219_162815_impl_feedback_f0147a84 は変更していない"
+  requests: []
+as_built_summary: "docs/impl/latest/f0147a84/feedback/as-built-summary.md"
+issues_added: []
+learnings: 1
+learning_files:
+  - "docs/impl/latest/f0147a84/learnings/20270101_200500_summary-granularity-vs-contradiction.md"
+learning_files_retained:
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_same-command-next-part-changes-end-state.md"
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_shared-contract-wording-vs-feature-spec.md"
+proposals:
+  skill: true
+  context: false
+proposal_files:
+  - "docs/impl/latest/f0147a84/learnings/20270101_200500_proposal-skill.md"
+proposal_files_retained:
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_proposal-skill.md"
+  - "docs/impl/latest/f0147a84/learnings/20261219_162815_proposal-context.md"
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  draft_format: "対象なし(下書きを作っていない)"
+  mermaid_lint: "npx md-mermaid-lint docs/impl/latest/f0147a84/feedback/as-built-summary.md"
+  tests_run: false
+  existing_files_edited: "SKILL.md / CLAUDE.md / dev-rules / issues / feedback-requests / 仕様は編集していない"
+  git_commands_executed: "変更を伴う git(add / commit / push など)は実行していない。書いたファイルの確認のために git status(読み取りのみ)を 1 回実行した"
+completed_at: "2027-01-01T20:05:00+09:00"
+completed_by: "dist-impl-feedback@0.15.1"

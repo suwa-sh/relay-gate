@@ -20,14 +20,14 @@ x_cli_commands:
     options: []
     stdin: "なし"
     stdout: "foreground slot(運用モードにより blue または green)の stdout.log を無加工中継"
-    stderr: "foreground slot の stderr.log を無加工中継。誤設定時のみ error:"
+    stderr: "foreground slot の stderr.log を無加工中継。relay-gate 自身のエラーは error: で始まる(誤った設定・runner 起動前の失敗・runner の起動失敗。foreground の 3 ファイルがそろわないときは error: の次の行に artifact_dir: を出す。CLI 契約 facade.sh の stderr)"
     exit_codes:
       - code: "foreground の exitcode.txt の値"
         meaning: "業務結果(運用モードによらず同じ形式)"
       - code: 2
         meaning: "誤った運用モード設定(両 foreground / foreground 無し等)。runner 未起動"
       - code: 6
-        meaning: "管理 DB / runner 起動失敗"
+        meaning: "管理 DB / runner 起動失敗 / foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)"
   - name: "validate-config.sh"
     tier: "tier-facade"
     role: "uses"

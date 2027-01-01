@@ -1,0 +1,133 @@
+stage: "S9"
+step: "review_generated"
+uc_id: "f0147a84"
+manifest_sha256: "2cdf02d250a2d3ef52de44e52a78989590a71ae097d3c7fc7d7381897146a96b"
+manifest_projection: v2
+result: pass
+tier_impl_attempt: 1
+review_round: 2
+rerun: true
+rerun_reason: "仕様への要望 2 件の反映(specs event 20270101_170000_feedback_impl_feedback_f0147a84)の後のやり直し。最終確認の 2 回目の資料"
+review_html: "docs/impl/latest/f0147a84/review/index.html"
+review_html_note: "gitignore 済みの補助資料(.gitignore の docs/impl/**/review/*.html)。1 回目の資料を上書きした。HTML と画像の SHA は記録しない"
+feedback_request_count: 0
+open_blocker_count: 0
+decision_summary:
+  approval_questions: 1
+  selection_questions: 0
+  assumption_questions: 0
+  recommended_choices: 1
+  note: "問いは 1 問(この内容でプルリクエストを作ってよいか)。仕様・運用の選択は 0 件。前提 13 件は回答必須 0 件のため問いにせず、異論があるものだけ補足に書く形にした"
+  questions:
+    - label: "実装"
+      question: "この内容でプルリクエストを作ってよいか"
+      choices: ["承認", "差し戻し(直してほしい点を補足に書く)"]
+      recommended: "承認"
+      recommended_reason: "全ゲート合格、独立検証で重大 0・中程度 0、仕様への要望 0 件、未確定事項 0 件"
+  reply_template: "実装=承認"
+  reply_template_examples:
+    - "実装=承認"
+    - "実装=差し戻し(直してほしい点: …)"
+    - "実装=承認 / 前提=「途中で流せなくても残りを流す」は却下(実装修正: 最初の失敗で止める)"
+  reply_template_note: "道具の既定の書式(機能=A / 相互運用=A / 監査=A / 前提=...)は付録 3 に置いた。機能 = 冒頭の問い。相互運用・監査は今回該当する問いが無い"
+  assumption_name_map:
+    "A-001": "中継の開始・終了のログは常に書く"
+    "A-002": "中継の所要時間の測り方"
+    "A-003": "ログのバイト数はファイルの大きさ"
+    "A-004": "そろわないときの実行ログは 1 行"
+    "A-005": "調べる場所として出すフォルダ"
+    "A-006": "途中で流せなくても残りを流す"
+    "A-007": "途中で失敗したら完了にしない"
+    "A-008": "完了への更新が 0 件ならエラーを残す"
+    "A-009": "終了コードのファイルの受け入れ方"
+    "A-010": "「読めない」の判定のしかた"
+    "A-011": "前の機能の終了ログを書く条件"
+    "A-012": "1 MB を 256 バイトで確かめる"
+    "A-013": "管理 DB の停止をテストで作る方法"
+  resolved_request_name_map:
+    "CR-f0147a84-001": "結果がそろわないときの標準エラーと終了コード 6 の文面をそろえる"
+    "CR-f0147a84-002": "前の機能のシナリオ 5 件の「終了後は実行中」を直す"
+feedback_review_evidence:
+  feedback_id: null
+  draft_sha256: null
+  request_count: 0
+implementation_review_evidence:
+  gate_result: "6/6 pass"
+  open_blocker_count: 0
+  open_major_count: 0
+  assumption_evidence_sha256: "31c2d52139b5932ec6741a8829375ff42438f499f54f5665b4521cb51be6cf32"
+evidence_notes:
+  feedback: "S8 done の feedback_request(draft_path null / request_count 0 / feedback_id null)からの転記。docs/impl/latest/f0147a84/feedback/ に draft.md が無いことを確かめた。公開済みの 20261219_162815_impl_feedback_f0147a84 は変更していない"
+  assumption_evidence: "validateAssumptions.js evidence tier-facade(attempt 1 の S5 done の assumptions_sha256 cbad3ba4… と assumption_verdicts_sha256 f12dd34a…)の出力値。自分では連結していない。1 回目の値(cf086096…)とは、前提 A-010 ほかの文面が変わったため異なる"
+  gate: "6 ゲート = format / lint / tdd / bdd_tier(S4・S5 done)、uc_bdd(S6 done)、atdd(S7 done)。uc_bdd は保留(skipped)1 件を含む pass"
+  finding: "S5 findings は blocker 0 / major 0 / minor 14(F-002 から F-014 が前提 13 件の確認記録、F-001 が作為的な入力の指摘)"
+assumptions_shown:
+  count: 13
+  answer_required: 0
+  answer_optional: 13
+  verdicts: "consistent 1 / spec_absent 12 / contradicts 0 / unlisted 0"
+  required_rule_check: "回答必須 = spec_absent かつ実装者か検証の分類が security / persistence。persistence は A-007 の 1 件で判定が consistent、security は 0 件。よって 0 件"
+  shown_as: "本文は判定別の件数、分類別の件数と代表例、1 回目から変わった 1 件の前後。13 件の一覧と ID は付録 1 だけ"
+  changed_since_round1:
+    - id: "A-010"
+      change: "「どちらかが無い・読めないときは何も流さず終了コード 6 にする」が仕様に明記されたため前提から外れ、残ったのは読めないことの判定のしかただけ"
+  wording_only_changes: ["A-005", "A-012", "A-013"]
+changes_since_round1_shown:
+  spec: "共通のコマンド契約・出力規約・コマンド要約の文面がそろった。前の機能のシナリオ 5 件の書き方が変わった。この機能の spec.md / tier-facade.md は変わっていない"
+  implementation: "facade/src と facade/test は 1 回目の確認から差分なし"
+  tests: "前の機能の feature 2 つ・step 2 つ・補助 1 つを新しい文面どおりの判定へ移し、読み替えの補助を削除した"
+  published_requests: "2 件とも resolved。完了条件 6 つすべて met(S8 done の published_requests_resolution からの転記)"
+  not_requested: "この機能の spec.md に「stdout.log・stderr.log が読めない場合」の記載が無い点。矛盾ではなく要約の粒度の差と判断(S8 done の candidate_judgments)"
+disclosed_limits:
+  - "Linux では未実行(macOS だけ)。プルリクエストの CI で確かめる"
+  - "速報クロスチェックと速報比較の実物を通した応答は未確認(受入 2 件はテスト側で失敗の状態を作って確認。機能ができたら外して通し直す)"
+  - "受入テストの全体は未実行(未着手の機能の step が未定義。dry-run だけ)"
+  - "機能のシナリオの保留 1 件(完了通知の送信。別機能の担当)、回帰の保留 1 件(速報比較依頼の作成。別機能の担当)"
+  - "プルリクエストに仕様の反映分(docs/ 配下の仕様の差分)と設定の再確認の記録が一緒に入る"
+  - "未追跡の HANDOVER.md はこの機能の成果物ではなく、プルリクエストに含めない"
+facts_reported_only:
+  - "テストの件数と結果、独立検証の件数、要望 2 件の完了条件の確認結果は done と findings からの転記。この段では流し直していない"
+  - "承認の後に 1 つのプルリクエストへまとめる流れは、これまでの機能の進め方と NEXT.md からの記載"
+facts_verified_in_this_stage:
+  - "git diff ffe919a..db42839 = 356 files changed, 42550 insertions, 120 deletions。場所ごとの内訳も数えた"
+  - "git diff aad6174..db42839 -- facade/src facade/test が空(1 回目の確認から実装と単体テストに差分なし)"
+  - "1 回目の後の差分 12b6ae4..db42839 のうち facade / features は 5 files, 21 insertions, 52 deletions"
+  - "動かし方の手順(facade.sh を blue だけ foreground・速報 off のローカル実行で 1 回動かす)を macOS の一時ディレクトリで実行し、終了コード 4、標準出力と標準エラーが結果のファイルと同じこと、実行ログの relay started / relay finished の 2 行を確かめた"
+  - "前提 A-010 の 1 回目と今回の文面の差を、退避された 1 回目の assumptions.yaml との diff で確かめた"
+  - "回答必須の判定を assumptions と assumption_verdicts から読み、0 件と一致した"
+validators:
+  - name: "dist-impl-review validateReviewHtml.js"
+    result: "pass"
+    exit_code: 0
+  - name: "human-html-review validate.py"
+    result: "VALID"
+    errors: 0
+    warnings: 0
+diagrams:
+  count: 5
+  types: ["flowchart", "architecture", "architecture", "flowchart", "architecture"]
+  titles: ["経緯と現在地", "このプルリクエストに入るもの", "実装の構成", "処理フロー", "データフロー"]
+  h2_count: 9
+  diagram_design: "~/.claude/skills/diagram-design の存在を確かめ、SKILL.md / references/style-guide.md / type-architecture.md / type-flowchart.md を全文読んだ。type-data-flow.md は使わなかった(役割別のパイプラインではなく技術的な流れのため architecture の文法で描いた)。実装の構成・処理フロー・データフローの 3 枚は 1 回目の図をそのまま使った"
+visual_check:
+  method: "ローカルの Chrome を headless で起動して撮影した。1440px は明るい配色と暗い配色。390px は同じ HTML を幅 390px の iframe に入れて撮影・計測した"
+  confirmed:
+    - "最初の画面に「いま何の話か(経緯の図)」「ユーザーにお願いしたいこと」「答え方(回答文とコピーボタン)」が入る(1440px、明るい配色と暗い配色)"
+    - "新しく描いた図 2 枚(斜め線・線の重なり・接続点の共有・箱の裏を通る線なし、ラベルと線の間隔 8px)"
+    - "390px で本文の横スクロールなし(scrollWidth 390 = clientWidth 390)。図と表は個別に横スクロール"
+    - "選択を変えると回答文が変わる(差し戻しを選ぶと 1 行目が変わり、補足が 2 行目に入る)。コピーボタンは有効になる"
+  not_confirmed:
+    - "コピーボタンを押した結果(クリップボードへの書き込み)は確かめていない"
+    - "390px は暗い配色だけで見た。見たのは冒頭と「1 回目から何が変わったか」の図の付近まで"
+    - "「根拠と現在の制約」と付録 4 つの描画は目視していない(1440px で見たのは冒頭から「作ったもの」の動かし方まで)"
+  showme_published: false
+html_size_bytes: 102717
+external_resources: 0
+checks:
+  yaml_parse: "yaml.safe_load で確認"
+  git_commands_executed: "書き込みの git は実行していない(読み取りの log / diff / status / check-ignore だけ)"
+  tests_run: false
+  write_set: ["docs/impl/latest/f0147a84/review/index.html", "docs/impl/latest/f0147a84/stages/S9_review_generated.done.yaml"]
+  round1_html_backup: "/private/tmp/claude-503/s/389459240846/scratchpad/s9r2-f0147a84/index.round1.html"
+completed_at: "2027-01-01T18:01:00+09:00"
+completed_by: "dist-impl-review@0.15.1"

@@ -6,14 +6,15 @@
 # 流れ: feature-flag.env の検査(検証コマンドと同じ関数。最初の違反の 1 行だけを出す)→(off 以外)rapid-crosscheck.env の検査
 #   → run_id の発行 → 成果物ディレクトリの作成 →(off 以外)parallel_runs + rapid_runs の INSERT(同一トランザクション)
 #   → background の slot をすべて起動(blue → green)→ foreground の slot を起動(off 以外は slot ごとに起動前 INSERT・起動後 pid UPDATE)
-#   →(off 以外)parallel_runs を STARTED → RUNNING → foreground の PID だけを待つ → foreground の exitcode.txt の値を返す。
-# foreground の stdout.log / stderr.log の中継と中継後の COMPLETED への遷移は UC「foreground slot の結果をジョブスケジューラへ中継する」の担当。
+#   →(off 以外)parallel_runs を STARTED → RUNNING → foreground の PID だけを待つ。
+# foreground の 3 ファイルの完備確認・中継・中継後の COMPLETED への遷移は UC「foreground slot の結果をジョブスケジューラへ中継する」の担当
+# (usecase/relay_foreground_result.sh。presentation が launch_slots に続けて呼ぶ)。
 # エラーは usecase で 1 回だけ実行ログに ERROR を出し、stderr の error 行は 1 行だけ出す(CLR-001)。
 # 検証エラー(引数・feature-flag.env・rapid-crosscheck.env・RELAY_GATE_NOW)も、stderr と同じ error 行を run_id 未確定(`-`)の ERROR で残す。
 # 依存: domain/feature_flag.sh, domain/cli_field.sh, domain/slot_launch_plan.sh, domain/relay_gate_clock.sh,
 #       repository/feature_flag_config.sh, repository/rapid_crosscheck_env.sh, repository/parallel_run_repo.sh,
 #       repository/slot_execution_repo.sh, gateway/runner_process_adapter.sh, gateway/rdb_client.sh, gateway/execution_log.sh,
-#       gateway/filesystem_adapter.sh(exitcode.txt の読み取り)、
+#       gateway/filesystem_adapter.sh(成果物のファイル名)、repository/runner_result_repo.sh(exitcode.txt の読み取り)、
 #       usecase/validate_feature_flag.sh(validate_feature_flag_load_input / validate_feature_flag_collect_key_errors)、
 #       usecase/validate_rapid_crosscheck.sh(validate_rapid_crosscheck_load_input)
 
@@ -23,7 +24,6 @@ LAUNCH_SLOTS_EXIT_EXECUTION_ERROR=6
 LAUNCH_SLOTS_FEATURE_FLAG_FILE="feature-flag.env"
 LAUNCH_SLOTS_RAPID_CROSSCHECK_FILE="rapid-crosscheck.env"
 LAUNCH_SLOTS_EXECUTION_SPEC_FILE="execution-spec.json"
-LAUNCH_SLOTS_EXITCODE_FILE="exitcode.txt"
 
 # 実行中の run の文脈(関数の間で受け渡す)
 LAUNCH_SLOTS_RUN_ID=""
@@ -288,18 +288,22 @@ launch_slots_start_slot() {
 
 # foreground の exitcode.txt の値(0〜255 の数値 1 行)を LAUNCH_SLOTS_FOREGROUND_EXIT_CODE に載せる
 # 引数: artifact_dir
-# 戻り値: 0 … 読めた / 1 … 無い・数値でない
+# 戻り値: 0 … 読めた / 1 … 無い・数値 1 行でない
 LAUNCH_SLOTS_FOREGROUND_EXIT_CODE=""
 launch_slots_read_exit_code() {
   LAUNCH_SLOTS_FOREGROUND_EXIT_CODE=""
-  # 読み方は runner と同じ関数(gateway/filesystem_adapter.sh。読めないときのエラーも stderr に出さない)
-  filesystem_adapter_read_exit_code "$1" || return 1
-  LAUNCH_SLOTS_FOREGROUND_EXIT_CODE="$FILESYSTEM_ADAPTER_EXIT_CODE"
+  # 判定は中継の段の完備確認と同じ関数(repository/runner_result_repo.sh。読めないときのエラーも stderr に出さない)
+  runner_result_repo_read_single_exit_code "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" || return 1
+  LAUNCH_SLOTS_FOREGROUND_EXIT_CODE="$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE"
 }
+
+# foreground の成果物ディレクトリ(launch_slots が 0 を返したとき。中継の段へ渡す)
+LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR=""
 
 # LaunchSlotsCommand
 # 引数: verbose(true|false) job_id [PARAM...]
-# 戻り値: foreground の exitcode.txt の値 / 2(入力・設定の検証エラー。runner を起動しない)/ 6(実行エラー)
+# 戻り値: 0(foreground の終了まで待った。LAUNCH_SLOTS_RUN_ID / LAUNCH_SLOTS_CONN_REF / LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR に文脈)/
+#         2(入力・設定の検証エラー。runner を起動しない)/ 6(実行エラー)
 launch_slots() {
   local verbose="$1" job_id="$2" status=0 slot run_dir artifact_dir foreground_pid
   shift 2
@@ -308,6 +312,7 @@ launch_slots() {
   LAUNCH_SLOTS_CONN_REF=""
   LAUNCH_SLOTS_RAPID_ACTIVE=false
   LAUNCH_SLOTS_STARTED_PIDS=()
+  LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR=""
 
   launch_slots_open_log
 
@@ -381,16 +386,13 @@ launch_slots() {
     fi
   fi
 
-  # 6. foreground の PID だけを待つ(background は待たない)
+  # 6. foreground の PID だけを待つ(background は待たない)。結果の完備確認と中継は usecase/relay_foreground_result.sh が続けて行う
   execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "waiting foreground slot=$SLOT_LAUNCH_PLAN_FOREGROUND pid=$foreground_pid"
   runner_process_adapter_wait "$foreground_pid" || true
-  artifact_dir="$run_dir/$SLOT_LAUNCH_PLAN_FOREGROUND"
-  if ! launch_slots_read_exit_code "$artifact_dir"; then
-    # foreground の起動後は stderr を汚さない(実行ログ ERROR だけ)
-    launch_slots_shown "$artifact_dir/$LAUNCH_SLOTS_EXITCODE_FILE"
-    execution_log_write "$LAUNCH_SLOTS_RUN_ID" ERROR "foreground exit code not available slot=$SLOT_LAUNCH_PLAN_FOREGROUND path: $LAUNCH_SLOTS_SHOWN"
-    return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
+  LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR="$run_dir/$SLOT_LAUNCH_PLAN_FOREGROUND"
+  # exitcode.txt を読めないときは何も残さない(未完備の報告は中継の段が 1 回だけ行う)
+  if launch_slots_read_exit_code "$LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR"; then
+    execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "foreground finished slot=$SLOT_LAUNCH_PLAN_FOREGROUND exit_code=$LAUNCH_SLOTS_FOREGROUND_EXIT_CODE"
   fi
-  execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "foreground finished slot=$SLOT_LAUNCH_PLAN_FOREGROUND exit_code=$LAUNCH_SLOTS_FOREGROUND_EXIT_CODE"
-  return "$LAUNCH_SLOTS_FOREGROUND_EXIT_CODE"
+  return 0
 }

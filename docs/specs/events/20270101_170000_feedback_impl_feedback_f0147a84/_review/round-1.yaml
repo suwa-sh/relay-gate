@@ -1,0 +1,12 @@
+round: 1
+findings:
+  - id: "R-1"
+    viewpoint: 4
+    severity: "minor"
+    target: "_cross-cutting/api/cli-command-contract.yaml"
+    claim: "CLI 契約の共通の終了コード規約(conventions)だけが、foreground の Runner Result がそろわないときの終了コード 6 を反映していない。出力規約(ui-design.md)の同じ表と説明には今回追記されたため、対になる 2 か所の内容が分かれた。"
+    evidence: "ui-design.md の終了コード規約は、コード 6 の条件に「foreground の Runner Result がそろわない(facade.sh。...)」を足し、中継系の説明にも「facade.sh は、foreground の Runner Result がそろわず中継できないときは上表の 6 を返す」を足した。一方、契約の conventions.exit_codes のコード 6 の condition にはこの条件が無く、conventions.exit_code_notes は「中継系(facade.sh foreground 中継 / final-crosscheck-runner.sh 確報中継)は保存済み exitcode をそのまま返し、4 分類を適用しない」と例外なしのまま。契約の冒頭は、終了コードの横断規約は ui-design.md を正とし本ファイルへ機械可読に転記すると定めている。commands の facade.sh の終了コード 6 と runner_result_incomplete は正しく直っているため、facade.sh の動きを選び直す必要は無い。"
+    suggested_fix: "契約の conventions.exit_codes のコード 6 の condition と、conventions.exit_code_notes の中継系の行に、ui-design.md と同じ内容を足す。あわせて decisions/spec-decision-049.yaml の decision 2 と source.txt の「CLI 契約」の変更箇所の列挙に、この 2 か所を足す。"
+resolved:
+  - id: "R-1"
+    resolution: "fixed: CLI 契約の conventions.exit_codes のコード 6 の condition と exit_code_notes の中継系の行に、出力規約と同じ内容を足した。判断記録 049 の 2、source.txt、spec-event.yaml の source の変更箇所の列挙にも足した"
