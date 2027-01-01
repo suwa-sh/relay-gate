@@ -8,7 +8,8 @@
 # stdout.log を標準出力へ無加工で流す
 # 引数: file
 relay_stdout() {
-  cat -- "$1" 2>/dev/null
+  # 標準出力が閉じているとき、cat の実装によっては成功を返す。複製できない(=閉じている)場合は流さずに失敗を返す
+  { { cat -- "$1" >&3 2>/dev/null; } 3>&1; } 2>/dev/null
 }
 
 # stderr.log を標準エラーへ無加工で流す

@@ -58,6 +58,16 @@ setup() {
 	[ ! -s "$OUT" ] && [ ! -s "$ERR" ]
 }
 
+@test "relay_stdout_標準出力が閉じている場合_失敗を返し標準エラーへ何も出さないこと" {
+	# Act
+	local status=0
+	relay_stdout "$SOURCE_FILE" >&- 2>"$ERR" || status=$?
+
+	# Assert
+	[ "$status" -ne 0 ]
+	[ ! -s "$ERR" ]
+}
+
 @test "relay_stderr_ファイルを読めない場合_失敗を返し標準エラーへ何も出さないこと" {
 	# Act
 	local status=0
