@@ -6,7 +6,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     Given RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB001-3f9a1c2e/ が空である
     And RELAY_GATE_CONFIG_DIR/green-job-map.csv に JOB001 の行(hang_detect_limit_minutes=60)がある
     When `<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background -- 20260830` を環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=green-1.4.0 で保存フェーズまで実行する
-    Then execution-spec.json が存在し、.tmp と .lock は存在しない
+    Then execution-spec.json が存在し、.tmp は存在せず、lock は外れている
     And JSON の run_id は "20260830T113000-JOB001-3f9a1c2e"、parent_run_id は null、params は ["20260830"]、rapid_crosscheck_mode は "off" である
     And slots.green.mode は "background"、slots.green.hang_detect_limit_minutes は 60、slots.green.impl_version は "green-1.4.0" であり、slots.blue は無い
 
@@ -36,7 +36,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
   Scenario: save_slot_spec_once は blue と green の同時保存で両節を揃える
     Given 空の run ディレクトリがある
     When blue runner と green runner の保存フェーズを同時に起動する
-    Then 両方が終了コード 0 で終了し、execution-spec.json に slots.blue と slots.green が両方あり lock は残っていない
+    Then 両方が終了コード 0 で終了し、execution-spec.json に slots.blue と slots.green が両方あり lock は外れている
 
   Scenario: save_slot_spec_once は credential_ref に参照名だけを書く
     Given ジョブマップの credential_ref が ssh-key-green である
@@ -54,10 +54,10 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     When `<runner> --run-id 20260830T150000-JOB001-9b8c7d6e --job-id JOB001 --role green --mode background --execution-spec <path>` を保存フェーズまで実行する
     Then execution-spec.json の更新日時は変わらない
 
-  Scenario: save_slot_spec_once は 60 秒より古い lock を強制取得する
-    Given run ディレクトリに mtime が 120 秒前の execution-spec.lock がある
+  Scenario: save_slot_spec_once は落ちた runner が残した lock のファイルがあっても待たずに保存する
+    Given run ディレクトリに、誰も持っていない execution-spec.lock が残っている
     When green runner の保存フェーズを実行する
-    Then 終了コード 0 で保存が完了し、実行ログに "WARN stale execution-spec lock reclaimed run_id=<run_id> age_seconds=120" が出る
+    Then 終了コード 0 で保存が完了し、実行ログに WARN は出ない
 
   Scenario: 保存フェーズは書き込み失敗で終了コード 6 と 3 ファイルを出す
     Given facade/<run_id>/ が読み取り専用である

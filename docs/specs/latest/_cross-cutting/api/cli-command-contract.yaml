@@ -2094,7 +2094,7 @@ artifact_layout:
     $RELAY_GATE_ARTIFACT_ROOT/facade/<run_id>/
       execution-spec.json              run 単位 1 ファイル(slots.<role> 節を各 runner が追加)
       execution-spec.json.tmp          一時(mv 前)
-      execution-spec.lock/             mkdir による排他 lock(mtime 60 秒超は残留とみなし強制取得)
+      execution-spec.lock              execution-spec.json の保存を直列にする flock 用の空のファイル(保存の後も残る。持ち主が終わるとロックは自動で外れる)
       <role>/                          role = blue | green(slot runner が実装の Runner Result を書く。速報・確報 worker は成果物ディレクトリを作らず、比較結果を依頼レコードの stdout / stderr / exit_code 列に保存する)
         started-at.txt                 UTC ISO 8601 秒精度 Z 付き 1 行(例 2026-08-30T11:30:05Z。起動時刻。SSH 実行直前。RELAY_GATE_NOW 設定時はその値。表示・実行ログ・DB 転記時はローカルへ変換する)
         stdout.log                     実装の stdout
@@ -2153,7 +2153,7 @@ artifact_layout:
   execution_spec_rules:
     - "run 単位のキー(run_id / job_id / params / rapid_crosscheck_mode / parent_run_id)は最初に書いた runner が書き、以後変更しない"
     - "mode が off の slot は節を持たない。読み手は slots.{role} 節が無い slot を mode=off とみなす(background-rerun.sh のリラン対象検証の判定元。`slots.{role}.mode` に `off` が書かれることは無い)"
-    - "各 runner は execution-spec.lock を mkdir で取得し、既存ファイルを読んで自 slot 節を追加(既にあれば何もしない)、.tmp へ全体を書いて mv で置換する。他 slot の節は変更しない"
+    - "各 runner は execution-spec.lock の排他ロックを flock で取得し、既存ファイルを読んで自 slot 節を追加(既にあれば何もしない)、.tmp へ全体を書いて mv で置換する。他 slot の節は変更しない"
     - "リラン時は background-rerun.sh が新 run ディレクトリへコピーし run_id / parent_run_id / restored_at を書き換える。復元起動の runner は読むだけで書かない"
     - "restored_at はリラン時のみ存在する run 単位キー(UTC ISO 8601 秒精度。例: \"restored_at\": \"2026-08-30T12:00:00Z\"、parent_run_id は元 run_id)。通常起動の execution-spec.json(上の execution_spec_example)は restored_at 節を持たない"
     - "schema_version は \"1\"。credential_ref は参照名のみ(認証情報の値を保存しない)"

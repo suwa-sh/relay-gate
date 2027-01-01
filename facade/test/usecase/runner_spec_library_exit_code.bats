@@ -26,13 +26,13 @@ setup() {
 	printf '%s\n' "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes" \
 		"JOB001,host-green-01,batch,/var/app/work,/opt/app/bin/job001.sh,[],60" >"$GREEN_JOB_MAP_CSV"
 	SPEC_FILE="$RUN_DIR/execution-spec.json"
-	# 呼び出しの断片(自作の runner の形)。lock の再試行の上限だけを 1 回に下げる。結果を `名前=値` の行で出す
+	# 呼び出しの断片(自作の runner の形)。lock を待つ上限だけを 0 秒に下げる。結果を `名前=値` の行で出す
 	CALL_SCRIPT="$BATS_TEST_TMPDIR/call.sh"
 	printf '%s\n' \
 		'set -u' \
 		'source "$1/runner-resolve.sh"' \
 		'source "$1/runner-spec.sh"' \
-		'EXECUTION_SPEC_LOCK_MAX_ATTEMPTS=1' \
+		'EXECUTION_SPEC_LOCK_WAIT_SEC=0' \
 		'resolve_execution_target my-runner.sh "$2" JOB001 green 20260830 || { echo "resolve=$RUNNER_RESOLVE_EXIT_CODE"; exit 0; }' \
 		'runner_resolve_guard_existing_result "$2" green || { echo "guard=$RUNNER_RESOLVE_EXIT_CODE"; exit 0; }' \
 		'status=0' \
@@ -41,22 +41,29 @@ setup() {
 }
 
 teardown() {
+	[ -z "${HOLDER:-}" ] || kill "$HOLDER" 2>/dev/null || true
 	chmod 0755 "$ROLE_DIR" 2>/dev/null || true
 }
 
 @test "finalize_execution_spec_他のrunnerがlockを持ち続けて取得がタイムアウトした場合_非0を返してRUNNER_SPEC_EXIT_CODEが6でwrite_failedを書くこと" {
-	# Arrange(60 秒以内の lock。残留とはみなさない)
-	mkdir "$RUN_DIR/execution-spec.lock"
+	# Arrange(別のプロセスが lock を持ち続ける)
+	flock -x "$RUN_DIR/execution-spec.lock" sleep 30 &
+	HOLDER=$!
+	local i
+	for ((i = 0; i < 100; i++)); do
+		flock -n "$RUN_DIR/execution-spec.lock" true || break
+		sleep 0.1
+	done
 
 	# Act
 	run --separate-stderr bash "$CALL_SCRIPT" "$LIB_DIR" "$RUN_ID"
 
-	# Assert(他の runner の lock は消さない)
+	# Assert(他の runner の lock はそのまま)
 	[ -z "$stderr" ]
 	[[ "$output" =~ ^status=[1-9][0-9]*\ exit_code=6$ ]]
 	[ "$(cat "$ROLE_DIR/exitcode.txt")" = "6" ]
 	[ "$(cat "$ROLE_DIR/stderr.log")" = "error: execution-spec write failed run_id=$RUN_ID role=green path=$SPEC_FILE" ]
-	[ -d "$RUN_DIR/execution-spec.lock" ]
+	run ! flock -n "$RUN_DIR/execution-spec.lock" true
 	[ ! -e "$SPEC_FILE" ]
 }
 
