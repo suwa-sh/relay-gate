@@ -1,0 +1,22 @@
+event_id: 20270101_213000_finding_resolved_f0147a84_lock_acquire_race
+type: finding_resolved
+uc_id: f0147a84
+stage: S4
+tier: tier-facade
+attempt: 1
+payload:
+  source: pull request CI (acceptance job, intermittent. the same symptom appeared once on the base branch before this feature)
+  severity: major
+  finding: filesystem_adapter_lock_acquire returned "cannot create" when the holder released the lock between the failed mkdir and the existence check. the waiting runner ended with "execution-spec write failed" instead of waiting
+  origin: code of an earlier feature (execution-spec save). not introduced by this feature
+  fix: retry mkdir up to 3 times. if it still fails and the parent directory is writable, return "held" so that the caller waits and retries. unwritable or missing parent still returns "cannot create" without waiting
+  changed_files:
+  - facade/src/gateway/filesystem_adapter.sh
+  - facade/test/gateway/filesystem_adapter.bats
+  verification:
+    format: pass
+    lint: pass
+    tdd_macos: 952 passed
+    independent_review: gpt-6-astra. diagnosis confirmed. one demonstrated residual case (3 or more contenders) was closed by the writable-parent rule after the review
+  note: found after review_approved 20270101_204000. the user is informed before the merge
+created_at: '2027-01-01T21:30:00+09:00'

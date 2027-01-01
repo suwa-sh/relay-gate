@@ -183,14 +183,28 @@ FILESYSTEM_ADAPTER_LOCK_ACQUIRED=0
 FILESYSTEM_ADAPTER_LOCK_HELD=1
 FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE=2
 
-# lock ディレクトリを mkdir で 1 回だけ取りにいく(待たない)
+# mkdir に失敗して lock も無いときに取り直す回数の上限(下の filesystem_adapter_lock_acquire を参照)
+FILESYSTEM_ADAPTER_LOCK_ACQUIRE_TRIES=3
+
+# lock ディレクトリを mkdir で取りにいく(待たない)
+# mkdir の失敗と「lock があるか」の確認の間に持ち主が解放すると、lock が無いのに作れなかったように見える。
+# これを「作れない」と決めつけず、すぐ取り直す。上限まで取り直しても同じなら、親ディレクトリへ書き込めるかで分ける:
+# 書き込める … 競合が続いているだけなので「既にある」(呼び出し元が待って再試行する)/ 書き込めない・親が無い … 「作れない」
 # 引数: lock_dir
 # 戻り値: 0 … 取得した / 1 … 既にある(他の runner が持っている、または残留)/ 2 … 作れない(書き込めない・親が無い等)
 filesystem_adapter_lock_acquire() {
-  if mkdir -- "$1" 2>/dev/null; then
-    return "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED"
-  fi
-  if [ -e "$1" ] || [ -L "$1" ]; then
+  local tries=0
+  while [ "$tries" -lt "$FILESYSTEM_ADAPTER_LOCK_ACQUIRE_TRIES" ]; do
+    if mkdir -- "$1" 2>/dev/null; then
+      return "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED"
+    fi
+    if [ -e "$1" ] || [ -L "$1" ]; then
+      return "$FILESYSTEM_ADAPTER_LOCK_HELD"
+    fi
+    tries=$((tries + 1))
+  done
+  local parent="${1%/*}"
+  if [ "$parent" != "$1" ] && [ -d "$parent" ] && [ -w "$parent" ]; then
     return "$FILESYSTEM_ADAPTER_LOCK_HELD"
   fi
   return "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE"
