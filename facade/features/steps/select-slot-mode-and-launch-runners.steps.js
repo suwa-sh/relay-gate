@@ -220,9 +220,11 @@ function runFacade(world, args, cwd = world.workDir) {
     env.PATH = `${world.fakeBin}:${env.PATH}`;
   }
   env.REAL_PSQL = pg.which('psql') || 'psql';
-  const proc = spawnSync(FACADE_SH, args, { cwd, encoding: 'utf8', env });
+  // 出力は生のバイト列で受ける(中継の Scenario がバイト単位で比べる。world.result の文字列は従来どおり UTF-8 として読んだもの)
+  const proc = spawnSync(FACADE_SH, args, { cwd, encoding: 'buffer', env });
   assert.equal(proc.error, undefined, `spawn failed: ${proc.error}`);
-  world.result = { status: proc.status, stdout: proc.stdout, stderr: proc.stderr };
+  world.resultRaw = { stdout: proc.stdout, stderr: proc.stderr };
+  world.result = { status: proc.status, stdout: proc.stdout.toString('utf8'), stderr: proc.stderr.toString('utf8') };
   const runRoot = path.join(world.artifactRoot, 'facade');
   const runs = fs.existsSync(runRoot) ? fs.readdirSync(runRoot) : [];
   world.runId = runs.length === 1 ? runs[0] : null;
@@ -235,6 +237,10 @@ function dump(world) {
 function stderrLines(world) {
   return world.result.stderr.split('\n').filter((line) => line.length > 0);
 }
+
+// facade の終了後の parallel_runs は、行の有無と列の値だけを見る(status は見ない)。起動の段が RUNNING にした行は、
+// 中継の段が続けて COMPLETED にするため(UC「foreground slot の結果をジョブスケジューラへ中継する」spec.md「状態遷移一覧」)、
+// STARTED → RUNNING の遷移は、Then「実行ログに "parallel_run status changed from=STARTED to=RUNNING ..." が出る」が確かめる
 
 function assertExit(world, code) {
   assert.equal(world.result.status, code, `exit code\n${dump(world)}`);
@@ -391,10 +397,9 @@ Given(literal('管理 DB が起動している'), function () {
   startManagementDb(this);
 });
 
-Then(literal('parallel_runs に run_id job_id=JOB001 status=RUNNING parameters=[] の行が 1 件ある'), function () {
+Then(literal('parallel_runs に run_id job_id=JOB001 parameters=[] の行が 1 件ある'), function () {
   assertExit(this, 0);
-  const rows = dbRows(this, 'SELECT run_id, job_id, status, parameters FROM parallel_runs');
-  assert.deepEqual(rows, [`${this.runId}|JOB001|RUNNING|[]`]);
+  assert.deepEqual(dbRows(this, 'SELECT run_id, job_id, parameters FROM parallel_runs'), [`${this.runId}|JOB001|[]`]);
 });
 
 Then(literal('parallel_runs.run_id は成果物ディレクトリ facade/<run_id>/ の名前と同じ値である'), function () {
@@ -431,9 +436,9 @@ Given(literal('feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CR
   startManagementDb(this);
 });
 
-Then(literal('parallel_runs に run_id の行が status=RUNNING で 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある'), function () {
+Then(literal('parallel_runs に run_id の行が 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある'), function () {
   assertExit(this, 0);
-  assert.deepEqual(dbRows(this, 'SELECT run_id, status FROM parallel_runs'), [`${this.runId}|RUNNING`]);
+  assert.deepEqual(dbRows(this, 'SELECT run_id FROM parallel_runs'), [this.runId]);
   assert.deepEqual(dbRows(this, 'SELECT run_id, completion_status FROM rapid_runs'), [`${this.runId}|PENDING`]);
 });
 
@@ -514,9 +519,9 @@ Given(literal('RDB クライアント CLI のパスに引数と環境変数を�
   writePsqlWrapper(this, true);
 });
 
-Then(literal('parallel_runs に run_id の行が status=RUNNING で 1 件ある'), function () {
+Then(literal('parallel_runs に run_id の行が 1 件ある'), function () {
   assertExit(this, 0);
-  assert.deepEqual(dbRows(this, 'SELECT run_id, status FROM parallel_runs'), [`${this.runId}|RUNNING`]);
+  assert.deepEqual(dbRows(this, 'SELECT run_id FROM parallel_runs'), [this.runId]);
 });
 
 Then(literal('RDB クライアントラッパーの記録には参照名 mgmt-db があり、実行ログと stderr には参照名から解決した接続情報の値が無い'), function () {
@@ -813,3 +818,6 @@ Then(literal('終了コード 0 で終了し、green のスタブが記録した
 Then(literal('stderr に "warn: unknown key key=GREEN_JOB_MAP_CSV" を含む行は出ない'), function () {
   assert.deepEqual(stderrLines(this).filter((l) => l.includes('warn: unknown key key=GREEN_JOB_MAP_CSV')), []);
 });
+
+// UC「foreground slot の結果をジョブスケジューラへ中継する」の step(relay-foreground-slot-result.steps.js)が同じ起動補助を使う
+module.exports = { literal, setFlags, supplementFlags, startManagementDb, dbRows, runFacade, dump, assertExit, stderrLines, executionLog };

@@ -1,0 +1,126 @@
+schema_version: '1.0'
+uc_id: f0147a84
+tier: tier-facade
+attempt: 1
+extraction:
+  candidate_count: 19
+  excluded_as_explicit: 6
+  recorded_count: 13
+assumptions:
+  - id: A-001
+    category: data_format
+    assumption: '実行ログの relay started 行と relay finished 行は LEVEL を INFO にし、--verbose の有無によらず常に書く'
+    target: 'facade/src/usecase/relay_foreground_result.sh:30'
+    reason: 'tier-facade.md の実行ログの例は、この 2 行だけ LEVEL が書かれていない(他の行は INFO / ERROR つき)。前の機能の INFO 行(slot started など)と同じ扱いにした'
+    confidence: high
+    spec_refs:
+      - 'tier-facade.md#UC ロジック(実行ログ)'
+      - 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands.facade.sh.execution_log'
+  - id: A-002
+    category: data_format
+    assumption: 'relay finished 行の duration_ms は、stdout.log を流し始める直前から stderr.log を流し終えた直後までの経過ミリ秒(整数)で、管理 DB の更新時間は含めない。RELAY_GATE_NOW を設定した起動では現在時刻が固定のため 0 になる'
+    target: 'facade/src/domain/relay_gate_clock.sh:102'
+    reason: 'duration_ms の測る区間と、テスト用の時刻注入時の値がどこにも書かれていない。秒精度の共通時計しか無かったため、ミリ秒の現在時刻を返す関数を 1 つ足した'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#UC ロジック(実行ログ)'
+      - 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#conventions.environment_variables.RELAY_GATE_NOW'
+  - id: A-003
+    category: data_format
+    assumption: 'relay started 行の stdout_bytes / stderr_bytes は、完備確認の時点の stdout.log / stderr.log のファイルサイズ(バイト数)とする。実際に流したバイト数は数えない'
+    target: 'facade/src/repository/runner_result_repo.sh:150'
+    reason: 'バイト数の求め方の記載が無い。relay started は流す前に書く行であり、内容を読み込まない方針のため、ファイルサイズにした'
+    confidence: high
+    spec_refs:
+      - 'tier-facade.md#UC ロジック(実行ログ)'
+      - 'spec.md#データフロー(repository 行)'
+  - id: A-004
+    category: error_handling
+    assumption: '3 ファイルが完備していないとき、実行ログには ERROR を 1 行だけ残す。本文は foreground runner result incomplete run_id=<run_id> role=<role> artifact_dir: <path>(標準エラーの 2 行を 1 行につないだもの)'
+    target: 'facade/src/usecase/relay_foreground_result.sh:25'
+    reason: '未完備のときの実行ログの行は仕様に無い。前の機能の実装が残していた行(foreground exit code not available)は仕様に根拠が無かったため、標準エラーと同じ文言の行に置き換えた'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#UC ロジック(実行ログ / エラーハンドリング)'
+      - 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands.facade.sh.execution_log'
+  - id: A-005
+    category: data_format
+    assumption: '標準エラーの artifact_dir 行に出すパスは foreground の role ディレクトリ(<成果物の置き場>/facade/<run_id>/<role>。末尾に / を付けない)で、制御文字は他のエラー行と同じ可視表記にする'
+    target: 'facade/src/usecase/relay_foreground_result.sh:24'
+    reason: 'artifact_dir: <path> の <path> が run のディレクトリか role のディレクトリか、末尾の / の有無が書かれていない。不足しているファイルを探す場所である role のディレクトリにした'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#出力契約(終了コード 6)'
+      - 'spec.md#処理フロー'
+  - id: A-006
+    category: error_handling
+    assumption: '流し始めた後に stdout.log または stderr.log を流せなかったときは、実行ログに ERROR relay failed run_id=<run_id> role=<role> file=<ファイル名> を残し、残りのファイルの中継と relay finished 行の出力は続ける'
+    target: 'facade/src/usecase/relay_foreground_result.sh:36'
+    reason: '中継開始後の read エラーは「実行ログに ERROR を残し終了コードを維持」とだけあり、ERROR の文言と、stdout.log で失敗した後に stderr.log を流すかどうかが書かれていない'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#UC ロジック(エラーハンドリング)'
+      - 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands.facade.sh.execution_log'
+  - id: A-007
+    category: persistence
+    assumption: '流し始めた後に中継が失敗したときは、parallel_runs を COMPLETED に更新しない(RUNNING のまま残す)'
+    target: 'facade/src/usecase/relay_foreground_result.sh:47'
+    reason: 'COMPLETED への遷移のきっかけは「3 ファイル中継完了」で、途中で失敗した中継を完了とみなすかが書かれていない。中継中に facade が落ちた場合(RUNNING のまま)と同じ扱いにした'
+    confidence: medium
+    spec_refs:
+      - 'spec.md#状態遷移一覧'
+      - 'tier-facade.md#UC ロジック(エラーハンドリング / クラッシュ耐性)'
+  - id: A-008
+    category: error_handling
+    assumption: '中継後の COMPLETED への条件付き UPDATE が 0 件だったとき(行が RUNNING でない)は、遷移の INFO 行を書かず、更新失敗と同じ ERROR management db update failed table=parallel_runs を残す。終了コードは変えない'
+    target: 'facade/src/usecase/relay_foreground_result.sh:53'
+    reason: '条件付き UPDATE が 0 件のときの扱いが書かれていない。前の機能の STARTED から RUNNING への更新と同じ扱いにした'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#出力契約(parallel_runs 更新失敗の終了コードの区別)'
+      - 'tier-facade.md#UC ロジック(冪等性)'
+  - id: A-009
+    category: input_validation
+    assumption: 'exitcode.txt の「数値 1 行」は、数字だけの 1 行に改行が 0 個か 1 個続くファイルとする。先頭の 0 は受け入れて 10 進の値にし(008 は 8)、2 行目・空白・CR・NUL などの余りがあれば完備違反にする'
+    target: 'facade/src/repository/runner_result_repo.sh:105'
+    reason: '正規表現と範囲(0 から 255)は書かれているが、末尾の改行、先頭の 0、1 行目の後ろに余りがあるときの扱いが書かれていない'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#UC ロジック(バリデーション)'
+      - 'spec.md#計算ルール一覧(終了コード)'
+  - id: A-010
+    category: input_validation
+    assumption: 'stdout.log / stderr.log が「読めない」の判定は、中継の前に、通常のファイルであることと読み取り権限があることだけで行う(通常のファイルへのリンクは受け入れる)。どちらかが無い・読めないときは何も流さず終了コード 6 にする'
+    target: 'facade/src/repository/runner_result_repo.sh:146'
+    reason: '終了コード 6 の条件に「stdout.log・stderr.log が読めない」とあるが、判定の方法と、片方だけ読めるときにもう片方を流すかが書かれていない'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#出力契約(終了コード 6)'
+      - 'spec.md#分岐条件一覧(Runner Result 完備条件)'
+  - id: A-011
+    category: error_handling
+    assumption: '前の機能の実行ログの行 INFO foreground finished slot=<slot> exit_code=<値> は、exitcode.txt がこの機能の完備確認と同じ規則で数値 1 行のときだけ書く。そうでないときは書かず、未完備の報告は中継の段だけが行う'
+    target: 'facade/src/usecase/launch_slots.sh:394'
+    reason: '待機の後を 2 つの機能がまたぐため、exitcode.txt を読めないときに前の機能の行をどうするかがどちらの仕様にも無い。同じ結果に 2 通りの判定が出ないよう、読み取りの関数を 1 つにした'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#変更概要'
+      - 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml#commands.facade.sh.execution_log'
+  - id: A-012
+    category: performance
+    assumption: 'tier BDD「バイナリを含む stdout.log を変換しない」は、1 MB ではなく全 256 種のバイト値を 1 回ずつ並べた 256 バイトのデータで確かめる(可変プロンプトの決定 2 と足場づくりの起票の読み替えに従った)'
+    target: 'facade/features/steps/relay-foreground-slot-result.steps.js:151'
+    reason: 'シナリオの文言は 1 MB だが、リポジトリの規約で MB 級の入力を作るテストは書かない。変換しないことの判定に量は関係しない'
+    confidence: high
+    spec_refs:
+      - 'tier-facade.md#ティア完了条件(BDD)'
+      - 'docs/dev-rules/test-strategy.md#実体テストの環境前提'
+  - id: A-013
+    category: error_handling
+    assumption: 'tier BDD「中継後に管理 DB が停止している」は、foreground のスタブ runner が、facade が待機に入った合図(実行ログの waiting foreground 行)を待ってから 3 ファイルを書く前に一時 PostgreSQL を止める形で作る(可変プロンプトの決定 2 と足場づくりの起票の読み替えに従った)'
+    target: 'facade/features/steps/relay-foreground-slot-result.steps.js:55'
+    reason: '中継の後かつ更新の前という一瞬をテストから狙う方法が仕様に無い。facade から見える結果(COMPLETED への更新だけが失敗する)は同じになる'
+    confidence: medium
+    spec_refs:
+      - 'tier-facade.md#ティア完了条件(BDD)'
+      - 'docs/dev-rules/test-strategy.md#実体テストの環境前提'

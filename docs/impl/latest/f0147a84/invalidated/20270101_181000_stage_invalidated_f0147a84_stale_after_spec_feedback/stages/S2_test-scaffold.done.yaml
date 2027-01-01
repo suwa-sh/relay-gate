@@ -1,0 +1,191 @@
+stage: S2
+uc_id: f0147a84
+manifest_sha256: 2d8be112fb169a125dda269dab99ecc4bc89734a9f04a2d92362ac0a1415c449
+manifest_projection: v2
+result: pass
+scaffold_mode: initial
+rerun: false
+branch_slug: relay-foreground-slot-result
+tiers:
+  - tier-facade
+red_baseline: pass
+red_baseline_detail:
+  red_total: 25
+  by_stage:
+    - stage: atdd
+      total: 10
+      red: 9
+      already_passing: 1
+      note: "SPEC-002-01-2 は前の機能 09730858 が step を実装済みで合格している。step を再定義せず、回帰の見張りとして残した(red の分母は 9)"
+    - stage: uc_bdd
+      total: 7
+      red: 7
+    - stage: tier_bdd
+      total: 5
+      red: 5
+    - stage: tdd
+      total: 4
+      red: 4
+  reason: "全段が未実装を理由に fail する。ATDD / UC BDD / tier BDD は、各 Scenario で最初に出てくるこの機能の skeleton の step が 'not implemented: <step 文言>' を投げる。単体テストは、中継がまだ無いこと(標準出力へ流れない、未完備の error 行が出ない、中継の実行ログが無い)を 'not implemented: <足りない振る舞い>' と添えて assertion で fail する"
+  red_is_assertion_failure: true
+  undefined_steps: 0
+  ambiguous_steps: 0
+  parse_errors: 0
+transcription_check:
+  method: "spec.md(2 ブロック)と tier-facade.md(1 ブロック)の gherkin をスクリプトで取り出して feature へ書き、# で始まる出典コメント行を除いた本文が仕様のブロックと完全一致することを同じスクリプトで確認した。UC の feature は先行機能と同じく正常系・異常系の 2 ブロックを空行 1 行でつないだ"
+  uc_feature_verbatim: true
+  tier_feature_verbatim: true
+step_reuse:
+  method: "cucumber の --dry-run(json 形式)で、新しい feature の各 step が既存の step 定義に一致するかを調べ、一致しない step だけを新しい step ファイルに skeleton として定義した。既存の step と同じ文言を再定義していない。既存の step ファイル・補助・feature は 1 行も変えていない"
+  reused:
+    tier_bdd:
+      - "`facade.sh JOB001` を実行する(facade/features/steps/select-slot-mode-and-launch-runners.steps.js)"
+    uc_bdd:
+      - "feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background がある(features/uc/steps/persist-execution-spec.steps.js)"
+      - "ジョブスケジューラが facade.sh JOB001 を実行する(features/uc/steps/select-slot-mode-and-launch-runners.steps.js)"
+    atdd:
+      - "SPEC-002-01-2 の 3 step(features/atdd/steps/select-slot-mode-and-launch-runners.steps.js)"
+  reuse_note: "World と Before / After は各ディレクトリの configure-feature-flags.steps.js のものを使う。新しい step ファイルには Before / After を置いていない"
+generated:
+  atdd:
+    features:
+      - features/atdd/SPEC-001-03.feature
+      - features/atdd/SPEC-002-01.feature
+      - features/atdd/SPEC-002-02.feature
+      - features/atdd/SPEC-005-05.feature
+      - features/atdd/SPEC-012-01.feature
+      - features/atdd/SPEC-012-02.feature
+    feature_body_changed: false
+    steps: features/atdd/steps/relay-foreground-slot-result.steps.js
+    steps_defined: 26
+    steps_by_keyword:
+      given: 9
+      when: 8
+      then: 9
+    scenarios:
+      - SPEC-001-03-1
+      - SPEC-001-03-2
+      - SPEC-001-03-3
+      - SPEC-002-01-2
+      - SPEC-002-02-1
+      - SPEC-002-02-2
+      - SPEC-002-02-3
+      - SPEC-005-05-1
+      - SPEC-012-01-1
+      - SPEC-012-02-1
+  uc_bdd:
+    feature: features/uc/relay-foreground-slot-result.feature
+    source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md#E2E完了条件(BDD)"
+    scenarios: 7
+    steps: features/uc/steps/relay-foreground-slot-result.steps.js
+    steps_defined: 22
+    steps_by_keyword:
+      given: 7
+      when: 2
+      then: 13
+    cross_uc_scenarios: 0
+    cross_uc_note: "Then に他の機能の動きを含む Scenario は無い。前提を差し替えで作る Scenario が 1 件(未完備の runner)、シナリオ名と Given がずれている Scenario が 1 件ある(issues を参照)"
+  tier_bdd:
+    - tier: tier-facade
+      feature: facade/features/relay-foreground-slot-result.feature
+      source: "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md#ティア完了条件(BDD)"
+      scenarios: 5
+      steps: facade/features/steps/relay-foreground-slot-result.steps.js
+      steps_defined: 16
+      steps_by_keyword:
+        given: 7
+        when: 1
+        then: 8
+      cross_uc_scenarios: 0
+  tdd:
+    - tier: tier-facade
+      file: facade/test/presentation/facade_relay.bats
+      tests: 4
+      red: 4
+      target: "bin/facade.sh の中継の段を入口から見た振る舞い。(1) 3 ファイルが揃っていれば stdout.log / stderr.log をバイト単位で同じまま流し exitcode.txt の値で終わる(末尾改行なしを含む) (2) exitcode.txt が無ければ error 行と artifact_dir 行の 2 行を標準エラーに出し、何も中継せず終了コード 6 (3) exitcode.txt が数値 1 行でなければ同じく終了コード 6 (4) 実行ログに relay started(バイト数つき)と relay finished を残す。4 件とも速報クロスチェック off で管理 DB を使わない"
+scaffold_validation:
+  method: "単体テストが正しい実装で通ることを、リポジトリ外の scratchpad に置いた facade/ の複製に中継の試作(完備確認・cat による中継・実行ログ 2 行)を入れて確認した。リポジトリの facade/src には手を入れていない"
+  results:
+    - "bats(追加 1 ファイル、試作あり): 4 tests, 4 ok"
+    - "bats(リポジトリ、中継なし): 4 tests, 4 not ok(not implemented)"
+  bdd_note: "BDD の 3 段は skeleton(全 step が not implemented)のため、正しい実装での確認は S4 / S6 / S7 で step を実装するときに行う"
+test_runs:
+  - stage: tier_bdd
+    tier: tier-facade
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features/relay-foreground-slot-result.feature"
+    exit_code: 1
+    summary: "5 scenarios (5 failed), 40 steps (20 passed, 15 skipped, 5 failed)。passed の 20 は既存の hook"
+    total: 5
+    red: 5
+    fail_reason: "5 件とも最初の step の 'not implemented'"
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc/relay-foreground-slot-result.feature"
+    exit_code: 1
+    summary: "7 scenarios (7 failed), 49 steps (22 passed, 20 skipped, 7 failed)。passed は既存の hook と、1 件目の Scenario で再利用した既存の Given"
+    total: 7
+    red: 7
+    fail_reason: "7 件とも、この機能の skeleton のうち最初に出てくる step の 'not implemented'"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd --tags \"@atdd_SPEC-001-03-1 or @atdd_SPEC-001-03-2 or @atdd_SPEC-001-03-3 or @atdd_SPEC-002-01-2 or @atdd_SPEC-002-02-1 or @atdd_SPEC-002-02-2 or @atdd_SPEC-002-02-3 or @atdd_SPEC-005-05-1 or @atdd_SPEC-012-01-1 or @atdd_SPEC-012-02-1\""
+    exit_code: 1
+    summary: "10 scenarios (1 passed, 9 failed), 60 steps (33 passed, 18 skipped, 9 failed)"
+    total: 10
+    red: 9
+    already_passing: 1
+    executed_matches_atdd_scenarios: true
+    fail_reason: "9 件とも Given の 'not implemented'。passed の 1 件は SPEC-002-01-2(前の機能で合格済み)"
+  - stage: tdd
+    tier: tier-facade
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 1
+    summary: "918 tests, 914 ok, 4 not ok。落ちたのは追加した 4 件だけ"
+    total: 918
+    added: 4
+    red: 4
+    fail_reason: "未実装(中継の段が無い)"
+existing_tests_unbroken:
+  result: pass
+  runs:
+    - "facade/features 全体(実行。cwd facade、npx cucumber-js --config ../cucumber.cjs features): 202 scenarios = 197 passed + 5 failed。failed は追加した 5 件だけ。undefined 0、ambiguous 0"
+    - "features/uc 全体(実行。npx cucumber-js --config cucumber.cjs features/uc): 131 scenarios = 123 passed + 1 skipped + 7 failed。failed は追加した 7 件だけ。skipped の 1 件は既存の保留(完了通知の送信。71e88789 の担当)。undefined 0、ambiguous 0"
+    - "features/atdd 全体(dry-run): 209 scenarios、ambiguous 0。step 未実装の他の機能の ATDD は 145 件"
+    - "facade の bats 全体: 既存の 914 件はすべて ok"
+  changed_existing_files: []
+format_check:
+  tier: tier-facade
+  command: "shfmt -d ."
+  exit_code: 0
+lint:
+  tier: tier-facade
+  command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+  exit_code: 0
+dom_snapshot_tests: not_applicable
+issues:
+  - path: docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md
+    kind: cross_uc_scenarios
+    summary: "UC BDD / tier BDD の Then に他の機能の動きを含む Scenario は無い。ATDD の 2 件(SPEC-002-02-2 / SPEC-005-05-1)は前提が未実装の速報クロスチェックの失敗で、作り方の決定が要る。ほかに、1 MB のデータ・秒数の前提・外部(ジョブスケジューラ)の責務を含む文言の読み替えと、この機能の仕様で結果が変わる前の機能のテストを一覧にした"
+    blocker: false
+decisions_needed:
+  - id: rapid-crosscheck-failure-precondition
+    question: "ATDD の SPEC-002-02-2 と SPEC-005-05-1 の前提(速報クロスチェックの失敗)を、速報クロスチェックの機能がまだ無い中でどう作るか"
+    recommended: "green を終了コード 1 にして応答が foreground の 3 ファイルと同じことを判定し、加えてテストが管理 DB の速報実行の行を失敗の状態にしても応答が変わらないことを判定する(暫定注入)"
+    alternatives:
+      - "速報クロスチェックの機能ができるまで 2 件を保留(skipped)にする"
+    detail: docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md
+  - id: update-prior-feature-tests
+    question: "この機能の仕様で結果が変わる前の機能のテスト(exitcode.txt が無いときに標準エラーへ出さない、background のとき送る SQL が 6 個)を S4 で直してよいか"
+    recommended: "直す。仕様の正本はこの機能の tier-facade.md(未完備は error 2 行、中継後に COMPLETED の UPDATE)"
+    alternatives:
+      - "仕様の変更要求を出して、前の機能の振る舞いへ寄せる"
+    detail: docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md
+observations:
+  - "時間を確かめるテスト、MB 級の入力を作るテストは書いていない。tier BDD の『1 MB のデータ』と UC BDD の『5 秒 / 600 秒 / 10 秒以内』は仕様の文言として転写しただけで、step の実装では小さなデータと合図で止める形へ読み替える(issues の 5)"
+  - "tier BDD の既存の step『`facade.sh JOB001` を実行する』は標準出力を UTF-8 の文字列で受け取る。バイナリの Scenario を判定するには、S4 で既存の起動補助が生のバイト列も残すようにする必要がある(既存の result は変えない)"
+  - "管理 DB を使う単体テストは足していない。COMPLETED への更新と更新失敗は tier BDD が一時 PostgreSQL(facade/features/steps/support/temp-postgres.js)で確かめる。層ごとの単体テストは S4 の TDD で足す"
+  - "cucumber と bats は 1 つずつ直列に実行した。macOS の手元で実行した"
+completed_at: '2026-12-19T15:45:00+09:00'
+completed_by: dist-impl-implement@0.15.0

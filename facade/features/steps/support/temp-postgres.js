@@ -109,6 +109,12 @@ function query(db, sql) {
   return out.split('\n').filter((line) => line.length > 0);
 }
 
+// 起動中の一時 PostgreSQL のデータディレクトリ(runner スタブが途中で管理 DB を止める Scenario 用。止めた後は stopTempPostgres で片付ける)
+function dataDir() {
+  ensureStarted();
+  return path.join(state.root, 'data');
+}
+
 function stopTempPostgres() {
   if (!state.started) {
     return;
@@ -119,4 +125,4 @@ function stopTempPostgres() {
   state.started = false;
 }
 
-module.exports = { createDatabase, writeServiceFile, query, stopTempPostgres, which };
+module.exports = { createDatabase, writeServiceFile, query, stopTempPostgres, which, dataDir };

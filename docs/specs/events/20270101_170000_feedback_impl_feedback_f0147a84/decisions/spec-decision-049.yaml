@@ -1,0 +1,38 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-049"
+title: "結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 の条件を、中継の機能の仕様にそろえる"
+status: "approved"
+generated_at: "2027-01-01T17:00:00Z"
+context: |
+  - facade.sh は foreground の終了後に、結果の 3 ファイル(stdout.log / stderr.log / exitcode.txt)をジョブスケジューラへ中継する。そろっているかどうかは foreground が終わるまで分からない。
+  - UC「foreground slot の結果をジョブスケジューラへ中継する」は、そろわないとき `error: foreground runner result incomplete run_id=... role=...` と、次の行に `artifact_dir: <path>` の 2 行を標準エラーへ出し、終了コード 6 で終わると定めている。
+  - CLI 契約の facade.sh と、UC「slot 実行モードを選択して runner を起動する」のコマンド要約・tier の仕様は「foreground 起動後は stderr を汚さない」と書き、何も出さないと読めた。出力規約のエラーの書式には `artifact_dir:` の行が無かった。
+  - 終了コード 6 の条件も、CLI 契約は exitcode.txt が無い・非数値だけで、stdout.log・stderr.log が読めない場合が無かった。
+  - 利用者は 2026-12-19 に、中継の機能の仕様を正としてほかの文面をそろえると決めた。
+decision: |
+  1. 正は、中継の機能の spec.md / tier-facade.md(2 行を出して終了コード 6)。この 2 ファイルの文面と、実装の動きは変えない。
+  2. CLI 契約を次のとおり直す。
+     - facade.sh の stderr: 3 ファイルがそろっていれば stderr.log の内容のほかに何も出さない。そろわないときだけは例外で、中継をせず 2 行を出す。foreground の起動後に起きたそのほかの失敗は実行ログだけに出す。
+     - facade.sh の終了コード 6 の条件と共通規則 runner_result_incomplete: 「exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない」にする。
+     - 終了コードの共通規約(conventions.exit_codes の 6 と exit_code_notes の中継系): 出力規約の終了コード表・中継系の説明と同じ内容を足す。
+     - エラーの書式(conventions.output_format.stderr): `error:` の次の行に `hint:` ではなく `artifact_dir:` を出す場合があることを足す。
+  3. 出力規約(ui-design.md)の適用範囲、出力チャネル、終了コード表、中継系の終了コードの説明、メッセージ表現規約に、同じ内容を足す。`artifact_dir:` は error 行に続く行であり、「エラーは 1 回だけ出す」の例外には数えない。
+  4. UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml と tier-facade.md を、標準エラー・終了コード 6 とも同じ内容に直す。
+  5. 横断検索で見つけた同じ趣旨の食い違いも直す。
+     - 中継の機能の _api-summary.yaml: 終了コード 6 の条件が自分の tier-facade.md より狭く、2 行目の記載も無かったので、tier-facade.md にそろえる。
+     - UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md: 標準エラーの「誤設定時のみ error:」と、終了コード 6 の条件を直す。
+  6. 元の方針資料(しくみ)との照合: 方針は「foreground のとき 3 ファイルをジョブスケジューラへ中継する」「可能な限り 3 ファイルを出力する」と定め、そろわないときに facade.sh が返すものは定めていない。そろわないときは中継する内容が無いため、自身のエラーを出しても方針と食い違わない。
+consequences:
+  positive:
+    - "どの仕様を読んでも、そろわないときの標準エラーと終了コード 6 の条件が同じになる"
+    - "運用者は、原因と調べる場所をジョブスケジューラの画面から読み取れる"
+    - "3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない"
+  negative:
+    - "同じ条件の文言が複数のファイルにあるため、条件を変えるときは CLI 契約・出力規約・UC の仕様をそろえて直す必要がある"
+alternatives_considered:
+  - name: "CLI 契約を正とし、そろわないときも標準エラーへ何も出さない"
+    reason_rejected: "ジョブスケジューラの画面から原因が分からない。中継の機能の仕様と実装を変えることになり、2026-12-19 の利用者決定と合わない"
+  - name: "`artifact_dir:` の行をやめ、`hint:` の行で成果物の場所を伝える"
+    reason_rejected: "出力規約の例外は減るが、中継の機能の仕様と実装の動きが変わる"

@@ -96,6 +96,20 @@ relay_gate_clock_now() {
   RELAY_GATE_CLOCK_EPOCH="$EPOCHSECONDS"
 }
 
+# 現在時刻(epoch ミリ秒)を RELAY_GATE_CLOCK_MS に載せる(経過時間 duration_ms の計算用)。RELAY_GATE_NOW が設定されていれば
+# その値(秒)を 1000 倍した値(「現在時刻」は常に注入値。RELAY_GATE_CLOCK_EPOCH も書き換わる)
+RELAY_GATE_CLOCK_MS=""
+relay_gate_clock_now_ms() {
+  if [ -n "${RELAY_GATE_NOW:-}" ] && relay_gate_clock_parse_utc "$RELAY_GATE_NOW"; then
+    RELAY_GATE_CLOCK_MS=$((RELAY_GATE_CLOCK_EPOCH * 1000))
+    return 0
+  fi
+  # EPOCHREALTIME は「秒 + 小数点(ロケール依存の文字)+ 6 桁のマイクロ秒」
+  local micros="${EPOCHREALTIME//[!0-9]/}"
+  # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
+  RELAY_GATE_CLOCK_MS=$((10#$micros / 1000))
+}
+
 # epoch 秒をローカルタイムゾーンの run_id の時刻部(yyyymmddThhmmss。指示子なし)にする。結果は RELAY_GATE_CLOCK_TEXT
 # 引数: epoch
 relay_gate_clock_format_run_id_time() {

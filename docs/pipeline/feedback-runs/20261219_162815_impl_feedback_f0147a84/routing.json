@@ -1,0 +1,503 @@
+{
+  "schema_version": "distillery.feedback-routing/v1",
+  "feedback_request_id": "20261219_162815_impl_feedback_f0147a84",
+  "input_sha256": "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b",
+  "policy": "interactive",
+  "routing_basis": {
+    "ownership_catalog_version": "1.0.0",
+    "ownership_catalog_sha256": "801750c2abe99945a3de9387b82339b2bc96ccb2da564f9923cc0e9b76a2bd39",
+    "routing_policy_version": "1.1.0",
+    "routing_policy_sha256": "3873275bf4adb3d9d7b7c41c22c9463d054a3614df7bbcab7514f0c1e23e166e",
+    "prompt_schema_sha256": "bf7c7f34d7a2fc5976ccd2589a454172a4630e1448c509966b620f88029732c4",
+    "stage_packet_renderer_version": "1",
+    "skipped_stages": [
+      "design_system",
+      "spec_stories"
+    ],
+    "repository_head": "12b6ae4d0ee2e4175792c812c9c9734aee3fa012",
+    "latest_domain_event_ids": {
+      "requirements": {
+        "rdra/events": "20261116_013000_feedback_standard_runner_job_map_location",
+        "usdm/events": "20261116_013000_feedback_standard_runner_job_map_location"
+      },
+      "quality_attributes": {
+        "nfr/events": "20261116_014000_feedback_standard_runner_job_map_location"
+      },
+      "architecture": {
+        "arch/events": "20261116_015000_feedback_standard_runner_job_map_location"
+      },
+      "infrastructure": {
+        "infra/events": "20261116_020000_feedback_standard_runner_job_map_location"
+      },
+      "design_system": {
+        "design/events": null
+      },
+      "spec": {
+        "specs/events": "20261216_032000_feedback_restart_same_run_execution_target"
+      },
+      "spec_stories": {
+        "design/events": null
+      }
+    },
+    "domain_event_root_snapshots": {
+      "rdra/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "758385a692477c72fdb910828f0f3328da65ea659a5fa76f707933c162707dec",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "a0ccc8f89943b0a769be8be672e1d3cf43c2f3c32a6503a5ef8c801ca22fd9f2"
+      },
+      "usdm/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "1282000f4877536f1163b9adadaa58a8f8cb406f48a7dc741d2853befc0e2775",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "c85fad1166d8725ddf2aa4e1e74932c12fe26eb2420c0f2c1470e97f92f84e7b"
+      },
+      "nfr/events": {
+        "head_event_id": "20261116_014000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "38bb0ee2349828c8a850f4ed85a3f2813526c9c060be368ca21c245e4c1c0cf1",
+        "event_ids": [
+          "20260830_183726_initial_nfr",
+          "20260905_085000_feedback_todo_resolution",
+          "20260907_013000_feedback_todo_followup",
+          "20260907_120000_feedback_abort_consistency",
+          "20260908_013000_feedback_slot_status_wording",
+          "20260921_090000_feedback_impl_feedback_eff24f55",
+          "20261010_201000_feedback_impl_feedback_dcd8234d",
+          "20261101_102000_feedback_impl_feedback_dcd8234d",
+          "20261101_122000_feedback_mail_removal_housekeeping",
+          "20261103_082000_feedback_housekeeping_followups",
+          "20261103_132000_feedback_housekeeping_db_required",
+          "20261115_135000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_014000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "d1aa1df52c9e9d9e880d9b9849c6c10f2532c657565f70af8da17be7065693b2",
+        "latest_tree_sha256": "12490438310ace0b863320236a1aae4659b2f7f60aaf92cbb84bb57b3805d572"
+      },
+      "arch/events": {
+        "head_event_id": "20261116_015000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "0480eec377d4e5171de7f2c280f379eec0d8535ab0b1cbbffbb4dc288f314ab7",
+        "event_ids": [
+          "20260830_184457_initial_arch",
+          "20260830_202427_arch_infra_feedback_20260830_190412_infra_product_design",
+          "20260905_091000_feedback_todo_resolution",
+          "20260907_015000_feedback_todo_followup",
+          "20260907_122000_feedback_abort_consistency",
+          "20260908_015000_feedback_slot_status_wording",
+          "20260921_092000_feedback_impl_feedback_eff24f55",
+          "20261010_202000_feedback_impl_feedback_dcd8234d",
+          "20261101_103000_feedback_impl_feedback_dcd8234d",
+          "20261101_123000_feedback_mail_removal_housekeeping",
+          "20261103_083000_feedback_housekeeping_followups",
+          "20261103_133000_feedback_housekeeping_db_required",
+          "20261115_140000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_015000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "a1c8751a87e69b96af7148ec69704a5989b317882662b86ba02b5411f0c8104f",
+        "latest_tree_sha256": "d60f3ea6cc61bdede57012574e0abe7c18b91176381d2305d1720e8630d0f892"
+      },
+      "infra/events": {
+        "head_event_id": "20261116_020000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "093f75bf0de2b6bf432bccd8cdf7cbdb002d7eaa85880c2be290d38c8fbff5e9",
+        "event_ids": [
+          "20260830_190412_infra_product_design",
+          "20260905_093000_feedback_todo_resolution",
+          "20260907_021000_feedback_todo_followup",
+          "20260907_124000_feedback_abort_consistency",
+          "20260908_021000_feedback_slot_status_wording",
+          "20260921_094000_feedback_impl_feedback_eff24f55",
+          "20261010_203000_feedback_impl_feedback_dcd8234d",
+          "20261101_104000_feedback_impl_feedback_dcd8234d",
+          "20261101_124000_feedback_mail_removal_housekeeping",
+          "20261103_084000_feedback_housekeeping_followups",
+          "20261103_134000_feedback_housekeeping_db_required",
+          "20261104_091000_feedback_external_review_fixes",
+          "20261104_101000_feedback_rapid_env_deploy_check",
+          "20261105_091000_feedback_final_env_per_segment",
+          "20261105_111000_feedback_single_management_db",
+          "20261115_141000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_020000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "b89c15113e8ee255c81265f99e8a49d0d68b4582ba29da67e0c5b8e6a4387725",
+        "latest_tree_sha256": "4fecf467480b70fb9074010cc475dc5e9275ab6fc71a422ce203e93ae5e4ebd6"
+      },
+      "design/events": {
+        "head_event_id": null,
+        "head_event_sha256": null,
+        "event_ids": [],
+        "event_set_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "latest_tree_sha256": null
+      },
+      "specs/events": {
+        "head_event_id": "20261216_032000_feedback_restart_same_run_execution_target",
+        "head_event_sha256": "501aeaccdd2bd60fd36b3fb3ee86b169f07084df85fd5043fd0ee6aad52bf1bb",
+        "event_ids": [
+          "20260830_202851_spec_generation",
+          "20260905_100000_feedback_todo_resolution",
+          "20260907_024000_feedback_todo_followup",
+          "20260907_131000_feedback_abort_consistency",
+          "20260908_024000_feedback_slot_status_wording",
+          "20260908_062000_feedback_spec_machine_readable",
+          "20260917_050000_feedback_impl_feedback_fd678b04",
+          "20260917_100000_feedback_impl_feedback_fd678b04_cycle2",
+          "20260921_100000_feedback_impl_feedback_eff24f55",
+          "20260923_112000_feedback_impl_feedback_eff24f55_cycle2",
+          "20261010_204000_feedback_impl_feedback_dcd8234d",
+          "20261027_055000_feedback_impl_feedback_dcd8234d",
+          "20261101_105000_feedback_impl_feedback_dcd8234d",
+          "20261101_125000_feedback_mail_removal_housekeeping",
+          "20261103_085000_feedback_housekeeping_followups",
+          "20261103_135000_feedback_housekeeping_db_required",
+          "20261103_151000_feedback_env_duplicate_key",
+          "20261104_092000_feedback_external_review_fixes",
+          "20261104_102000_feedback_rapid_env_deploy_check",
+          "20261105_092000_feedback_external_review_round2",
+          "20261105_112000_feedback_single_management_db",
+          "20261110_153000_feedback_impl_feedback_dcd8234d",
+          "20261115_142000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261115_164000_feedback_runner_relative_path",
+          "20261116_010000_feedback_impl_feedback_fd678b04_cycle4",
+          "20261116_021000_feedback_standard_runner_job_map_location",
+          "20261123_201000_feedback_impl_feedback_7c41c7cd",
+          "20261215_131000_feedback_impl_feedback_43850d68",
+          "20261216_015000_feedback_impl_feedback_5ebe8db7",
+          "20261216_032000_feedback_restart_same_run_execution_target"
+        ],
+        "event_set_sha256": "f3f934a473c5609f71699fe44c9db4052a5b2f5329a4d61c28d41e765b962402",
+        "latest_tree_sha256": "2bc9a1b5e94bfe03a605c0192d95f096af7c8ef0ece1e3cc69c0446a876fa420"
+      }
+    }
+  },
+  "state": "resolved",
+  "requests": [
+    {
+      "request_id": "CR-f0147a84-001",
+      "source": {
+        "byte_span": [
+          217,
+          7067
+        ],
+        "slice_sha256": "5273f3fe074a7d5231113bbcb68ccb939ade4c7c921962d9edf12c1105fa7314"
+      },
+      "decision_state": "resolved",
+      "reason": "結果の 3 ファイルがそろわないときの標準エラー(2 行)と終了コード 6 の条件について、CLI コマンド契約・出力規約・前の機能のコマンド要約の文面を、中継の機能の仕様にそろえる要求。中継の機能の仕様と実装の動きは変えない。元の方針資料にはこの場面の記載が無く矛盾しない。USDM / RDRA の要求文は変えないため文脈参照とし、変更対象は spec の全体横断の定義と UC 別の要約のみ",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-002-02"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-002"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/ux-ui/ui-design.md"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md"
+        },
+        {
+          "kind": "request_text",
+          "value": "結果がそろわないときの振る舞いは中継の機能の仕様(2 行を出して終了コード 6)を正とし、ほかの文面をそれにそろえる"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-19 利用者決定: 要望は 2 件とも出す(推奨の書き方で反映する)"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-002",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-002-02",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/ux-ui/ui-design.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-f0147a84-001",
+          "constraint_key": "incomplete-runner-result-stderr-and-exit-6-wording-aligned",
+          "direct_stage": "spec",
+          "reason": "結果の 3 ファイルがそろわないときの標準エラー(2 行)と終了コード 6 の条件について、CLI コマンド契約・出力規約・前の機能のコマンド要約の文面を、中継の機能の仕様にそろえる要求。中継の機能の仕様と実装の動きは変えない。元の方針資料にはこの場面の記載が無く矛盾しない。USDM / RDRA の要求文は変えないため文脈参照とし、変更対象は spec の全体横断の定義と UC 別の要約のみ",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "SPEC-002-02"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-002"
+            },
+            {
+              "kind": "related_path_pattern",
+              "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml"
+            },
+            {
+              "kind": "related_path_pattern",
+              "value": "docs/specs/latest/_cross-cutting/ux-ui/ui-design.md"
+            },
+            {
+              "kind": "related_path_pattern",
+              "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_api-summary.yaml"
+            },
+            {
+              "kind": "related_path_pattern",
+              "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md"
+            },
+            {
+              "kind": "request_text",
+              "value": "結果がそろわないときの振る舞いは中継の機能の仕様(2 行を出して終了コード 6)を正とし、ほかの文面をそれにそろえる"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-19 利用者決定: 要望は 2 件とも出す(推奨の書き方で反映する)"
+            }
+          ],
+          "id": "CR-f0147a84-001#1",
+          "required_closure_stages": [
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-f0147a84-002",
+      "source": {
+        "byte_span": [
+          7067,
+          13395
+        ],
+        "slice_sha256": "d3c0f9402a979138e24a2d06edc57b49218132b5d83684a663314f6bd768c421"
+      },
+      "decision_state": "resolved",
+      "reason": "前の機能のシナリオ 5 件にある「facade の終了後に並行稼働実行の行は RUNNING」を、中継の完了で COMPLETED になる仕様と合う書き方(遷移で書く、状態を条件から外す、終了後は COMPLETED)に直す要求。中継の機能の仕様と実装の動きは変えない。USDM の受入基準と RDRA は変えないため文脈参照とし、変更対象は spec の UC 別シナリオのみ",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-011-01"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-011"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-001-01"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-005-04"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-005-06"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md"
+        },
+        {
+          "kind": "request_text",
+          "value": "前の機能の 5 件のシナリオの結果を、facade.sh の終了後に RUNNING であることを期待しない書き方に直す"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-19 利用者決定: 要望は 2 件とも出す(推奨の書き方で反映する)"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-011",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-001-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-005-04",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-005-06",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-011-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-f0147a84-002",
+          "constraint_key": "prior-feature-scenarios-no-running-after-facade-exit",
+          "direct_stage": "spec",
+          "reason": "前の機能のシナリオ 5 件にある「facade の終了後に並行稼働実行の行は RUNNING」を、中継の完了で COMPLETED になる仕様と合う書き方(遷移で書く、状態を条件から外す、終了後は COMPLETED)に直す要求。中継の機能の仕様と実装の動きは変えない。USDM の受入基準と RDRA は変えないため文脈参照とし、変更対象は spec の UC 別シナリオのみ",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "SPEC-011-01"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-011"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "SPEC-001-01"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "SPEC-005-04"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "SPEC-005-06"
+            },
+            {
+              "kind": "related_path_pattern",
+              "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md"
+            },
+            {
+              "kind": "related_path_pattern",
+              "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/tier-facade.md"
+            },
+            {
+              "kind": "related_path_pattern",
+              "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md"
+            },
+            {
+              "kind": "request_text",
+              "value": "前の機能の 5 件のシナリオの結果を、facade.sh の終了後に RUNNING であることを期待しない書き方に直す"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-19 利用者決定: 要望は 2 件とも出す(推奨の書き方で反映する)"
+            }
+          ],
+          "id": "CR-f0147a84-002#1",
+          "required_closure_stages": [
+            "spec"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -207,7 +207,7 @@ arrange_parallel() {
 	[ -z "$stderr" ]
 }
 
-@test "facade_sh_foregroundがexitcode_txtを書かずに終わった場合_終了コード6で実行ログにERRORを残しstderrには出さないこと" {
+@test "facade_sh_foregroundがexitcode_txtを書かずに終わった場合_終了コード6でstderrにerror行とartifact_dir行を出し実行ログにERRORを残すこと" {
 	# Arrange
 	local blue
 	blue="$(write_runner blue-runner.sh none)"
@@ -216,10 +216,17 @@ arrange_parallel() {
 	# Act
 	run_facade JOB001
 
-	# Assert(契約 facade.sh exit_codes の 6: foreground の exitcode.txt なし。foreground 起動後は stderr を汚さない)
+	# Assert(UC「foreground slot の結果をジョブスケジューラへ中継する」tier-facade.md「出力契約」の終了コード 6:
+	# stderr に error 行と artifact_dir 行の 2 行。中継内容は出さない)
 	[ "$status" -eq 6 ]
-	[ -z "$stderr" ]
-	grep -q " ERROR foreground exit code not available slot=blue path: " "$LOG_DIR/facade.sh.log"
+	[ -z "$output" ]
+	local -a lines
+	mapfile -t lines <<<"$stderr"
+	[ "${#lines[@]}" -eq 2 ]
+	[[ "${lines[0]}" =~ ^error:\ foreground\ runner\ result\ incomplete\ run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}\ role=blue$ ]]
+	[[ "${lines[1]}" == "artifact_dir: $ARTIFACT_ROOT/facade/"*"-JOB001-"*"/blue" ]]
+	grep -q " ERROR foreground runner result incomplete run_id=[0-9T]*-JOB001-[0-9a-f]* role=blue artifact_dir: " "$LOG_DIR/facade.sh.log"
+	run ! grep -q " INFO foreground finished " "$LOG_DIR/facade.sh.log"
 }
 
 @test "facade_sh_JOB_IDより前に未知のオプションがある場合_unknown_optionで終了コード2であること" {
@@ -380,13 +387,15 @@ arrange_parallel() {
 	# SQL の順(runner の起動記録は runner の中で書くため、起動後の pid の UPDATE との前後は決まらない。SQL だけを並べて見る)
 	local -a order
 	mapfile -t order < <(grep '^sql ' "$ORDER_LOG")
-	[ "${#order[@]}" -eq 6 ]
+	[ "${#order[@]}" -eq 7 ]
 	[[ "${order[0]}" == "sql INSERT INTO parallel_runs "* ]]
 	[[ "${order[1]}" == "sql INSERT INTO slot_executions "* ]]
 	[[ "${order[2]}" == "sql UPDATE slot_executions SET pid "* ]]
 	[[ "${order[3]}" == "sql INSERT INTO slot_executions "* ]]
 	[[ "${order[4]}" == "sql UPDATE slot_executions SET pid "* ]]
 	[[ "${order[5]}" == "sql UPDATE parallel_runs SET status = 'RUNNING' "* ]]
+	# 中継後の RUNNING → COMPLETED(UC「foreground slot の結果をジョブスケジューラへ中継する」tier-facade.md「UC ロジック」)
+	[[ "${order[6]}" == "sql UPDATE parallel_runs SET status = 'COMPLETED', completed_at "* ]]
 	# 起動前 INSERT は runner の起動より前(green の起動記録は 2 つ目の SQL より後)。pid の UPDATE には起動した runner 自身の PID が入る
 	local -a all
 	mapfile -t all <"$ORDER_LOG"

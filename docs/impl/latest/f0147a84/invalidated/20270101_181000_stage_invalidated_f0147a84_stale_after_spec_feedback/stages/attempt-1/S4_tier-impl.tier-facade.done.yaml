@@ -1,0 +1,79 @@
+stage: "S4"
+tier: "tier-facade"
+attempt: 1
+uc_id: "f0147a84"
+manifest_sha256: "2c172e9ba376b3588d2eba97d83c097e8ae969546068acf7fc2cca71d024a88d"
+manifest_projection: v2
+result: pass
+gates:
+  format: pass
+  lint: pass
+  tdd: pass
+  bdd_tier: pass
+gate_details:
+  format:
+    command: "shfmt -d ."
+    exit_code: 0
+  lint:
+    command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+    exit_code: 0
+  tdd:
+    command: "bats -r test"
+    exit_code: 0
+    tests: 946
+    passed: 946
+    added: 32
+  bdd_tier:
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 0
+    scenarios: 202
+    passed: 202
+    steps: 1888
+assumptions:
+  path: "attempt-1/S4_tier-impl.tier-facade.assumptions.yaml"
+  count: 13
+  by_category:
+    input_validation: 2
+    data_format: 4
+    error_handling: 5
+    persistence: 1
+    performance: 1
+    security: 0
+  sha256: "9c1aa4ec736877c84de23b12afe3e726fbe71aa7ed124e06712f8451c4792540"
+  extraction:
+    candidate_count: 19
+    excluded_as_explicit: 6
+    recorded_count: 13
+changed_prior_feature_tests:
+  - file: "facade/test/presentation/facade_launch.bats"
+    test: "foreground が exitcode.txt を書かずに終わった場合"
+    change: "標準エラーが空であることと実行ログの 'foreground exit code not available' を期待していたのを、標準エラーの 2 行(error 行と artifact_dir 行)と実行ログの 'foreground runner result incomplete' を期待する形へ直した。テスト名も合わせて変えた"
+    basis: "この機能の tier-facade.md『出力契約』終了コード 6 / spec.md『処理フロー』"
+  - file: "facade/test/presentation/facade_launch.bats"
+    test: "RAPID_CROSSCHECK_MODE が background の場合の SQL の順"
+    change: "送る SQL を 6 個から 7 個にし、最後が parallel_runs の COMPLETED への UPDATE であることを足した"
+    basis: "この機能の tier-facade.md『UC ロジック』/ spec.md『状態遷移一覧』"
+  - file: "facade/features/steps/select-slot-mode-and-launch-runners.steps.js"
+    test: "facade の終了後に parallel_runs が status=RUNNING であることを見る Then 3 件"
+    change: "feature の文言は変えず、step の実装を『終了後は COMPLETED(条件付き UPDATE のため RUNNING を経ている)+ 実行ログに STARTED から RUNNING への遷移の行がある』へ直した"
+    basis: "この機能の spec.md『状態遷移一覧』(中継完了で RUNNING から COMPLETED)"
+  - file: "facade/features/steps/select-slot-mode-and-launch-runners.steps.js"
+    test: "起動補助 runFacade"
+    change: "出力を生のバイト列でも World に残す(result の文字列は従来どおり)。補助を module.exports で公開した"
+    basis: "オーケストレータの決定 3"
+  - file: "facade/features/steps/support/temp-postgres.js"
+    test: "一時 PostgreSQL の補助"
+    change: "データディレクトリを返す dataDir を足した(スタブ runner が途中で管理 DB を止める Scenario 用)"
+    basis: "足場づくりの起票の読み替え(中継後に管理 DB が停止している)"
+issues_filed:
+  - path: "docs/impl/latest/f0147a84/issues/20261219_170000_incomplete-result-stderr-wording.md"
+    blocker: false
+    summary: "未完備のときの標準エラーが、機能の仕様では 2 行、CLI コマンド契約の文面では foreground 起動後は出さない、と食い違う。機能の仕様に合わせて実装した"
+  - path: "docs/impl/latest/f0147a84/issues/20261219_171500_prior-feature-running-status.md"
+    blocker: false
+    summary: "前の機能のシナリオが facade の終了後に parallel_runs は RUNNING と書いている。tier BDD の 3 件は step を直した。UC BDD の 2 件は S6 で同じ対応が要る"
+observations:
+  - "時間を確かめるテスト、MB 級の入力を作るテストは書いていない"
+  - "ゲートは 1 つずつ直列に実行した。bats と format / lint は src の最後の変更の後に実行し、その後に変えたのは step 定義(JavaScript)と記録だけ。cucumber はその後に全件を再実行した"
+completed_at: "2026-12-19T17:30:00+09:00"
+completed_by: "dist-impl-implement@0.15.0"

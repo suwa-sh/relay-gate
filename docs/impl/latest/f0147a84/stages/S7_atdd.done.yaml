@@ -1,0 +1,94 @@
+stage: S7
+uc_id: f0147a84
+manifest_sha256: 2cdf02d250a2d3ef52de44e52a78989590a71ae097d3c7fc7d7381897146a96b
+manifest_projection: v2
+result: pass
+rerun: true
+rerun_reason: '仕様への要望の反映後のやり直し。受入の本文と step は変えず、結果を実測し直した'
+branch_slug: relay-foreground-slot-result
+tiers:
+- tier-facade
+tier_impl_attempt: 1
+atdd_confirmed: true
+feature_changed: false
+feature_changed_note: 'features/atdd/*.feature の本文は変えていない'
+steps:
+- features/atdd/steps/relay-foreground-slot-result.steps.js
+steps_changed: false
+steps_changed_note: 'この段で変えたファイルは無い。受入の step は、前の段で削除した補助 assertRunningThenCompleted を使っていない'
+tier_impl_changed: false
+atdd_scenarios:
+- SPEC-001-03-1
+- SPEC-001-03-2
+- SPEC-001-03-3
+- SPEC-002-01-2
+- SPEC-002-02-1
+- SPEC-002-02-2
+- SPEC-002-02-3
+- SPEC-005-05-1
+- SPEC-012-01-1
+- SPEC-012-02-1
+selection:
+  method: '一意タグ @atdd_{SPEC-ID}-{連番} の完全一致(cucumber tag expression の or 結合)。名前の部分一致フィルタは使わず、feature 全体も回していない'
+  tag_expression: '@atdd_SPEC-001-03-1 or @atdd_SPEC-001-03-2 or @atdd_SPEC-001-03-3 or @atdd_SPEC-002-01-2 or @atdd_SPEC-002-02-1 or @atdd_SPEC-002-02-2 or @atdd_SPEC-002-02-3 or @atdd_SPEC-005-05-1 or @atdd_SPEC-012-01-1 or @atdd_SPEC-012-02-1'
+  tag_uniqueness: '10 個のタグは features/atdd/*.feature にそれぞれ 1 回だけ現れる'
+  executed_tags_verified_by: 'cucumber JSON レポートから実行 Scenario の @atdd_ タグを抽出し、atdd_scenarios の 10 件と 1 対 1 で一致することと、Scenario ごとの step の状態(すべて passed)を確かめた'
+run:
+  cwd: .
+  command: "npx cucumber-js --config cucumber.cjs features/atdd --tags '<selection.tag_expression>'"
+  exit_code: 0
+  summary: '10 scenarios (10 passed), 60 steps (60 passed)'
+  scenarios_expected: 10
+  scenarios_executed: 10
+  scenarios_passed: 10
+  scenarios_skipped: 0
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  selected_count_matches_atdd_scenarios: true
+  runs: 1
+skipped_scenarios: []
+skipped_note: 'この機能の 10 件に保留は無い'
+dry_run_all:
+  command: npx cucumber-js --config cucumber.cjs features/atdd --dry-run
+  exit_code: 0
+  summary: '209 scenarios (64 skipped, 145 undefined), 1255 steps (832 skipped, 423 undefined)'
+  ambiguous_steps: 0
+  step_definitions: 173
+  unused_steps: 0
+  note: '文言の重なりは無い。undefined は未着手の機能のシナリオ'
+ci_union_regression:
+  scope: 'CI の選択(scripts/ci/atdd-tag-expression.js が出す、完了済みの機能の受入シナリオ)と、この機能の 10 件の和集合'
+  exit_code: 0
+  summary: '64 scenarios (63 passed, 1 skipped), 385 steps (384 passed, 1 skipped)'
+  scenarios_total: 64
+  scenarios_passed: 63
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  skipped: 'SPEC-005-02-9。前の機能 5ebe8db7 の段から保留のままで、依頼の作成は機能 fe00211d の担当'
+prior_feature_steps_changed: []
+injections:
+- scenario: SPEC-002-02-2
+  what: 'テストが管理 DB の速報実行の行(rapid_runs)を失敗の状態にする。既にある行の書き換えと、facade がこれから作る行を作成時に失敗の状態にするテスト用トリガ'
+  where: 'features/atdd/steps/relay-foreground-slot-result.steps.js の injectRapidFailure'
+  ref: 'docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md の 6. の案 A'
+  remove_when: '速報クロスチェックの機能ができたら外して通し直す'
+- scenario: SPEC-005-05-1
+  what: 'テストが速報比較依頼の表を契約の生成物の列定義から作り、比較 NG で FAILED の依頼(比較ツールの終了コード 1)を、既にある run と facade がこれから作る run に付ける'
+  where: 'features/atdd/steps/relay-foreground-slot-result.steps.js の injectRapidComparisonFailure'
+  ref: 'docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md の 6. の案 A'
+  remove_when: '速報比較の機能(fe00211d ほか)ができたら外して通し直す'
+injections_note: '2 件とも前回のまま維持した。注入箇所のコメント(暫定注入・根拠の issue のパス)が 209 行目付近と 274 行目付近に残っていることを確認した。速報比較の実物は通っていない。前提の新規抽出なし'
+reinterpretations_ref: 'docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md の 4. と 5.'
+reinterpretations_note: '前回のまま。この段で変えた読み替えは無い'
+spec_mismatch:
+  tier_impl_vs_spec: none
+not_added: '時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない'
+not_verified:
+- 'Linux での実行(実行したのは macOS だけ)'
+- 'features/atdd 全体の実行(未着手の機能の step が未定義のため対象外。dry-run だけ行った)'
+- '速報クロスチェックと速報比較の実物を通した応答(機能が未実装)'
+issues: []
+issues_note: '新規起票なし'
+completed_at: '2027-01-01T17:46:00+09:00'
+completed_by: dist-impl-implement@0.15.1

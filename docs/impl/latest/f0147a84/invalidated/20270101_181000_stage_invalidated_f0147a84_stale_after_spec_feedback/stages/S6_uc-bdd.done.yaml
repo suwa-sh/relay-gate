@@ -1,0 +1,102 @@
+stage: S6
+uc_id: f0147a84
+manifest_sha256: 2c172e9ba376b3588d2eba97d83c097e8ae969546068acf7fc2cca71d024a88d
+manifest_projection: v2
+result: pass
+branch_slug: relay-foreground-slot-result
+tiers:
+- tier-facade
+tier_impl_attempt: 1
+source: 'docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/spec.md#E2E完了条件(BDD)'
+feature: features/uc/relay-foreground-slot-result.feature
+feature_changed: false
+steps:
+- features/uc/steps/relay-foreground-slot-result.steps.js
+- features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+- features/uc/steps/support/facade-harness.js
+steps_changed: true
+tier_impl_changed: false
+target_feature_run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc/relay-foreground-slot-result.feature
+  exit_code: 0
+  summary: '7 scenarios (7 passed), 49 steps (49 passed)'
+  scenarios_total: 7
+  scenarios_passed: 7
+  scenarios_skipped: 0
+  scenarios_failed: 0
+run:
+  cwd: .
+  command: npx cucumber-js --config cucumber.cjs features/uc
+  exit_code: 0
+  summary: '131 scenarios (130 passed, 1 skipped), 992 steps (991 passed, 1 skipped)'
+  scenarios_total: 131
+  scenarios_passed: 130
+  scenarios_skipped: 1
+  scenarios_failed: 0
+  undefined_steps: 0
+  ambiguous_steps: 0
+  runs: 2
+baseline_before_change:
+  summary: '131 scenarios (120 passed, 1 skipped, 10 failed)'
+  note: '失敗 10 件の内訳は、この機能の未実装の足場 7 件と、前の機能の「終了後は RUNNING」を見る step 3 件。ほかの失敗は無かった'
+prior_feature_steps_changed:
+- file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+  step: 'parallel_runs に run_id の行が status=RUNNING job_id=JOB001 parameters=["20260830","full"] で存在する'
+  feature_location: features/uc/select-slot-mode-and-launch-runners.feature:13
+  change: '終了後の行が COMPLETED で、実行ログに STARTED から RUNNING への遷移の行があることを見る形にした。job_id と parameters の判定は変えていない'
+  reason: 'facade.sh は起動の段と中継の段を 1 つのプロセスで続けて行うため、終了後に RUNNING の行は見えない'
+- file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+  step: 'parallel_runs に status=STARTED の行が INSERT された後に status=RUNNING へ更新される'
+  feature_location: features/uc/select-slot-mode-and-launch-runners.feature:49
+  change: '管理 DB の側の履歴を INSERT STARTED、UPDATE RUNNING、UPDATE COMPLETED の 3 件で比べ、終了後の行は COMPLETED を見る形にした'
+  reason: '遷移を見る文言だが、step の実装が履歴 2 件ちょうどと終了後の RUNNING も比べていたため、中継の段の COMPLETED で落ちた'
+- file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+  step: 'parallel_runs に run_id の行が status=RUNNING で存在する'
+  feature_location: features/uc/select-slot-mode-and-launch-runners.feature:65
+  change: '終了後の行が COMPLETED で、実行ログに STARTED から RUNNING への遷移の行があることを見る形にした'
+  reason: '1 件目と同じ'
+prior_feature_steps_note: 'feature の文言は 3 件とも変えていない。判定は support/facade-harness.js の assertRunningThenCompleted に 1 つにまとめた。根拠は docs/impl/latest/f0147a84/issues/20261219_171500_prior-feature-running-status.md。ほかに結果が変わった前の機能の step は無い(変更前の全体実行で確認)'
+harness_changed:
+- file: features/uc/steps/support/facade-harness.js
+  change: 'runFacade が標準出力と標準エラーを生のバイト列でも World に残すようにした(world.resultRaw)。これまでの文字列の world.result は変えていない'
+  reason: '中継の内容をバイト単位で比べるため'
+- file: features/uc/steps/support/facade-harness.js
+  change: 'assertRunningThenCompleted を足した'
+  reason: '前の機能の step 3 件が共有する判定'
+reinterpretations:
+- scenario: 'background の完了を待たずに応答する'
+  text: 'blue は 5 秒、green は 600 秒で終了する / blue 終了後 10 秒以内に応答し'
+  as: '経過時間は測らない。blue はすぐ終わる実装、green は後始末まで終わらないテスト用 runner にし、facade が応答した時点で green のプロセスが生きていることを見る'
+- scenario: 'RAPID_CROSSCHECK_MODE=off では中継後に管理 DB へ触れない'
+  text: '管理 DB への接続は発生しない'
+  as: '接続設定を置かず、PATH の先頭の psql の記録用ラッパーが 1 回も呼ばれないことを見る'
+- scenario: 'foreground の 3 ファイルが揃わない場合は終了コード 6'
+  text: 'blue runner が exitcode.txt を書く前に異常終了した'
+  as: 'started-at.txt だけを書いて終わるテスト用 runner を BLUE_RUNNER に置く'
+- scenario: '速報クロスチェックが失敗しても応答は変わらない(SPEC-005-05)'
+  text: 'シナリオ名は速報クロスチェックの失敗だが、Given は green が終了コード 1'
+  as: 'Given の文言どおり green を終了コード 1 にする。速報比較の失敗そのものは作らない'
+reinterpretations_ref: 'docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md の 2. と 5.'
+injections:
+- what: '参照名 mgmt-db を一時の pg_service.conf で一時 PostgreSQL に結び付ける(既存の補助のまま)'
+  ref: '前提 A-001。docs/impl/latest/09730858/stages/attempt-3/S4_tier-impl.tier-facade.assumptions.yaml'
+injections_note: 'この段で新しく足した注入は無い。前提の新規抽出なし'
+skipped_scenarios:
+- scenario: 'RAPID_CROSSCHECK_MODE=foreground でも background と同じく slot_executions を更新し完了通知を送る(SPEC-005-04)'
+  location: features/uc/execute-implementation-and-publish-runner-result.feature:65
+  reason: 'この機能のシナリオではない。前の機能 5ebe8db7 の段から保留のままで、完了通知の送信は機能 71e88789 の担当'
+skipped_note: 'この機能の 7 件に保留は無い'
+spec_mismatch:
+  tier_impl_vs_spec: none
+  note: 'tier-facade の実装と、この機能の仕様の食い違いは見つかっていない'
+handover_to_atdd:
+- 'features/atdd/ はこの段では変えていない'
+- '受入の step でも、終了後の RUNNING を見る前の機能の step があれば assertRunningThenCompleted を使う'
+not_added: '時間を測るテスト、大きい入力のテスト、作為的な入力のテストは足していない'
+not_verified:
+- 'Linux での実行(実行したのは macOS だけ)'
+issues: []
+issues_note: '新規起票なし'
+completed_at: '2026-12-19T16:20:34+09:00'
+completed_by: dist-impl-implement@0.15.0
