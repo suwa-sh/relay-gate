@@ -858,3 +858,11 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 理由: Docker の操作コマンドは、シグナルを 3 回受けると本番のコンテナを残して自分だけ 1 で終わる。中断に 4 秒以上かかると、relay-gate.sh が 6 ではなく 1 を返し、本番が止まる前に終わっていた(2026-12-30 に Docker 29.10.2 で確認。Podman では起きない)。
 - 要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
 - SELinux の前提(spec-decision-061、契約 shared_rules.artifact_root_entries.selinux)に、Docker(selinux-enabled を有効にした設定)でも確かめたことを書いた。
+
+## 20270101_050000_feedback_execution_spec_flock
+
+- execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変えた(spec-decision-062。利用者決定 2027-01-01)。
+- 理由: Rust 製の coreutils の mkdir は、同時に実行すると両方が成功することがあり、排他にならない。CI(Ubuntu 26.04)で、blue と green の同時保存が終了コード 6 になった。同じ系統の mkdir で、同時の mkdir 3,000 回のうち 607 回で両方が成功することを確かめた(GNU は 0 回、flock は 1,500 回のうち 0 回)。
+- execution-spec.lock は空のファイルになり、保存の後も run ディレクトリに残る。残留 lock の判定と強制取得(60 秒)と、実行ログの WARN stale execution-spec lock reclaimed をやめた。
+- 直した箇所: UC「execution-spec.json を確定保存する」の spec.md と tier-facade.md(書き込み手順 1 と 5、クラッシュ耐性、図、BDD 4 件)、_api-summary.yaml、CLI 契約 artifact_layout。
+- 終了コードとエラーの文言は変えていない。要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。

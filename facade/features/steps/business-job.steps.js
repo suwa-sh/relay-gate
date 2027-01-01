@@ -39,7 +39,7 @@ const invokedCount = (world, slot) => h.invocations(path.join(world.workDir, `${
 // 2 回目以降の実行も、検証の受け持ちが終わるのを待つ
 function runFacade(world) {
   world.runFacadeJob(['JOB001']);
-  fs.readdirSync(path.join(world.artifactRoot, 'facade')).forEach((runId) => verification.waitVerification(runId));
+  fs.readdirSync(path.join(world.artifactRoot, 'facade')).forEach((runId) => verification.waitVerification(world.artifactRoot, runId));
 }
 
 const facadeLog = (world) => fs.readFileSync(path.join(world.logDir, 'facade.sh.log'), 'utf8').split('\n');
@@ -51,7 +51,7 @@ Given(literal('スタブ runner は blue/stdout.log に "blue ok"、green/stdout
 
 Then(literal('stdout は "blue ok" のみで、"green ok" と "run_id" と "info:" を含まない'), function () {
   assert.deepEqual(this.result, { status: 0, stdout: 'blue ok', stderr: '' });
-  verification.waitVerification(this.runId);
+  verification.waitVerification(this.artifactRoot, this.runId);
   assert.equal(invokedCount(this, 'green'), 1);
 });
 

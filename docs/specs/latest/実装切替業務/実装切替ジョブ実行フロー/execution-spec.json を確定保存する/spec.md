@@ -12,7 +12,7 @@ graph LR
     U["usecase\nFinalizeExecutionSpecCommand"]
     D["domain\nExecutionSpec(run 単位キー + slots.role 節)\nSlotSpec(mode, host, user, script, work_dir,\nfixed_params, hang_detect_limit_minutes, credential_ref,\nmap_version, impl_version(BLUE_IMPL / GREEN_IMPL 由来), finalized_at)"]
     R["repository\nExecutionSpecRepository(lock 取得 → 読み込み → 自 slot 節追加 → 全体置換)"]
-    G["gateway\nFilesystemAdapter(mkdir lock / 一時ファイル → mv)"]
+    G["gateway\nFilesystemAdapter(flock の lock / 一時ファイル → mv)"]
     U -->|"function 呼び出し"| D
     U -->|"function 呼び出し"| R
     R -->|"function 呼び出し"| G
@@ -22,7 +22,7 @@ graph LR
     SPEC[("facade/run_id/execution-spec.json\nslots.blue / slots.green")]
     TMP[("facade/run_id/execution-spec.json.tmp")]
   end
-  G -->|"mkdir(排他取得)"| LOCK
+  G -->|"flock(排他取得)"| LOCK
   G -->|"ファイル読み込み(既存があれば)"| SPEC
   G -->|"ファイル書き込み"| TMP
   TMP -->|"mv(全体置換)"| SPEC
@@ -32,8 +32,8 @@ graph LR
 |---------|------------|---------|
 | usecase | FinalizeExecutionSpecCommand | ExecutionTarget + role + mode(+ 最初の runner なら run 単位キー)→ SlotSpec を組み立てて repository に一度きり追加を依頼 |
 | domain | ExecutionSpec / SlotSpec | JSON 化と節追加の純粋関数。`credential_ref` は参照名のみ。他 slot の節は変更しない |
-| repository | ExecutionSpecRepository | `execution-spec.lock` を `mkdir` で取得 → 既存ファイルを読む(無ければ run 単位キーから新規作成)→ `slots.<role>` が無ければ追加(あれば何もしない)→ 一時ファイルへ全体を書く → `mv` で置換 → lock 解放 |
-| gateway | FilesystemAdapter | `mkdir`(原子的な排他)、`.tmp` 書き込み、`mv`、`rmdir` |
+| repository | ExecutionSpecRepository | `execution-spec.lock` の排他ロックを `flock` で取得 → 既存ファイルを読む(無ければ run 単位キーから新規作成)→ `slots.<role>` が無ければ追加(あれば何もしない)→ 一時ファイルへ全体を書く → `mv` で置換 → lock 解放 |
+| gateway | FilesystemAdapter | `flock`(排他ロック。ファイルを閉じて解放)、`.tmp` 書き込み、`mv` |
 
 ## 処理フロー
 
@@ -59,7 +59,7 @@ sequenceDiagram
       UC->>Dom: SlotSpec を組み立てる
       UC->>Repo: 自 slot 節を一度きり追加
       Repo->>GW: lock 取得
-      GW->>FS: mkdir execution-spec.lock(失敗なら 0.5 秒待って再試行、最大 30 秒。仮採用)
+      GW->>FS: execution-spec.lock を開いて flock(取れなければ最大 30 秒待つ。仮採用)
       GW->>FS: execution-spec.json を読む
       alt 実行設定の確定条件: slots.role が既にある
         Repo-->>UC: 保存済み(何もしない)
@@ -72,7 +72,7 @@ sequenceDiagram
         GW->>FS: execution-spec.json.tmp
         GW->>FS: mv execution-spec.json.tmp execution-spec.json(成果物公開判定)
       end
-      GW->>FS: rmdir execution-spec.lock
+      GW->>FS: execution-spec.lock を閉じる(ファイルは残す)
       Repo-->>UC: 保存先 URI
     end
   end
@@ -98,7 +98,7 @@ sequenceDiagram
 |--------|----------|----------|---------|-------------|
 | 実行設定の確定条件 | `slots.<role>` が存在しないときだけ自 slot 節を追加する。存在すれば内容を比較せず何もしない。run 単位キーはファイル新規作成時にだけ書く。run 開始時(runner の解決直後、実装実行前)に保存する。同じ run_id / role の通常起動の再起動(`exitcode.txt` も `aborted.txt` も無い。`started-at.txt` があるかどうかによらない)で節が既にあっても、保存済みの節は実装の起動に使わず、実装はそのときのジョブマップから解決した実行先(`EXECUTION_TARGET_*`)で動く。再起動の前にジョブマップを変更していると、保存済みの節と実際に動かした実行先が食い違いうる | tier-facade | repository `save_slot_spec_once` | run 開始時に自 slot の節を保存する(SPEC-004-03) / 既存の節は上書きしない(SPEC-004-03) / blue と green の両方が保存すると両節が揃う |
 | 認証情報の非保存 | JSON には `credential_ref`(参照名)だけを書く。relay-gate は SSH 鍵ファイルの中身や実行環境の鍵パス・パスワード・トークンを自ら読んで書くことはしない。`credential_ref` 列の値は加工せずにそのまま転記する(形式の検査・除去はしない。参照名の形式に合わない値もジョブマップの検証で warn して受理された値としてそのまま転記される。形式の扱いの正本は CLI 契約 `config_files` の `<slot>-job-map.csv` columns.credential_ref) | tier-facade | domain `SlotSpec` | 認証情報の値を保存しない(SPEC-004-03) |
-| 成果物公開判定 | `execution-spec.lock` を `mkdir` で取得してから読み書きし、`.tmp` に全文を書いてから `mv` で全体を置換する。確定名が存在するときのみ完了とみなす | tier-facade | gateway `filesystem_adapter` | 一時ファイル経由で確定保存する(SPEC-003-03) |
+| 成果物公開判定 | `execution-spec.lock` の排他ロックを `flock` で取得してから読み書きし、`.tmp` に全文を書いてから `mv` で全体を置換する。確定名が存在するときのみ完了とみなす | tier-facade | gateway `filesystem_adapter` | 一時ファイル経由で確定保存する(SPEC-003-03) |
 | 保存前の環境変数の検査(条件「速報クロスチェック有効判定」の前提) | 通常起動では、lock を取って既存の `execution-spec.json` を読むより先に、自 slot の `BLUE_IMPL` / `GREEN_IMPL` が非空か → `RAPID_CROSSCHECK_MODE` が foreground / background / off のいずれかか、の順に確かめる。最初に当たった 1 つで設定検証エラー(終了コード 2、`execution-spec.json` を書かない)。値が無いことを off とみなさない(off は運用者が feature flag で選ぶ値)。文言は tier-facade.md のコマンド契約 | tier-facade | usecase `finalize_execution_spec` | 保存フェーズは RAPID_CROSSCHECK_MODE が届かないとき exitcode.txt=2 で終了し execution-spec.json を作らない / 保存フェーズは RAPID_CROSSCHECK_MODE が範囲外なら exitcode.txt=2 で終了し既存のファイルを変えない / 保存フェーズは自 slot の *_IMPL と RAPID_CROSSCHECK_MODE が両方欠けると *_IMPL の行だけを出す / 保存フェーズは自 slot の節が既にある再起動でも RAPID_CROSSCHECK_MODE が範囲外なら終了コード 2 で終了する(tier-facade.md) |
 | リランの実行設定復元 | runner IF に `--execution-spec <path>` があれば書き込まない(background-rerun.sh が新 run ディレクトリへコピーし `run_id` / `parent_run_id` / `restored_at` を書き換える。UC「元の execution-spec.json から復元して新しい run_id で起動する」) | tier-facade | usecase `finalize_execution_spec` | 復元起動では保存しない(SPEC-009-02) |
 
@@ -198,7 +198,7 @@ Feature: execution-spec.json を確定保存する
     When ジョブスケジューラが relay-gate.sh JOB001 を実行し両 runner が保存を終える
     Then execution-spec.json に slots.blue(mode=foreground hang_detect_limit_minutes=0)と slots.green(mode=background hang_detect_limit_minutes=60)の両方がある
     And run 単位キーは 1 組だけで、rapid_crosscheck_mode=background である
-    And facade/<run_id>/execution-spec.lock は残っていない
+    And facade/<run_id>/execution-spec.lock のロックは外れている
 
   Scenario: 既存の節は上書きしない(SPEC-004-03)
     Given run_id=20260830T113000-JOB001-3f9a1c2e の execution-spec.json に slots.green が host=host-green-01 map_version=map-v3 で保存済みである
@@ -211,7 +211,7 @@ Feature: execution-spec.json を確定保存する
   Scenario: 一時ファイル経由で確定保存する(SPEC-003-03)
     Given green runner が execution-spec.json を保存しようとしている
     When 保存処理が完了する
-    Then facade/<run_id>/execution-spec.json.tmp と execution-spec.lock は存在しない
+    Then facade/<run_id>/execution-spec.json.tmp は存在せず、execution-spec.lock のロックは外れている
     And facade/<run_id>/execution-spec.json は完全な JSON である
 
   Scenario: 復元起動では保存しない(SPEC-009-02)
@@ -236,10 +236,10 @@ Feature: execution-spec.json を確定保存する
     And 実行ログに "ERROR execution-spec write failed run_id=<run_id> role=green path=<path>" が出る
     And 実装スクリプトは起動されない
 
-  Scenario: 残留した古い lock は強制取得する
-    Given facade/<run_id>/execution-spec.lock が 120 秒前の mtime で残っている(前回の runner がクラッシュ)
+  Scenario: 落ちた runner が残した lock のファイルがあっても保存できる
+    Given facade/<run_id>/execution-spec.lock が、誰にも持たれずに残っている(前回の runner がクラッシュ)
     When green runner が保存しようとする
-    Then lock を強制取得して保存を完了し、実行ログに "WARN stale execution-spec lock reclaimed run_id=<run_id> age_seconds=120" が出る
+    Then 待たずに保存を完了し、実行ログに WARN は出ない
 ```
 
 ## ティア別仕様

@@ -29,7 +29,7 @@ Feature: execution-spec.json を確定保存する
     When ジョブスケジューラが relay-gate.sh JOB001 を実行し両 runner が保存を終える
     Then execution-spec.json に slots.blue(mode=foreground hang_detect_limit_minutes=0)と slots.green(mode=background hang_detect_limit_minutes=60)の両方がある
     And run 単位キーは 1 組だけで、rapid_crosscheck_mode=background である
-    And facade/<run_id>/execution-spec.lock は残っていない
+    And facade/<run_id>/execution-spec.lock のロックは外れている
 
   Scenario: 既存の節は上書きしない(SPEC-004-03)
     Given run_id=20260830T113000-JOB001-3f9a1c2e の execution-spec.json に slots.green が host=host-green-01 map_version=map-v3 で保存済みである
@@ -42,7 +42,7 @@ Feature: execution-spec.json を確定保存する
   Scenario: 一時ファイル経由で確定保存する(SPEC-003-03)
     Given green runner が execution-spec.json を保存しようとしている
     When 保存処理が完了する
-    Then facade/<run_id>/execution-spec.json.tmp と execution-spec.lock は存在しない
+    Then facade/<run_id>/execution-spec.json.tmp は存在せず、execution-spec.lock のロックは外れている
     And facade/<run_id>/execution-spec.json は完全な JSON である
 
   Scenario: 復元起動では保存しない(SPEC-009-02)
@@ -63,7 +63,7 @@ Feature: execution-spec.json を確定保存する
     And 実行ログに "ERROR execution-spec write failed run_id=<run_id> role=green path=<path>" が出る
     And 実装スクリプトは起動されない
 
-  Scenario: 残留した古い lock は強制取得する
-    Given facade/<run_id>/execution-spec.lock が 120 秒前の mtime で残っている(前回の runner がクラッシュ)
+  Scenario: 落ちた runner が残した lock のファイルがあっても保存できる
+    Given facade/<run_id>/execution-spec.lock が、誰にも持たれずに残っている(前回の runner がクラッシュ)
     When green runner が保存しようとする
-    Then lock を強制取得して保存を完了し、実行ログに "WARN stale execution-spec lock reclaimed run_id=<run_id> age_seconds=120" が出る
+    Then 待たずに保存を完了し、実行ログに WARN は出ない

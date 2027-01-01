@@ -436,7 +436,7 @@ function runRelayGate(world, args, options = {}) {
       world.filesAtFacadeExit[slot] = fs.existsSync(dir) ? fs.readdirSync(dir) : null;
     }
     // options.backgroundHeld: background の実装がテストの合図まで動き続ける(終わりまでは待てない)
-    verification.waitVerification(world.runId, () => heldRunnerIsStarted(world) || (options.backgroundHeld === true && registrationIsDone(world)));
+    verification.waitVerification(world.artifactRoot, world.runId, () => heldRunnerIsStarted(world) || (options.backgroundHeld === true && registrationIsDone(world)));
   }
 }
 

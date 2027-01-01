@@ -112,15 +112,6 @@ finalize_execution_spec() {
 
   run_dir="${RELAY_GATE_ARTIFACT_ROOT:-}/facade/$run_id"
   save_slot_spec_once "$run_dir" "$run_id" "$role" "$EXECUTION_SPEC_SLOT_JSON" "$EXECUTION_SPEC_DOCUMENT" || status=$?
-  # 回収のガードの残留を片付けたとき(前提。lock の回収の WARN と区別できる文言にする)
-  if [ -n "$EXECUTION_SPEC_REPO_GUARD_RECLAIMED_AGE" ]; then
-    execution_log_write "$RUNNER_RESOLVE_LOG_RUN_ID" WARN \
-      "stale execution-spec lock reclaim guard removed run_id=$RUNNER_RESOLVE_LOG_RUN_ID age_seconds=$EXECUTION_SPEC_REPO_GUARD_RECLAIMED_AGE"
-  fi
-  if [ -n "$EXECUTION_SPEC_REPO_RECLAIMED_AGE" ]; then
-    execution_log_write "$RUNNER_RESOLVE_LOG_RUN_ID" WARN \
-      "stale execution-spec lock reclaimed run_id=$RUNNER_RESOLVE_LOG_RUN_ID age_seconds=$EXECUTION_SPEC_REPO_RECLAIMED_AGE"
-  fi
   cli_field_safe_text "$EXECUTION_SPEC_REPO_PATH"
   shown_path="$CLI_FIELD_SAFE_TEXT"
   case "$status" in

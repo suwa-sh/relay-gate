@@ -185,11 +185,11 @@ function readSpecText(world) {
   return fs.readFileSync(file, 'utf8');
 }
 
-// 保存が完了している(ERROR の行が無い・lock と一時ファイルが残っていない・完全な JSON で両 slot の節がある)
+// 保存が完了している(ERROR の行が無い・lock が外れている・一時ファイルが残っていない・完全な JSON で両 slot の節がある)
 function assertSaved(world) {
   assertNoErrorLog(world);
   const dir = path.join(world.artifactRoot, 'facade', world.runId);
-  assert.ok(!fs.existsSync(path.join(dir, 'execution-spec.lock')), `execution-spec.lock should not remain\n${dump(world)}`);
+  assert.equal(spawnSync('flock', ['-n', path.join(dir, 'execution-spec.lock'), 'true']).status, 0, `execution-spec.lock should be released\n${dump(world)}`);
   assert.ok(!fs.existsSync(path.join(dir, 'execution-spec.json.tmp')), `execution-spec.json.tmp should not remain\n${dump(world)}`);
   const spec = JSON.parse(readSpecText(world));
   for (const role of ['blue', 'green']) {

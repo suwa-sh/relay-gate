@@ -77,10 +77,32 @@ wait_ready() {
 	return 1
 }
 
-# 検証の受け持ち(facade.sh とは別に動く --only background のプロセス)が終わるまで待つ(上限 20 秒)
+# 検証の受け持ち(facade.sh とは別に動く --only background のプロセス)が終わるまで待つ(上限 20 秒)。
+# 受け持ちは切り離した直後にはまだプロセスの一覧に現れないため、先に成果が出そろうのを待つ:
+# run ディレクトリにある slot のすべてに結果の記録(exitcode.txt / skipped.txt / aborted.txt)がある。
+# 記録が残らない場面(background の runner を起動できない等)は、引数に実行ログの行の正規表現を渡す
+# 引数: [log_pattern]
 wait_verification() {
-	local i run_id
+	local i run_id run_dir slot settled
 	run_id="$(ls "$ARTIFACT_ROOT/facade")"
+	run_dir="$ARTIFACT_ROOT/facade/$run_id"
+	for ((i = 0; i < 200; i++)); do
+		settled=true
+		if [ "$#" -gt 0 ]; then
+			grep -qE -- "$1" "$LOG_DIR/facade.sh.log" 2>/dev/null || settled=false
+		else
+			for slot in blue green; do
+				[ -d "$run_dir/$slot" ] || continue
+				[ -e "$run_dir/$slot/exitcode.txt" ] || [ -e "$run_dir/$slot/skipped.txt" ] || [ -e "$run_dir/$slot/aborted.txt" ] || settled=false
+			done
+		fi
+		[ "$settled" = false ] || break
+		sleep 0.1
+	done
+	if [ "$settled" = false ]; then
+		echo "timed out waiting for the results of $run_id" >&2
+		return 1
+	fi
 	for ((i = 0; i < 200; i++)); do
 		pgrep -f -- "--run-id $run_id --only background" >/dev/null || return 0
 		sleep 0.1
@@ -500,7 +522,7 @@ arrange_green_exec_failure() {
 	# Assert(background の起動の失敗は本番に影響しない)
 	[ "$status" -eq 0 ]
 	[ -z "$stderr" ]
-	wait_verification
+	wait_verification " ERROR runner failed to start run_id=.* role=green "
 	[ -e "$STUB_DIR/blue-runner.sh.invoked" ]
 	grep -q " ERROR runner failed to start run_id=.* role=green runner=$STUB_DIR/green-runner.sh$" "$LOG_DIR/facade.sh.log"
 	run ! grep -q "slot started slot=green" "$LOG_DIR/facade.sh.log"
@@ -534,7 +556,6 @@ arrange_green_exec_failure() {
 	# Assert(本番が起動できなければ検証も始めない)
 	[ "$status" -eq 6 ]
 	[[ "$stderr" =~ ^error:\ runner\ failed\ to\ start\ run_id=.*\ role=blue\ runner=$blue$ ]]
-	wait_verification
 	[ ! -e "$green.invoked" ]
 	grep -q " ERROR runner failed to start run_id=.* role=blue runner=$blue$" "$LOG_DIR/facade.sh.log"
 }
@@ -550,7 +571,7 @@ arrange_green_exec_failure() {
 
 	# Assert(UC ロジックのエラーハンドリング: slot_executions 行を status='FAILED', completed_at で閉じる)
 	[ "$status" -eq 0 ]
-	wait_verification
+	wait_verification " ERROR runner failed to start run_id=.* role=green "
 	local -a order
 	mapfile -t order < <(grep '^sql ' "$ORDER_LOG")
 	[[ "${order[0]}" == "sql INSERT INTO parallel_runs "* ]]

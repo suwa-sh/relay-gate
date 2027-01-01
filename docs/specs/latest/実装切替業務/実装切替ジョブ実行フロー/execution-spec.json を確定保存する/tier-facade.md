@@ -2,7 +2,7 @@
 
 ## 変更概要
 
-slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec の JSON 化と節追加)、repository(lock 付きの一度きり追加)、gateway(`mkdir` lock、一時ファイル → `mv`)を新規実装する。CLI の入口は runner IF(UC「ジョブマップで JOB_ID から実行先を解決する」)と共通で、本 UC は解決直後・実装実行前に呼ばれる内部フェーズ。execution-spec.json は **run 単位で 1 ファイル**、slot ごとの `slots.<role>` 節を各 runner が書く(canonical C1)。保存の段は relay-gate が提供する共通ライブラリ `lib/runner-spec.sh` に置き、標準の slot runner と自作の runner は同じ呼び方で使う(下記)。
+slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec の JSON 化と節追加)、repository(lock 付きの一度きり追加)、gateway(`flock` の lock、一時ファイル → `mv`)を新規実装する。CLI の入口は runner IF(UC「ジョブマップで JOB_ID から実行先を解決する」)と共通で、本 UC は解決直後・実装実行前に呼ばれる内部フェーズ。execution-spec.json は **run 単位で 1 ファイル**、slot ごとの `slots.<role>` 節を各 runner が書く(canonical C1)。保存の段は relay-gate が提供する共通ライブラリ `lib/runner-spec.sh` に置き、標準の slot runner と自作の runner は同じ呼び方で使う(下記)。
 
 ### 共通ライブラリ `lib/runner-spec.sh` の呼び方(自作の runner へ約束する入口)
 
@@ -55,30 +55,30 @@ slot runner の usecase(保存フェーズ)、domain(ExecutionSpec / SlotSpec �
 
 - **stdout / stderr**: なし(実行ログのみ)
 - **実行ログの行形式**: `_cross-cutting/ux-ui/ui-design.md` のログ行形式 `{script} {run_id} {ローカル出力日時} {LEVEL} {message}` に従う。情報「実行ログ」の属性「出力日時」はこの ローカル時刻列に対応する
-- **成果物**: `facade/<run_id>/execution-spec.json`(UTF-8、末尾改行、パーミッション 0640。仮採用)。一時的に `execution-spec.lock`(ディレクトリ)と `execution-spec.json.tmp` が現れる
+- **成果物**: `facade/<run_id>/execution-spec.json`(UTF-8、末尾改行、パーミッション 0640。仮採用)。一時的に `execution-spec.json.tmp` が現れる。排他に使う `execution-spec.lock`(空のファイル)は、保存の後も run ディレクトリに残る
 - **終了コード**:
 
 | コード | 意味 | 条件 |
 |-------|------|------|
 | 0 | 保存完了 または 自 slot 節が既存(何もしない) または 復元起動でスキップ | 次フェーズへ |
 | 2 | 入力・設定検証エラー | 通常起動: 自 slot の `BLUE_IMPL` / `GREEN_IMPL` が未設定・空、`RAPID_CROSSCHECK_MODE` が未設定・空・列挙外(上記の環境変数の検査。exitcode.txt=2。`execution-spec.json` を書かない)。復元起動: `--execution-spec` のファイルなし / spec の run_id・job_id が引数と不一致 / 必須フィールド欠落(exitcode.txt=2。検証の正本は UC「実装スクリプトを実行して Runner Result を出力する」) |
-| 6 | 実行エラー | lock 取得のタイムアウト(30 秒。仮採用)・一時ファイル書き込み失敗・`mv` 失敗は stderr.log `error: execution-spec write failed run_id=... role=... path=...`、既存 JSON の解析失敗(`slots` なし・run_id 不一致を含む)は `error: execution-spec invalid path=... run_id=...`。いずれも Runner Result 3 ファイル(`exitcode.txt=6`)を可能な限り揃える |
+| 6 | 実行エラー | lock 取得のタイムアウト(30 秒。仮採用)・lock のファイルを開けない・一時ファイル書き込み失敗・`mv` 失敗は stderr.log `error: execution-spec write failed run_id=... role=... path=...`、既存 JSON の解析失敗(`slots` なし・run_id 不一致を含む)は `error: execution-spec invalid path=... run_id=...`。いずれも Runner Result 3 ファイル(`exitcode.txt=6`)を可能な限り揃える |
 
 ## UC ロジック
 
 - **書き込み手順**(repository `save_slot_spec_once`):
-  1. `mkdir <run_dir>/execution-spec.lock` で排他を取得する。失敗したら 0.5 秒待って再試行(最大 30 秒)。lock の mtime が 60 秒より古ければ残留とみなして強制取得する(`rmdir` → `mkdir`。実行ログに `WARN stale execution-spec lock reclaimed run_id=... age_seconds=...`。仮採用)
+  1. `<run_dir>/execution-spec.lock`(ファイル。無ければ作る)を開き、`flock` の排他ロックを取る。取れなければ最大 30 秒待つ(仮採用)。ファイルを開けないときは待たずに書き込み失敗とする。ロックは、持っている runner が終わると(落ちた場合も)自動で外れるため、残留の判定と強制取得は行わない
   2. `execution-spec.json` があれば読む。無ければ run 単位キー(`schema_version` / `run_id` / `parent_run_id=null` / `job_id` / `params` / `rapid_crosscheck_mode`)と空の `slots` で新規作成する
   3. `slots.<role>` が既にあれば何もしない(実行ログに `INFO execution-spec slot already exists`)。無ければ自 slot の節を追加する。他 slot の節と run 単位キーは変更しない
   4. `execution-spec.json.tmp` へ全体を書き、`mv` で `execution-spec.json` を置換する
-  5. `rmdir execution-spec.lock` で解放する(手順 2〜4 が失敗しても必ず解放する)
+  5. lock のファイルを閉じて解放する(手順 2〜4 が失敗しても必ず解放する。実装スクリプトへは渡さない)。ファイルは消さない(消すと、消す前に開いた runner と、消した後に作り直した runner の両方がロックを取れてしまう)
 - **バリデーション**: ExecutionTarget が揃っていること(前フェーズで検証済み)。`credential_ref` / `map_version` は列が無い・空なら `null`。`host` / `user` はローカル実行なら `null`。通常起動では、書き込み手順 1 の前に、自 slot の `BLUE_IMPL` / `GREEN_IMPL` が非空であること → `RAPID_CROSSCHECK_MODE` が foreground / background / off のいずれかであること、の順に確かめ、最初に当たった 1 つで終了コード 2 にする(上記の環境変数の検査。保存の段は実装の実行の段の検査(off 以外のときの `RAPID_CROSSCHECK_RUNNER` と rapid-crosscheck.env)より前)。復元起動(`--execution-spec`)の spec なし・run_id 不一致・欠落は 2(契約 runner IF exit_codes 2)。通常起動で既存 JSON が解析できない・`slots` を持たない・`run_id` が `--run-id` と一致しない場合は契約どおり 6(stderr.log は `error: execution-spec write failed ...` ではなく `error: execution-spec invalid path=... run_id=...`。上記の終了コード表と同じ)
 - **確認プロンプト**: なし
 - **冪等性**: 同一 run・同一 role で何度起動しても節は増えない(内容比較なし)。blue / green が同時に保存しても lock により逐次化され、両節が揃う
 - **エラーハンドリング**: 書き込み失敗は usecase が 1 回だけ実行ログに ERROR を出し、gateway で Runner Result 3 ファイルを揃えて終了コード 6 で終了する。実装スクリプトは起動しない
 - **クラッシュ耐性**:
-  - lock 取得後・`mv` 前に落ちた場合: `.tmp` と `lock` が残る。確定名は変更されていない(前の内容のまま、または未作成)。次の runner が lock の mtime(60 秒超)で残留を検出して強制取得し、`.tmp` は上書きする
-  - `mv` 後・`rmdir` 前に落ちた場合: 確定名は正しい。lock 残留は同様に回収される
+  - lock 取得後・`mv` 前に落ちた場合: `.tmp` が残る。ロックは自動で外れる。確定名は変更されていない(前の内容のまま、または未作成)。次の runner は待たずにロックを取り、`.tmp` は上書きする
+  - `mv` 後・解放の前に落ちた場合: 確定名は正しい。ロックは自動で外れる
   - 同一 run_id での再起動: 自 slot 節があれば何もしないため安全。保存の後・公開の前に停止した runner(`exitcode.txt` も `aborted.txt` も無い。`started-at.txt` があるかどうかによらない)を同じ run_id / role で通常起動すると、保存の段は保存済みの節を読み戻さず `EXECUTION_TARGET_*` を書き換えないので、実装は解決の段がそのときのジョブマップから解決した実行先で動く。再起動の前にジョブマップを変更していると、保存済みの節と実際に動かした実行先が食い違いうる(CLI 契約 runner IF の idempotency)
 
 ## 設定契約
@@ -138,7 +138,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     Given RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB001-3f9a1c2e/ が空である
     And RELAY_GATE_CONFIG_DIR/green-job-map.csv に JOB001 の行(hang_detect_limit_minutes=60)がある
     When `<runner> --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --role green --mode background -- 20260830` を環境変数 RAPID_CROSSCHECK_MODE=off GREEN_IMPL=green-1.4.0 で保存フェーズまで実行する
-    Then execution-spec.json が存在し、.tmp と .lock は存在しない
+    Then execution-spec.json が存在し、.tmp は存在せず、lock は外れている
     And JSON の run_id は "20260830T113000-JOB001-3f9a1c2e"、parent_run_id は null、params は ["20260830"]、rapid_crosscheck_mode は "off" である
     And slots.green.mode は "background"、slots.green.hang_detect_limit_minutes は 60、slots.green.impl_version は "green-1.4.0" であり、slots.blue は無い
 
@@ -168,7 +168,7 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
   Scenario: save_slot_spec_once は blue と green の同時保存で両節を揃える
     Given 空の run ディレクトリがある
     When blue runner と green runner の保存フェーズを同時に起動する
-    Then 両方が終了コード 0 で終了し、execution-spec.json に slots.blue と slots.green が両方あり lock は残っていない
+    Then 両方が終了コード 0 で終了し、execution-spec.json に slots.blue と slots.green が両方あり lock は外れている
 
   Scenario: save_slot_spec_once は credential_ref に参照名だけを書く
     Given ジョブマップの credential_ref が ssh-key-green である
@@ -186,10 +186,10 @@ Feature: execution-spec.json を確定保存する - facade / slot runner ティ
     When `<runner> --run-id 20260830T150000-JOB001-9b8c7d6e --job-id JOB001 --role green --mode background --execution-spec <path>` を保存フェーズまで実行する
     Then execution-spec.json の更新日時は変わらない
 
-  Scenario: save_slot_spec_once は 60 秒より古い lock を強制取得する
-    Given run ディレクトリに mtime が 120 秒前の execution-spec.lock がある
+  Scenario: save_slot_spec_once は落ちた runner が残した lock のファイルがあっても待たずに保存する
+    Given run ディレクトリに、誰も持っていない execution-spec.lock が残っている
     When green runner の保存フェーズを実行する
-    Then 終了コード 0 で保存が完了し、実行ログに "WARN stale execution-spec lock reclaimed run_id=<run_id> age_seconds=120" が出る
+    Then 終了コード 0 で保存が完了し、実行ログに WARN は出ない
 
   Scenario: 保存フェーズは書き込み失敗で終了コード 6 と 3 ファイルを出す
     Given facade/<run_id>/ が読み取り専用である

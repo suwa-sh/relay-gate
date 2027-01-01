@@ -56,7 +56,7 @@ async function run(world) {
 
 // 検証の受け持ちまで、すべて終わるのを待つ
 function settle(world) {
-  verification.waitVerification(world.runId);
+  verification.waitVerification(world.artifactRoot, world.runId);
 }
 
 function row(world, table, where = '') {

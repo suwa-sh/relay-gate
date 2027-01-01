@@ -190,47 +190,34 @@ filesystem_adapter_publish_failure() {
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1
 }
 
-# ---- execution-spec.json の排他(facade/<run_id>/execution-spec.lock。mkdir による原子的な排他) ----
+# ---- execution-spec.json の排他(facade/<run_id>/execution-spec.lock。flock の排他ロック) ----
 
-# filesystem_adapter_lock_acquire の戻り値
-FILESYSTEM_ADAPTER_LOCK_ACQUIRED=0
-FILESYSTEM_ADAPTER_LOCK_HELD=1
-FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE=2
+# filesystem_adapter_lock_acquire の結果(ロックを持つファイル記述子の番号。取れなければ空)
+FILESYSTEM_ADAPTER_LOCK_FD=""
 
-# lock ディレクトリを mkdir で 1 回だけ取りにいく(待たない)
-# 引数: lock_dir
-# 戻り値: 0 … 取得した / 1 … 既にある(他の runner が持っている、または残留)/ 2 … 作れない(書き込めない・親が無い等)
+# lock のファイルを開き(無ければ作る)、排他ロックを取る。取れなければ wait_sec 秒まで待つ。
+# ロックは、ファイル記述子を閉じるか、持っているプロセスが終わると外れる(残留しない)
+# 引数: lock_file wait_sec
+# 戻り値: 0 … 取得した / 1 … 開けない(書き込めない・親が無い等。待たない)、または待っても取れない
 filesystem_adapter_lock_acquire() {
-  if mkdir -- "$1" 2>/dev/null; then
-    return "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED"
-  fi
-  if [ -e "$1" ] || [ -L "$1" ]; then
-    return "$FILESYSTEM_ADAPTER_LOCK_HELD"
-  fi
-  return "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE"
-}
-
-# lock ディレクトリを rmdir で解放する(無ければ何もしない。失敗しても止めない)
-# 引数: lock_dir
-filesystem_adapter_lock_release() {
-  rmdir -- "$1" 2>/dev/null || true
-}
-
-# filesystem_adapter_mtime の結果(epoch 秒)
-FILESYSTEM_ADAPTER_MTIME=""
-
-# パスの更新時刻(epoch 秒)を FILESYSTEM_ADAPTER_MTIME に載せる。GNU の stat(-c %Y)と BSD の stat(-f %m)の両方に対応する
-# 引数: path
-# 戻り値: 0 … 読めた / 1 … 無い・読めない
-# shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
-filesystem_adapter_mtime() {
-  local value=""
-  FILESYSTEM_ADAPTER_MTIME=""
-  value="$(stat -c %Y -- "$1" 2>/dev/null)" || value="$(stat -f %m -- "$1" 2>/dev/null)" || value=""
-  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+  FILESYSTEM_ADAPTER_LOCK_FD=""
+  { exec {FILESYSTEM_ADAPTER_LOCK_FD}>>"$1"; } 2>/dev/null || {
+    FILESYSTEM_ADAPTER_LOCK_FD=""
+    return 1
+  }
+  if ! flock -w "$2" -x "$FILESYSTEM_ADAPTER_LOCK_FD" 2>/dev/null; then
+    filesystem_adapter_lock_release
     return 1
   fi
-  FILESYSTEM_ADAPTER_MTIME="$value"
+}
+
+# 取得した lock を、ファイル記述子を閉じて解放する(持っていなければ何もしない)。
+# ファイルは消さない(消すと、消す前に開いたプロセスと、消した後に作り直したプロセスの両方がロックを取れてしまう)
+filesystem_adapter_lock_release() {
+  if [ -n "$FILESYSTEM_ADAPTER_LOCK_FD" ]; then
+    exec {FILESYSTEM_ADAPTER_LOCK_FD}>&-
+    FILESYSTEM_ADAPTER_LOCK_FD=""
+  fi
 }
 
 # filesystem_adapter_read_text の結果(ファイルの内容。末尾の改行は除く)

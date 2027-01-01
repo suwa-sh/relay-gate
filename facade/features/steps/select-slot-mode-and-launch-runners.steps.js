@@ -242,7 +242,7 @@ function runFacade(world, args, cwd = world.workDir) {
   const runs = fs.existsSync(runRoot) ? fs.readdirSync(runRoot) : [];
   world.runId = runs.length === 1 ? runs[0] : null;
   if (world.runId) {
-    verification.waitVerification(world.runId, () => heldSlotIsStarted(world));
+    verification.waitVerification(world.artifactRoot, world.runId, () => heldSlotIsStarted(world));
   }
 }
 

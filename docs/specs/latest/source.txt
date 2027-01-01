@@ -1,15 +1,12 @@
-Spec 差分更新(design 無しモード。SELinux と NFS の前提を契約に書き、コンテナでの停止の送り直しの先をコンテナに変える)。
+Spec 差分更新(design 無しモード。execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変える)。
 
-previous_event_ref: 20261230_050000_feedback_background_order_minimal
+previous_event_ref: 20261230_140000_feedback_container_environment
 
-- spec-decision-052 の 6(SELinux は未確認)を、spec-decision-061 で置き換えた。SELinux が有効なサーバーでコンテナを使うときは、マウントする場所にコンテナ用のラベルが付いていることを前提とする。
-- 成果物の置き場を複数のサーバーで共有してよいことと、NFS では lookupcache=positive でマウントする前提を、CLI 契約 shared_rules.artifact_root_entries(shared_between_servers / selinux)に書いた。
-- relay-gate の動きは変えていない(ラベルもマウントの設定も、付けず、確かめない)。要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
-- 確かめた環境: AlmaLinux 9(SELinux Enforcing、rootless の Podman 5.8)、NFS 4.2 の 2 台。Docker と、NFS 以外の共有ファイルシステムは確かめていない。
-- CLI 契約 commands の relay-gate.sh 手順 4: コンテナでの停止の送り直しの先を、操作コマンドからコンテナに変えた。操作コマンドへ TERM を送るのは最初の 1 回だけにする。
-- 理由: Docker の操作コマンドは、シグナルを 3 回受けると本番のコンテナを残して自分だけ 1 で終わる。中断に 4 秒以上かかると、relay-gate.sh が 6 ではなく 1 を返し、本番が止まる前に終わっていた(2026-12-30 に Docker 29.10.2 で確認。Podman では起きない)。
-- 要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
-- SELinux の前提(spec-decision-061、契約 shared_rules.artifact_root_entries.selinux)に、Docker(selinux-enabled を有効にした設定)でも確かめたことを書いた。
+- execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変えた(spec-decision-062。利用者決定 2027-01-01)。
+- 理由: Rust 製の coreutils の mkdir は、同時に実行すると両方が成功することがあり、排他にならない。CI(Ubuntu 26.04)で、blue と green の同時保存が終了コード 6 になった。同じ系統の mkdir で、同時の mkdir 3,000 回のうち 607 回で両方が成功することを確かめた(GNU は 0 回、flock は 1,500 回のうち 0 回)。
+- execution-spec.lock は空のファイルになり、保存の後も run ディレクトリに残る。残留 lock の判定と強制取得(60 秒)と、実行ログの WARN stale execution-spec lock reclaimed をやめた。
+- 直した箇所: UC「execution-spec.json を確定保存する」の spec.md と tier-facade.md(書き込み手順 1 と 5、クラッシュ耐性、図、BDD 4 件)、_api-summary.yaml、CLI 契約 artifact_layout。
+- 終了コードとエラーの文言は変えていない。要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
 
-変更要求の番号は無い(利用者決定 2026-12-30。確かめた結果を仕様に戻す。停止の送り直しは、Docker での確認で見つけた不具合の修正)。packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
+変更要求の番号は無い(利用者決定 2027-01-01。CI の失敗の原因を確かめ、排他の手段を変える)。packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
 元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。
