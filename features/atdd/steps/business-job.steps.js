@@ -29,10 +29,21 @@ const BLUE_RESULT = { status: 3, stdout: 'blue out\n', stderr: 'blue err\n' };
 const BLUE = ['echo "blue out"', 'echo "blue err" >&2', 'exit 3'];
 const GREEN_RESULT = { status: 4, stdout: 'green out\n', stderr: 'green err\n' };
 const GREEN = ['echo "green out"', 'echo "green err" >&2', 'exit 4'];
+const BLUE_ONLY = 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off';
 
 function runJob() {
   job.run(this);
 }
+
+function assertRelayedBytes(world, role) {
+  const dir = job.roleDir(world, role);
+  for (const [channel, file] of [['stdout', 'stdout.log'], ['stderr', 'stderr.log']]) {
+    assert.deepEqual(world.resultRaw[channel], fs.readFileSync(path.join(dir, file)));
+  }
+  assert.equal(fs.readFileSync(path.join(dir, 'exitcode.txt'), 'utf8'), `${world.result.status}\n`);
+}
+
+const psqlLogSize = (world) => fs.existsSync(world.psqlLog) ? fs.statSync(world.psqlLog).size : 0;
 
 // ---- 運用モード(SPEC-001-03) ----
 
@@ -42,6 +53,10 @@ Given(literal('並行稼働モードの設定'), function () {
 
 Given(literal('新実装の単独本番モードの設定'), function () {
   crosscheck.prepare(this, { flags: job.GREEN_ONLY, blue: BLUE, green: GREEN });
+  // off のときは速報の runner も worker も起動しないことを確認する。
+  this.rapidWorker = this.sandbox(`${h.SPEC_HOME}/rapid-crosscheck-worker.sh`);
+  this.flags.RAPID_CROSSCHECK_WORKER = this.rapidWorker;
+  h.writeExecutable(this.rapidWorker, '#!/usr/bin/env bash\ntouch "$0.invoked"\n');
 });
 
 When(literal('ジョブを実行する'), LONG, runJob);
@@ -49,31 +64,57 @@ When(literal('ジョブを実行する'), LONG, runJob);
 Then(literal('blue の結果がジョブスケジューラへ返る'), function () {
   assert.deepEqual(this.result, BLUE_RESULT);
   assert.equal(live.starts(this, 'green').length, 1);
+  assertRelayedBytes(this, 'blue');
+  assert.notDeepEqual(this.resultRaw.stdout, fs.readFileSync(path.join(job.roleDir(this, 'green'), 'stdout.log')));
 });
 
 Then(literal('green の結果がジョブスケジューラへ返り、速報クロスチェックは動作しない'), function () {
   assert.deepEqual(this.result, GREEN_RESULT);
+  assertRelayedBytes(this, 'green');
   assert.deepEqual(live.starts(this, 'blue'), []);
+  assert.ok(!fs.existsSync(job.roleDir(this, 'blue')));
   assert.equal(crosscheck.notice(this, 'green'), null);
+  assert.ok(!fs.readdirSync(path.dirname(this.notice)).some((name) => name.startsWith(`${path.basename(this.notice)}.call.`)));
+  assert.ok(!fs.existsSync(`${this.rapidWorker}.invoked`));
+  assert.equal(this.db, undefined);
   assert.ok(!h.psqlCalled(this));
 });
+
+function runInMode(world) {
+  const args = [...world.jobDefinition];
+  const response = job.run(world, args);
+  const foreground = world.flags.BLUE_MODE === 'foreground' ? 'blue' : 'green';
+  assertRelayedBytes(world, foreground);
+  return { args, response, runId: world.runId };
+}
 
 Given(literal('ジョブスケジューラのジョブ定義を変更しない'), LONG, function () {
   crosscheck.prepare(this, { flags: job.PARALLEL, blue: BLUE, green: GREEN });
   this.jobDefinition = ['JOB001', '20260830'];
-  this.responses = [job.run(this, this.jobDefinition)];
+  this.modeRuns = [runInMode(this)];
+  this.modeFlagsBefore = { ...this.flags };
   this.filesBefore = { ...job.shippedScripts(), ...job.configFiles(this) };
 });
 
 When(literal('feature flag だけを変更する'), LONG, function () {
-  for (const mode of [job.GREEN_ONLY, job.PARALLEL]) {
-    job.switchMode(this, mode);
-    this.responses.push(job.run(this, this.jobDefinition));
-  }
+  job.switchMode(this, job.GREEN_ONLY);
+  this.changedFlags = Object.keys(this.flags).filter((key) => this.flags[key] !== this.modeFlagsBefore[key]).sort();
+  const logSize = psqlLogSize(this);
+  this.modeRuns.push(runInMode(this));
+  assert.equal(psqlLogSize(this), logSize, 'RDB client must not be called in the single mode');
+  assert.ok(!fs.existsSync(job.roleDir(this, 'blue')));
+  job.switchMode(this, job.PARALLEL);
+  this.modeRuns.push(runInMode(this));
 });
 
 Then(literal('並行稼働と単独本番を切り替えられる'), function () {
-  assert.deepEqual(this.responses, [BLUE_RESULT, GREEN_RESULT, BLUE_RESULT]);
+  const [first, , last] = this.modeRuns;
+  assert.deepEqual(this.modeRuns.map(({ response }) => response), [BLUE_RESULT, GREEN_RESULT, BLUE_RESULT]);
+  assert.deepEqual(this.modeRuns.map(({ args }) => args), [first.args, first.args, first.args]);
+  assert.deepEqual(this.changedFlags, ['BLUE_MODE', 'GREEN_MODE', 'RAPID_CROSSCHECK_MODE']);
+  assert.ok(fs.existsSync(path.join(this.artifactRoot, 'facade', first.runId, 'green', 'exitcode.txt')));
+  assert.deepEqual(h.dbRows(this, 'SELECT run_id, status FROM parallel_runs ORDER BY run_id'),
+    [first.runId, last.runId].sort().map((id) => `${id}|COMPLETED`));
   assert.deepEqual([live.starts(this, 'blue').length, live.starts(this, 'green').length], [2, 3]);
   const after = { ...job.shippedScripts(), ...job.configFiles(this) };
   assert.deepEqual(Object.keys(after).filter((file) => after[file] !== this.filesBefore[file] && path.basename(file) !== 'feature-flag.env'), []);
@@ -189,44 +230,69 @@ Given(literal('foreground slot が終了し 3 ファイルが揃った'), functi
   crosscheck.prepare(this, { flags: job.PARALLEL, blue: ["printf 'line1\\nline2'", 'printf "warn" >&2', 'exit 3'] });
 });
 
-When(literal('facade が応答する'), LONG, runJob);
-
-Then(literal('stdout.log が標準出力、stderr.log が標準エラー、exitcode.txt の値が終了コードとしてジョブスケジューラへ返る'), function () {
+When(literal('facade が応答する'), LONG, function () {
+  job.run(this);
   assert.deepEqual(this.result, { status: 3, stdout: 'line1\nline2', stderr: 'warn' });
-  job.assertRelayed(this, 'blue');
+  assertRelayedBytes(this, 'blue');
+  job.switchMode(this, BLUE_ONLY);
+  live.writeImpl(this, 'blue', ["printf 'line1\\nline2'", 'echo "warn: skipped 2 rows" >&2', 'exit 7']);
+  job.run(this);
 });
 
-// 比較で差分が見つかった場合と、完了通知を送れなかった場合の両方を起こす
+Then(literal('stdout.log が標準出力、stderr.log が標準エラー、exitcode.txt の値が終了コードとしてジョブスケジューラへ返る'), function () {
+  assert.deepEqual(this.result, { status: 7, stdout: 'line1\nline2', stderr: 'warn: skipped 2 rows\n' });
+  assertRelayedBytes(this, 'blue');
+});
+
+// green の異常終了、比較の差分、完了通知の送信失敗を実際に起こす。
 Given(literal('速報クロスチェックが失敗した'), LONG, function () {
-  crosscheck.prepare(this, { flags: job.PARALLEL, blue: ['echo "blue out"', 'echo "blue err" >&2', 'exit 0'], green: ['exit 0'] });
-  job.run(this);
+  crosscheck.prepare(this, { flags: job.PARALLEL, blue: ['echo "blue out"', 'echo "blue err" >&2', 'exit 0'], green: ['exit 1'] });
+  this.responses = [job.run(this)];
+  assertRelayedBytes(this, 'blue');
+  assert.equal(job.files(this, 'green')['exitcode.txt'], '1\n');
+  assert.equal(crosscheck.row(this, 'rapid_runs').completion_status, 'ANY_FAILED');
+
+  live.writeImpl(this, 'green', ['exit 0']);
+  this.responses.push(job.run(this));
+  assertRelayedBytes(this, 'blue');
   const request = job.compare(this, { exit: 3, stdout: 'diff found\n' });
   assert.deepEqual([request.status, request.exit_code], ['FAILED', 3]);
   h.writeExecutable(this.notice, '#!/usr/bin/env bash\necho broken\necho broken >&2\nexit 6\n');
-  this.responses = [this.result, job.run(this)];
+  this.responses.push(job.run(this));
 });
 
 When(literal('foreground の結果を確認する'), function () {
-  job.assertRelayed(this, 'blue');
+  assertRelayedBytes(this, 'blue');
 });
 
 Then(literal('ジョブスケジューラへの応答は変わらない'), function () {
   const expected = { status: 0, stdout: 'blue out\n', stderr: 'blue err\n' };
-  assert.deepEqual(this.responses, [expected, expected]);
+  assert.deepEqual(this.responses, [expected, expected, expected]);
 });
 
 Given(literal('facade が応答した'), LONG, function () {
   crosscheck.prepare(this, { flags: job.PARALLEL, blue: BLUE });
-  job.run(this);
+  this.responses = [];
+  for (const mode of [job.PARALLEL, BLUE_ONLY]) {
+    job.switchMode(this, mode);
+    this.responses.push(job.run(this));
+    assertRelayedBytes(this, 'blue');
+    const startedAt = fs.readFileSync(path.join(job.roleDir(this, 'blue'), 'started-at.txt'), 'utf8').trim();
+    for (const text of [this.result.stdout, this.result.stderr]) {
+      for (const stamp of [startedAt, this.runId, this.runId.split('-')[0]]) {
+        assert.ok(stamp.length > 0 && !text.includes(stamp), `response must not carry a timestamp (${stamp})`);
+      }
+    }
+  }
 });
 
 When(literal('ジョブスケジューラ応答の内容を確認する'), function () {
-  this.response = this.result;
+  this.response = this.responses;
 });
 
 // 応答は実装の出力と終了コードだけで、relay-gate が足した文字(時刻を含む)は無い
 Then(literal('標準出力・標準エラー・終了コードだけで応答時刻を持たず、実行日時の履歴はジョブスケジューラが保持する'), function () {
-  assert.deepEqual(this.response, BLUE_RESULT);
+  assert.deepEqual(this.response, [BLUE_RESULT, BLUE_RESULT]);
 });
 
 // ---- 設定の持ち方(SPEC-004-01-2) ----

@@ -269,16 +269,39 @@ When(literal('background green slot が終端する'), T, function () {
 
 // ---- 結果と履歴の見方(SPEC-012-01-1、SPEC-012-02-1) ----
 
+function launchHeadless(world, file, args) {
+  const env = h.launchEnv(world);
+  for (const key of ['TERM', 'DISPLAY', 'WAYLAND_DISPLAY', 'RELAY_GATE_HOME']) {
+    delete env[key];
+  }
+  const proc = spawnSync(file, args, { cwd: world.root, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000, encoding: 'utf8' });
+  const name = [path.basename(file), ...args].join(' ');
+  assert.equal(proc.error, undefined, name);
+  assert.equal(proc.signal, null, name);
+  assert.ok(Number.isInteger(proc.status), name);
+  return { name, status: proc.status, stdout: proc.stdout, stderr: proc.stderr };
+}
+
 Given(literal('任意のスクリプトを起動'), T, async function () {
   const scene = fixture(this);
   a.slot(scene, 'green', { files: done(1) });
   // 画面の無い端末と同じ環境で、成功と、受け付けないときを起こす
-  scene.commandEnv.DISPLAY = '';
+  Object.assign(scene.commandEnv, { DISPLAY: undefined, WAYLAND_DISPLAY: undefined, TERM: undefined });
   this.shown = [];
   for (const [name, ...args] of [['list-anomalies.sh'], ['run-lineage.sh', '--run-id', a.RUN_ID], ['hang-detect-trend.sh'], ['abort-green.sh', '--run-id', a.RUN_ID],
     ['background-rerun.sh', '--source-run-id', a.RUN_ID, '--role', 'green'], ['run-lineage.sh', '--run-id', 'abc']]) {
     this.shown.push(await a.run(scene, name, args));
   }
+  live.setStandardFlags(h, this, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off');
+  live.writeImpl(this, 'blue', ['echo "blue: processed 120 rows"', 'echo "blue: warn skipped 2 rows" >&2']);
+  const bin = path.join(h.FACADE_HOME, 'bin');
+  h.flushFlags(this);
+  this.facadeCommands = [
+    launchHeadless(this, path.join(bin, 'facade.sh'), ['JOB001']),
+    launchHeadless(this, path.join(bin, 'validate-config.sh'), ['--feature-flag', this.envPath]),
+    launchHeadless(this, this.flags.BLUE_RUNNER, ['--help']),
+    launchHeadless(this, path.join(bin, 'facade.sh'), []),
+  ];
 });
 
 When(literal('結果を確認する'), function () {
@@ -290,6 +313,15 @@ Then(literal('GUI を必要とせず標準出力・標準エラー・終了コ�
   for (const { status, stdout, stderr } of this.shown) {
     assert.ok(status === 0 ? stdout.length > 0 : /^error: /m.test(stderr));
   }
+  const [facade, validate, runnerHelp, facadeNoJob] = this.facadeCommands;
+  assert.deepEqual(this.facadeCommands.map(({ status }) => status), [0, 0, 0, 2], JSON.stringify(this.facadeCommands));
+  assert.equal(facade.stdout, 'blue: processed 120 rows\n');
+  assert.equal(facade.stderr, 'blue: warn skipped 2 rows\n');
+  assert.ok(runnerHelp.stdout.includes('runner-if-version=1'), runnerHelp.stdout);
+  assert.ok(facadeNoJob.stderr.split('\n').includes('error: JOB_ID required'), facadeNoJob.stderr);
+  for (const { name, stdout, stderr } of [...this.shown, ...this.facadeCommands]) {
+    assert.ok(!/\u001b/.test(stdout + stderr), `${name} must not write terminal control sequences`);
+  }
 });
 
 Given(literal('ジョブが実行された'), T, async function () {
@@ -298,7 +330,7 @@ Given(literal('ジョブが実行された'), T, async function () {
 });
 
 When(literal('履歴を調べる'), function () {
-  // ジョブスケジューラが控えるのは、終了コードと標準エラー。成功した実行の run_id は、時刻が入った成果物の名前から分かる
+  // ジョブ ID を含む成果物名と終了コードを照合して、実行履歴ごとの run_id を探す。
   this.found = live.runIds(this).map((runId) => ({
     runId,
     exitCode: fs.readFileSync(path.join(this.artifactRoot, 'facade', runId, 'blue', 'exitcode.txt'), 'utf8').trim(),
@@ -311,8 +343,21 @@ Then(literal('ジョブスケジューラの実行履歴と relay-gate の成果
   // 2 つの実行は同じ秒に始まることがある(run_id の順が起動の順とは限らない)ため、終了コードの順で比べる
   const byExitCode = (rows) => rows.sort(([left], [right]) => left - right);
   assert.deepEqual(byExitCode(this.found.map(({ exitCode, stdout }) => [Number(exitCode), stdout])), byExitCode(this.history.map(({ status, stdout }) => [status, stdout])));
-  this.found.forEach(({ logged, exitCode }) => {
+  for (const { status } of this.history) {
+    const matches = this.found.filter(({ runId, exitCode }) => /^[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}$/.test(runId) && exitCode === String(status));
+    assert.equal(matches.length, 1, `one run for JOB001 with exit code ${status}`);
+  }
+  this.found.forEach(({ runId, logged, exitCode }) => {
+    const runDir = path.join(this.artifactRoot, 'facade', runId);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(runDir, 'execution-spec.json'), 'utf8')).run_id, runId);
+    for (const name of ['started-at.txt', 'stdout.log', 'stderr.log', 'exitcode.txt']) {
+      assert.ok(fs.existsSync(path.join(runDir, 'blue', name)), `blue/${name} should exist for ${runId}`);
+    }
     assert.ok(logged.some((line) => line.includes('INFO run started ')) && logged.some((line) => line.includes(` exit_code=${exitCode}`)), logged.join('\n'));
+    assert.ok(logged.some((line) => line.includes(' slot started slot=blue mode=foreground ')), logged.join('\n'));
+    assert.ok(logged.some((line) => line.includes(` relay started run_id=${runId} role=blue exit_code=${exitCode} `)), logged.join('\n'));
+    assert.ok(logged.some((line) => line.includes(` relay finished run_id=${runId} `)), logged.join('\n'));
+    assert.ok(h.standardRunnerLogEntries(this, runId).length > 0, `missing slot runner log for ${runId}`);
   });
 });
 

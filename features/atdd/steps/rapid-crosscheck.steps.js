@@ -14,6 +14,7 @@ const YAML = require('yaml');
 const h = require('../../uc/steps/support/facade-harness');
 const live = require('../../uc/steps/support/live-run');
 const run = require('../../uc/steps/support/crosscheck-run');
+const job = require('../../uc/steps/support/business-job');
 const patrolRun = require('../../uc/steps/support/patrol-run');
 const pg = require('../../../facade/features/steps/support/temp-postgres');
 const p = require('../../../ops/features/steps/support/patrol-scene');
@@ -464,14 +465,19 @@ Then(literal('worker が書いたファイルは無い'), T, forEither('worker �
   assert.deepEqual(this.after, this.before);
 }));
 
-Given(literal('速報比較が比較 NG または FAILED'), T, async function () {
-  await start(this, { blue: ['echo blue'] });
-  run.settle(this);
-  const tool = c.writeTool(c.create(this.root), 'compare.sh', { exit: 3 });
-  fs.appendFileSync(path.join(this.configDir, 'rapid-crosscheck.env'), `RAPID_COMPARE_COMMAND=${tool} {job_id}\n`);
+Given(literal('速報比較が比較 NG または FAILED'), T, function () {
+  run.prepare(this, { blue: ['echo blue', 'echo note >&2'], green: ['exit 1'] });
+  this.baseline = job.run(this);
+  job.assertRelayed(this, 'blue');
+  assert.equal(job.files(this, 'green')['exitcode.txt'], '1\n');
+  assert.equal(rapidRun(this).completion_status, 'ANY_FAILED');
+
+  live.writeImpl(this, 'green', ['exit 0']);
+  job.run(this);
   this.published = run.files(this, 'blue');
-  assert.equal(run.command(this, 'rapid-crosscheck-worker.sh', ['--once']).status, 0);
-  assert.equal(liveRequest(this).status, 'FAILED');
+  const request = job.compare(this, { exit: 1, stdout: 'compare: 3 rows differ' });
+  assert.deepEqual([request.status, request.exit_code], ['FAILED', 1]);
+  assert.equal(run.row(this, 'parallel_runs').status, 'COMPLETED');
 });
 
 When(literal('foreground ジョブの結果を確認する'), function () {
@@ -481,6 +487,8 @@ When(literal('foreground ジョブの結果を確認する'), function () {
 Then(literal('ジョブスケジューラへの応答は速報の結果に影響されない'), function () {
   h.assertExit(this, 0);
   assert.equal(this.result.stdout, 'blue\n');
+  job.assertRelayed(this, 'blue');
+  assert.deepEqual(this.result, this.baseline);
   assert.deepEqual(this.after, this.published);
 });
 
