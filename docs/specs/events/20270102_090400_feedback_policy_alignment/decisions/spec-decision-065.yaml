@@ -23,9 +23,9 @@ consequences:
     - "1 日以上かかるジョブでも、順番の制御と確報の比較が途中で打ち切られない"
     - "background の異常に、ジョブスケジューラの警告終了で気づける"
   negative:
-    - "サーバーの再起動などで結果を残さずに消えた background は running と読むため、後ろの background と確報が最大 7 日待つ(これまでは 1 時間)。foreground は待たない。起動済みなら hang-suspected(既定 60 分)で気づき、中止すれば待ちが解ける。順番待ちの途中で消えたものは中止できず、BACKGROUND_ORDER=off と FINAL_WAIT_BACKGROUND_LIMIT_SEC=0 で以後の待機を切る"
+    - "サーバーの再起動などで結果を残さずに消えた background は running と読むため、後ろの background と確報が最大 7 日待つ(これまでは 1 時間)。foreground は待たない。起動済みなら hang-suspected(hang_detect_limit_minutes を過ぎた後の見回り)で気づき、中止すれば待ちが解ける。順番待ちの途中で消えたものは中止できず、BACKGROUND_ORDER=off と FINAL_WAIT_BACKGROUND_LIMIT_SEC=0 で以後の待機を切る"
     - "確報は background の待機と polling の上限を別々に数えるため、最大で約 14 日待つ"
-    - "失敗した background の警告が、やり直して成功するか 7 日が過ぎるまで、確報の標準エラーに毎回出る"
+    - "失敗した background の警告が、やり直して成功するか 7 日が過ぎるまで、確報が比較の結果を返すたびに標準エラーに出る"
     - "worker が止まっているときや、待っている background が消えたときに、relay-gate の側で分かるまで最大で約 7 日かかる"
     - "hang-detector.sh が 1 回に見る run の数が、既定で約 2.7 倍(3 日分から 8 日分)になる。想定規模での所要時間は測っていない"
     - "前の実行を待った時間と実行時間の合計が約 9 日を超え、通知済みの印も管理 DB の未終端の監視記録も無い background は、hang-detector.sh の走査の範囲から外れ、ハング疑いと実行エラーを知らせないことがある(run_id の日時で先に除くため)。毎回の走査量を増やさないことを優先し、範囲は広げない"

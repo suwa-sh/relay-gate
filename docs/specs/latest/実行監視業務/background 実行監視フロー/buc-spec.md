@@ -122,12 +122,12 @@ stateDiagram-v2
   [*] --> NOT_MONITORED: background 実行の経過時間と終了状態を判定する(経過時間の判定の対象外。foreground または limit=0)
   [*] --> MONITORING: background 実行の経過時間と終了状態を判定する(limit>0・exitcode 未出力・上限以内)
   MONITORING --> HANG: ハング疑い・実行エラー・比較異常を通知する(上限超過・warning の alert 行)
-  MONITORING --> EXEC: ハング疑い・実行エラー・比較異常を通知する(exitcode 非 0・error の alert 行)
-  MONITORING --> COMPARE: ハング疑い・実行エラー・比較異常を通知する(依頼 FAILED / 比較 NG・error の alert 行)
+  MONITORING --> EXEC: ハング疑い・実行エラー・比較異常を通知する(exitcode 非 0・warning の alert 行)
+  MONITORING --> COMPARE: ハング疑い・実行エラー・比較異常を通知する(依頼 FAILED / 比較 NG・warning の alert 行)
   MONITORING --> COMPLETED: background 実行の経過時間と終了状態を判定する(exitcode 0、または中止済み(aborted.txt / 依頼 ABORTED))
   HANG --> COMPLETED: background 実行の経過時間と終了状態を判定する(通知後に exitcode 0 = 通知後正常終了、または通知後に中止済み)
-  HANG --> EXEC: ハング疑い・実行エラー・比較異常を通知する(通知後に exitcode 非 0・追加の error の alert 行)
-  HANG --> COMPARE: ハング疑い・実行エラー・比較異常を通知する(通知後に依頼 FAILED / 比較 NG・追加の error の alert 行)
+  HANG --> EXEC: ハング疑い・実行エラー・比較異常を通知する(通知後に exitcode 非 0・追加の warning の alert 行)
+  HANG --> COMPARE: ハング疑い・実行エラー・比較異常を通知する(通知後に依頼 FAILED / 比較 NG・追加の warning の alert 行)
   NOT_MONITORED --> [*]
   COMPLETED --> [*]
   EXEC --> [*]

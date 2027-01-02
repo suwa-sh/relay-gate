@@ -31,7 +31,7 @@ conventions:
       condition: "事前検証 NG(rerun)、中止不可(abort)、停止確認 no、参照系で対象が存在しない、hang-detector.sh が新たに知らせる異常が検証側(warning)だけのとき(既定。BACKGROUND_ALERT_EXIT_CODE=0 なら 0。警告終了。確報の比較 NG=3 と同じくジョブステータスが警告終了になる値。shared_rules.hang_alert)、RAPID_CROSSCHECK_MODE=off で管理 DB が無い(依頼レコード・系譜・集計を管理 DB にしか持たないコマンド。abort-blue / abort-green と background-rerun --role blue|green は off でも成果物ファイルだけで成立するため該当しない)"
     - code: 6
       class: "実行エラー"
-      condition: "SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み失敗・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(facade.sh。exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)、内部エラー。hang-detector.sh が background 実行エラー・速報クロスチェック異常(error)を新たに知らせた場合も 6(失敗。shared_rules.hang_alert)"
+      condition: "SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み失敗・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(facade.sh。exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)、内部エラー。hang-detector.sh が本番に関わる異常(error)を新たに知らせた場合も 6(失敗。shared_rules.hang_alert)"
   exit_code_notes:
     - "relay-gate のコマンドが自分の都合で返す値は 0 / 2 / 3 / 6 の 4 つだけとする(2026-12-29 利用者決定)。結果不明・停止未確認・中断(TERM / INT / 中止コマンド)は、どれも 6 で終わる。3 は警告終了として後続のジョブが進むことがあるため、これらには使わない。どの状態かは、標準エラーの最後の状態行の status(shared_rules.operator_status_line)と outcome.txt・aborted.txt で区別する。シグナルを受けて終わるときも 128 + 番号を返さず 6 とする"
     - "1 は使わない。予期しない終了(set -euo pipefail による 1 など)は、各コマンドの終了の処理(EXIT の trap)で 6 に変え、実行ログに ERROR を残す。コマンド自身が KILL で消えたときの 137 は OS が決める値で、relay-gate では変えられない(facade.sh が消えたときは、入口の relay-gate.sh が本番の終わりを待って本当の終了コードを返す。137 が呼び出し元に見えるのは、relay-gate.sh 自身が KILL で消えたときだけ)"
