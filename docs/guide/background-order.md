@@ -51,6 +51,17 @@ background-rerun.sh --source-run-id <次の run_id> --role green
 
 終わらない検証側があって後ろが待ち続けるときは、その検証側を `abort-green.sh` で中止すると、待ちが解けます。待っている側はまだ始まっていないので、中止の対象になりません。
 
+### 検証側が結果を残さずに消えたとき
+
+サーバーの再起動などで検証側が結果を残さずに消えると、relay-gate からは「まだ動いている」ように見えます。**後ろの検証側と確報は、既定では最大 7 日待ち続けます。** 本番は待ちません。
+
+| 消えた検証側 | 気づき方 | すること |
+|---|---|---|
+| 動いている途中だった | `hang-detector.sh` の `hang-suspected`(既定では開始から 60 分後。ジョブマップの `hang_detect_limit_minutes` が 0 のジョブでは出ません) | その run を `abort-green.sh` / `abort-blue.sh` で中止する。待ちが解ける |
+| 順番を待っている途中だった | 待つ上限(既定 7 日)の約 10 分後に `verification-not-started` | 中止できない。これから始まる実行が待たないように、`job-runtime.env` に `BACKGROUND_ORDER=off`、`final-crosscheck.env` に `FINAL_WAIT_BACKGROUND_LIMIT_SEC=0` を書き、前の実行が 7 日より古くなったら戻す |
+
+サーバーを再起動したあとは、知らせを待たずに、動いていた検証側を確かめてください。
+
 ## 比較の結果を読むとき
 
 - 速報: `rapid-crosscheck-result.sh` の `predecessors_failed=` に run_id が出ていれば、差分の原因は前の検証側の失敗かもしれません。先にそちらを見ます
