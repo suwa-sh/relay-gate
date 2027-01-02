@@ -881,3 +881,11 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 影響した UC: slot 実行モードを選択して runner を起動する(spec / tier-facade / _api-summary)、foreground slot の結果をジョブスケジューラへ中継する(_api-summary だけ)、切り替えた運用モードで業務ジョブを実行する(tier-facade / _api-summary)。横断は CLI 契約(cli-command-contract.yaml)と出力規約(ui-design.md)。USDM 受入基準対応表・トレーサビリティは不変(シナリオ名は変えていない)
 - 方針資料との照合: そろわないときに facade.sh が返すものと、並行稼働実行の状態が変わる時点は、どちらも方針に記載が無い。3 ファイルの中継と、起動 → 待機 → 中継の順序とは食い違わない
 - Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`
+
+## 20270102_090400_feedback_policy_alignment
+
+- 元の方針資料との食い違いを見直した結果(利用者決定 2027-01-02)を反映した。判断記録は spec-decision-065。
+- 待機の上限 3 つ(BACKGROUND_WAIT_LIMIT_SEC / FINAL_WAIT_BACKGROUND_LIMIT_SEC / FINAL_POLL_LIMIT_SEC)の既定を 604800 秒(7 日)、前の実行を探す範囲を過去 7 日にした。これまでの仮置き(3600 秒・8 時間・24 時間)を置き換える。NFR B.2.2.1(夜間バッチ 8 時間以内)は目標時間として残し、polling の上限とは結びつけない。
+- BACKGROUND_ALERT_EXIT_CODE の既定を 3 にした(spec-decision-051 の 2 の既定を置き換える)。
+- HANG_SCAN_WINDOW_HOURS の既定を 192(8 日)にした。上限を 7 日にしたことに伴う変更で、2027-01-02 に利用者が確定した。想定規模(月 3 万回と月 10 万回)での見回りの対象は、約 3 千と約 1 万の run から、約 8 千と約 2.7 万の run になる。所要時間は測っていない。
+- 変えていないもの: 中止の動き(STOP_TIMEOUT_SEC 60 秒、KILL、停止未確認)、管理 DB のスキーマ、終了コードの種類。UC 36 件 / BUC 8 件のまま。

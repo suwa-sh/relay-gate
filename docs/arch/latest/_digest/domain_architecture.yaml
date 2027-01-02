@@ -1,4 +1,4 @@
-# digest of arch/latest/arch-design.yaml section domain_architecture (L21-432); source_sha256: 2154d8131cad67a2f66950fb5a6fe8f390abfe58e07b609fef3767e98e6f2e1c
+# digest of arch/latest/arch-design.yaml section domain_architecture (L21-432); source_sha256: 5202e9779b1d32bfa627812620d813f7c2967f17b3566c4e3d3ba409ae34a968
 # 派生物。正本は arch-design.yaml。編集しない
 domain_architecture:
   subdomains:
@@ -118,7 +118,7 @@ domain_architecture:
         - term: "ハング疑い"
           definition: "exitcode.txt が未出力のまま started-at.txt からの経過時間が hang_detect_limit_minutes を超えた background role。warning(標準エラーの 1 行と異常の一覧)で知らせるが状態は変更しない"
         - term: "ハング検知ジョブの終了結果による通知"
-          definition: "ハング検知ジョブが、その回の見回りで新たに見つけた異常を標準エラーに 1 件 1 行(対象・段階 warning / error・経過時間)で出し、本番に関わる異常が 1 件でもあれば失敗、検証側の異常だけなら正常終了(設定で警告終了も選べる)、新たな異常が無ければ正常終了で終えること。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く。具体的な終了コードは CLI 契約で確定する"
+          definition: "ハング検知ジョブが、その回の見回りで新たに見つけた異常を標準エラーに 1 件 1 行(対象・段階 warning / error・経過時間)で出し、本番に関わる異常が 1 件でもあれば失敗、検証側の異常だけなら警告終了(設定で正常終了も選べる)、新たな異常が無ければ正常終了で終えること。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く。具体的な終了コードは CLI 契約で確定する"
         - term: "通知済み"
           definition: "一度知らせた異常を次回以降の見回りで再び知らせないための判定。RAPID_CROSSCHECK_MODE によらず、成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル)で判定する。通知の判定後に印の保存に失敗した異常は次回も通知する"
         - term: "明示中止"
@@ -374,7 +374,7 @@ domain_architecture:
       invariants:
         - "監視は monitor_status / hang_suspected_at / alerted_at を記録し通知するだけ。RUNNING を ABORTED にせず、プロセスを停止せず、新しい実行依頼を作成しない"
         - "hang_detect_limit_minutes が 0 の role と foreground role は検知対象外"
-        - "本番に関わる異常は error、検証側の異常は warning。その回に新たに見つけた異常だけを標準エラーに 1 件 1 行で出し、error が 1 件でもあれば失敗、warning だけなら既定では正常終了(設定で警告終了も選べる)、新たな異常なしなら正常終了で終える"
+        - "本番に関わる異常は error、検証側の異常は warning。その回に新たに見つけた異常だけを標準エラーに 1 件 1 行で出し、error が 1 件でもあれば失敗、warning だけなら既定では警告終了(設定で正常終了も選べる)、新たな異常なしなら正常終了で終える"
         - "通知済みの異常は通知済みの印で判定して再び通知しない。通知の判定後に印の保存に失敗した異常は次回も通知する"
       note: "仮説。最終確定は dist-spec または ddd-tactical-implementation で行う。リラン指示・中止指示は状態更新の指示であり、集約というより並行稼働実行 / 依頼に対するコマンドとして扱う可能性が高い。通知メールのエンティティ廃止(2026-11-01)により監視記録の単独集約となった"
       source_model: "情報: 監視記録, 状態: 監視状態, 条件: 監視は通知のみ, ハング検知対象の除外, 通知レベルの判定, 警告傾向の記録"

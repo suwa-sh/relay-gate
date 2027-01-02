@@ -76,5 +76,5 @@
 - [spec-event.yaml](spec-event.yaml) / [spec-event.md](spec-event.md): イベントメタデータ(UC 一覧・横断仕様サマリー・レビュー履歴)
 - [_inference.md](_inference.md): 分析根拠(UC ツリー・UC-ティアマッピング・確認推奨項目)
 - [_inputs-digest.md](_inputs-digest.md): arch / nfr の入力ダイジェスト
-- [decisions/](decisions/): 設計判断記録(spec-decision-001〜064)
+- [decisions/](decisions/): 設計判断記録(spec-decision-001〜065)
 - [source.txt](source.txt): トリガー・入力の正本

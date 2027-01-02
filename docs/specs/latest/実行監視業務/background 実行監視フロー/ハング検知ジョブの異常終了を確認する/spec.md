@@ -3,7 +3,7 @@
 ## 概要
 
 運用者が、本番に関わる異常によるハング検知ジョブ(`hang-detector.sh`)の失敗を、ジョブスケジューラの既存のジョブ監視・障害通知で受け取る。
-検証側の異常(ハング疑い、background 実行エラー、速報クロスチェック異常、比較の抜け、検証が始まらない、管理 DB の停止)は、既定ではハング検知ジョブを失敗にせず、異常の一覧(`list-anomalies.sh`)に残る。設定で警告終了や通知コマンドも選べる。
+検証側の異常(ハング疑い、background 実行エラー、速報クロスチェック異常、比較の抜け、検証が始まらない、管理 DB の停止)だけのときは、既定ではハング検知ジョブを警告終了(3)にし、異常の一覧(`list-anomalies.sh`)に残る。設定で正常終了(0)や通知コマンドも選べる。
 運用者は、標準エラーの alert 行(1 件 1 行)と異常の一覧で内容を確認し、静観するか、業務ジョブの再実行・実行中止(`abort-*`)・リラン(`background-rerun.sh`)で対処するかを判断する。
 業務ジョブのジョブステータスに現れない異常を見落とさないための別経路の通知であり、この UC は運用者が読んで判断する UC である。
 alert 行の出し方は UC「ハング疑い・実行エラー・比較異常を通知する」、終了コードの定義は UC「background 実行の経過時間と終了状態を判定する」の tier 仕様が正本である。
@@ -30,7 +30,7 @@ graph LR
   end
   RC["rapid-crosscheck-result.sh\n(tier-rapid-crosscheck)"]
   HD -->|"終了コード / 標準エラー"| JS
-  JS -->|"失敗(設定した場合は警告終了も)"| NT
+  JS -->|"失敗と警告終了"| NT
   NT -->|"障害通知"| READ
   JS -->|"標準エラーの alert 行"| READ
   LOG -->|"監視記録(経過時間・警告時経過時間)"| READ
@@ -44,7 +44,7 @@ graph LR
 
 | 入力元 | 受取先 | 内容 | 使い方 |
 |---|---|---|---|
-| hang-detector.sh の終了コード | ジョブスケジューラのジョブステータス | 0 = 正常(検証側の異常だけの回を含む) / 6 = 失敗 / 3 = 警告終了(設定で選んだときだけ) / 2 = 設定エラー | 障害通知の有無と重要度 |
+| hang-detector.sh の終了コード | ジョブスケジューラのジョブステータス | 0 = 正常 / 3 = 警告終了(検証側の異常だけ。設定で 0 にできる) / 6 = 失敗 / 2 = 設定エラー | 障害通知の有無と重要度 |
 | hang-detector.sh の標準エラー | ジョブスケジューラの実行履歴 | `alert: level=... kind=... run_id=... role=... job_id=... elapsed_minutes=...` | 対象と段階を特定し、対処コマンドの引数に run_id と role をそのまま使う |
 | 監視記録 | 運用者 | 実行ログ `hang-detector.sh.log` の `INFO monitor record` 行(off 以外は管理 DB の monitor_records にも同じ内容) | 経過時間・警告時経過時間・監視状態の確認 |
 
@@ -66,10 +66,10 @@ sequenceDiagram
     Sched-->>Ops: 障害通知(失敗)
   else 終了コード 2(設定エラー)
     Sched-->>Ops: 障害通知(失敗)。標準エラーの error 行で設定を直す
-  else 終了コード 3(BACKGROUND_ALERT_EXIT_CODE=3 のときだけ)
+  else 終了コード 3(検証側の異常だけ)
     Sched-->>Ops: 障害通知(警告終了)
   else 終了コード 0
-    Note over Sched,Ops: 通知なし(新たな異常なし、または検証側の異常だけ。後者は異常の一覧に残る)
+    Note over Sched,Ops: 通知なし(新たな異常なし。BACKGROUND_ALERT_EXIT_CODE=0 のときは検証側の異常だけも)
   end
   Ops->>Sched: 実行履歴で標準エラーを読む(検証側の異常は list-anomalies.sh で定期的に見る)
   alt alert 行がある
@@ -108,7 +108,7 @@ sequenceDiagram
 
 | バリエーション名 | 値 | 処理内容 | 適用 tier | 適用箇所 |
 |----------------|---|---------|----------|---------|
-| 通知レベル | warning | alert 行の `level=warning`。検証側の異常。warning だけの回は既定で終了コード 0(設定で 3)。本番の結果には影響しない | tier-ops | 標準エラーの alert 行 |
+| 通知レベル | warning | alert 行の `level=warning`。検証側の異常。warning だけの回は既定で終了コード 3(設定で 0)。本番の結果には影響しない | tier-ops | 標準エラーの alert 行 |
 | 通知レベル | error | alert 行の `level=error`。本番に関わる異常。1 行でもあれば終了コード 6(失敗)。対処要(結果を確かめ、再実行するかを決める) | tier-ops | 標準エラーの alert 行 |
 | ハング検知判定結果 | ハング疑い | kind=hang-suspected。プロセス確認 → 静観、または `abort-{role}.sh`(停止も行う) | tier-ops | 運用手順 |
 | ハング検知判定結果 | 実行エラー | kind=background-exec-error。stderr.log 確認 → `background-rerun.sh --role {role}` | tier-ops | 運用手順 |
@@ -124,7 +124,7 @@ sequenceDiagram
 
 | 条件名 | 判定ルール | 適用 tier | 適用箇所 | BDD Scenario |
 |--------|----------|----------|---------|-------------|
-| 通知レベルの判定 | warning の alert 行だけの回は 0(設定で警告終了 3)。失敗(6)は error の alert 行が 1 行以上、またはハング検知ジョブ自身の実行エラー(`error:` 行)。error の alert 行が無い失敗は後者で、warning の alert 行があればそれも確認する | tier-ops | ジョブステータスと標準エラー(UC「background 実行の経過時間と終了状態を判定する」の終了コード表) | 本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01) / alert 行が無い失敗はハング検知ジョブ自身の実行エラーとして扱う |
+| 通知レベルの判定 | warning の alert 行だけの回は警告終了 3(設定で 0)。失敗(6)は error の alert 行が 1 行以上、またはハング検知ジョブ自身の実行エラー(`error:` 行)。error の alert 行が無い失敗は後者で、warning の alert 行があればそれも確認する | tier-ops | ジョブステータスと標準エラー(UC「background 実行の経過時間と終了状態を判定する」の終了コード表) | 本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01) / alert 行が無い失敗はハング検知ジョブ自身の実行エラーとして扱う |
 | CLI による提示 | 提示は終了コード・標準エラー・異常の一覧。UI 画面は無く、通知送信手段も持たない(任意の通知コマンドを 1 つ起動できる)。alert 行の run_id と role をそのまま `abort-*` / `background-rerun.sh` / `rapid-crosscheck-result.sh` の引数に使える | tier-ops | 標準エラーの alert 行 | スクリプトの結果を標準出力・標準エラー・終了コードで判定できる(SPEC-012-01) / 知らせるための設定項目は任意の通知コマンドだけである(SPEC-012-01) |
 | 監視は通知のみ | 異常を見つけても relay-gate は自動で中止・リランしない。対処は運用者の判断と操作で行う | tier-ops | 運用手順 | ハング疑いを一覧で確認して静観する(SPEC-008-04) |
 
@@ -183,7 +183,7 @@ Feature: ハング検知ジョブの異常終了を確認する
     Then どのスクリプトも GUI を必要とせず、契約の各コマンドに stdout / stderr / exit_codes が定義されており、結果は標準出力・標準エラー・終了コードだけで判定できる
 
   Scenario: 本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01)
-    Given ハング検知ジョブが、ハング疑いだけを新たに見つけた回に標準エラーへ "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" を出して終了コード 0 で終わった
+    Given ハング検知ジョブが、ハング疑いだけを新たに見つけた回に標準エラーへ "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" を出して終了コード 3 で終わった
     When 運用者が list-anomalies.sh を実行する
     Then 一覧に level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green の行がある
     Given 次の回にハング検知ジョブが標準エラーへ "alert: level=error kind=result-unknown run_id=20260830T114000-JOB002-5e6f7a8b role=blue job_id=JOB002 elapsed_minutes=64" を出して終了コード 6 で終わった
@@ -238,7 +238,7 @@ Feature: ハング検知ジョブの異常終了を確認する
   Scenario: 管理 DB の停止は検証側の異常として届く
     Given RAPID_CROSSCHECK_MODE=background で管理 DB が止まっている
     When ハング検知ジョブが見回りを行い、運用者が list-anomalies.sh を実行する
-    Then ハング検知ジョブは終了コード 0 で終わり、一覧に level=warning kind=management-db-unavailable の行がある
+    Then ハング検知ジョブは終了コード 3 で終わり、一覧に level=warning kind=management-db-unavailable の行がある
     And 次の見回りでは、管理 DB が止まったままでも同じ alert 行は出ない
 ```
 

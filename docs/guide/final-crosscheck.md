@@ -29,7 +29,7 @@ runner を動かすサーバー:
 ```sh
 FINAL_DB_CONN_REF=relaygate-db
 FINAL_POLL_INTERVAL_SEC=60
-FINAL_POLL_LIMIT_SEC=28800
+FINAL_POLL_LIMIT_SEC=604800
 ```
 
 worker を動かすサーバー:
@@ -39,7 +39,7 @@ FINAL_DB_CONN_REF=relaygate-db
 FINAL_COMPARE_COMMAND=/opt/compare/final.sh --full
 ```
 
-- `FINAL_POLL_INTERVAL_SEC` は終わったかを確かめる間隔、`FINAL_POLL_LIMIT_SEC` は待つ上限です。書かなければ上の値(60 秒、8 時間)になります
+- `FINAL_POLL_INTERVAL_SEC` は終わったかを確かめる間隔、`FINAL_POLL_LIMIT_SEC` は待つ上限です。書かなければ上の値(60 秒、7 日)になります
 - 比較がすぐに終わっても、応答は 1 間隔ぶん後になります
 - 上限は、比較にかかる時間より長くします
 - `FINAL_COMPARE_COMMAND` は空白で区切るだけで、シェルとしては解釈しません。`{job_id}` などの置き換えもしません。比べる対象や日付は、比較ツールの側で決めます
@@ -63,9 +63,9 @@ final-crosscheck-runner.sh
 
 ## 検証側が終わるのを待つ
 
-runner は、起動したときに動いている検証側(background)が終わるのを待ってから、比較を依頼します。上限は `FINAL_WAIT_BACKGROUND_LIMIT_SEC`(既定は 3600 秒)で、`0` にすると待ちません。
+runner は、起動したときに動いている検証側(background)が終わるのを待ってから、比較を依頼します。上限は `FINAL_WAIT_BACKGROUND_LIMIT_SEC`(既定は 604800 秒 = 7 日)で、`0` にすると待たず、検証側の失敗も調べません。この上限と、比較の終わりを待つ `FINAL_POLL_LIMIT_SEC` は別々に数えます(既定では合わせて最大 14 日)。サーバーの再起動などで結果を残さずに消えた検証側も、動いているものとして待ちます。起動したあとに消えたものは、[中止すると待ちが解けます](background-order.md#検証側が結果を残さずに消えたとき)。
 
-失敗した検証側や、上限までに終わらなかった検証側があっても、比較は行います。標準エラーに次の行が出るので、差分の原因を調べるときに先に見ます。終了コードは比較ツールのままです。
+失敗した検証側や、上限までに終わらなかった検証側があっても、比較は行います。比較が終わって結果を返すときに、標準エラーに次の行が出るので、差分の原因を調べるときに先に見ます。対象は過去 7 日以内に始まった実行です。失敗した検証側の行は、やり直して成功するか 7 日が過ぎるまで、毎回出ます。終了コードは比較ツールのままです。
 
 ```text
 warn: background is not succeeded run_id=<run_id> role=green result=failed

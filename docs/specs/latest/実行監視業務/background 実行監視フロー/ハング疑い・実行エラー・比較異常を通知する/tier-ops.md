@@ -23,7 +23,7 @@ repository は、現在の通知済み状態を通知済みの印から読み、
 | (追加なし) | — | — | — | 通知の有無はオプションで制御しない(dry-run は提供しない) |
 
 - **stdin**: なし
-- **設定**: hang-detector.env の `NOTIFY_COMMAND`(任意の通知コマンド)と `BACKGROUND_ALERT_EXIT_CODE`(検証側の異常だけの回の終了コード。0 既定 / 3)。定義と検査は判定 UC の設定契約のとおり
+- **設定**: hang-detector.env の `NOTIFY_COMMAND`(任意の通知コマンド)と `BACKGROUND_ALERT_EXIT_CODE`(検証側の異常だけの回の終了コード。3 既定 / 0)。定義と検査は判定 UC の設定契約のとおり
 
 ## 出力契約
 
@@ -46,7 +46,7 @@ repository は、現在の通知済み状態を通知済みの印から読み、
   | elapsed_minutes | 続報の行だけは、この後に確かめて分かった実装の終了コード `settled_exit_code=<n>` が続く。判定時点の started_at からの経過分(判定 UC の計算ルール。CLI 契約 `shared_rules.time_precision`) |
 - **並び順**: 対象ごとの行は run_id 昇順(バイト順)→ role(blue, green, rapid-crosscheck)。1 つの対象の中は「`error: notified mark invalid` → `alert:`(または `info: alert skipped`)→ `error: notified mark save failed` → `warn: monitor record save failed`」の順(契約 `shared_rules.hang_alert.order`)。判定 UC の走査の warn 行と `info: judged` 行は対象ごとの行より前。hang-detector.env の未知キーの warn 行は判定 UC が走査を始めるときに出し、どの alert 行・対象ごとの行よりも前(判定 UC の「未知キーの warn を出す時点」。契約 `shared_rules.hang_alert.unknown_key_warn`)
 - alert 行は CLI 契約 `conventions.output_format.stderr` の例外として契約に明記された行形式であり、`error:` / `warn:` の行と同じ標準エラーに出す。対象ごとの error 行と warn 行(印の不正・保存失敗)も同じ例外として 1 対象 1 行で複数出してよい
-- **終了コード**: 判定 UC の終了コード表に従う。この UC が決めるのは、新たに知らせた異常の段階(error が 1 行以上 → 6、warning だけ → `BACKGROUND_ALERT_EXIT_CODE`(既定 0)、無し → 0)と、印の不正・印の保存失敗による 6
+- **終了コード**: 判定 UC の終了コード表に従う。この UC が決めるのは、新たに知らせた異常の段階(error が 1 行以上 → 6、warning だけ → `BACKGROUND_ALERT_EXIT_CODE`(既定 3)、無し → 0)と、印の不正・印の保存失敗による 6
 - **実行ログ**(`RELAY_GATE_LOG_DIR/hang-detector.sh.log`): `INFO alert level=... kind=... run_id=... role=... job_id=... elapsed_minutes=...`(stderr の alert 行と同じ項目)/ `INFO alert skipped already notified run_id=... role=... status=...` / `ERROR notified mark invalid run_id=... role=... path: ...` / `WARN monitor record save failed run_id=... role=...` / `INFO notify command finished exit_code=...` / `ERROR notified mark save failed run_id=... role=... path: ...`
   - ログ行の形式は `_cross-cutting/ux-ui/ui-design.md` のログ行形式(`{script} {run_id} {ローカル出力日時} {LEVEL} {message}`)に従う
 
@@ -110,7 +110,7 @@ repository は、現在の通知済み状態を通知済みの印から読み、
 
 ## ビジネスルール
 
-- 通知レベルの判定: 本番に関わる異常 = error、検証側の異常 = warning。新たに知らせる異常に error があれば 6、warning だけなら既定 0(設定で 3)、無ければ 0
+- 通知レベルの判定: 本番に関わる異常 = error、検証側の異常 = warning。新たに知らせる異常に error があれば 6、warning だけなら既定 3(設定で 0)、無ければ 0
 - CLI による提示: 知らせ方は終了コード・標準エラーの alert 行・異常の一覧。通知送信手段は持たず、任意の通知コマンドを 1 つ起動できる
 - 再通知しない: 同じ監視対象の同じ通知済み状態は 1 回だけ知らせる。ハング疑い通知後の実行エラー / 速報クロスチェック異常は別の異常として 1 回知らせる
 - 保存失敗: alert 行を出したあとで印の保存に失敗したら終了コード 6 にし、次回も知らせる
@@ -126,7 +126,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する - 実�
     Given RAPID_CROSSCHECK_MODE=background で monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=green の行が無く、判定が HANG_SUSPECTED(elapsed_minutes=74)、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh` を実行する
     Then stderr の 1 行目は "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" である
-    And monitor_records の該当行は monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 で、終了コード 0 で終了する
+    And monitor_records の該当行は monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 で、終了コード 3 で終了する
 
   Scenario: 通知コマンドは新たな異常があった回に 1 回だけ起動する
     Given hang-detector.env に NOTIFY_COMMAND=<標準入力を記録するスタブ> があり、新たに知らせる異常が 2 件ある
@@ -136,7 +136,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する - 実�
   Scenario: 通知コマンドが失敗しても終了コードを変えない
     Given hang-detector.env に NOTIFY_COMMAND=<終了コード 1 のスタブ> があり、新たに知らせる異常がハング疑い 1 件である
     When `hang-detector.sh` を実行する
-    Then stderr に "warn: notify command failed exit_code=1" が出て、終了コード 0 で終了する
+    Then stderr に "warn: notify command failed exit_code=1" が出て、終了コード 3 で終了する
 
   Scenario: --verbose では通知済みで知らせなかった対象を info 行で示す
     Given 前のシナリオの後、判定が引き続き HANG_SUSPECTED である
@@ -147,18 +147,18 @@ Feature: ハング疑い・実行エラー・比較異常を通知する - 実�
     Given RAPID_CROSSCHECK_MODE=off で $RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/ が無く、20260830T113000-JOB001-3f9a1c2e の green の判定が HANG_SUSPECTED である
     When `hang-detector.sh` を実行する
     Then $RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/ が作られ、20260830T113000-JOB001-3f9a1c2e.green の中身は "HANG_SUSPECTED_NOTIFIED" + LF で、20260830T113000-JOB001-3f9a1c2e.green.tmp は残っていない
-    And 終了コード 0 で終了する
+    And 終了コード 3 で終了する
 
   Scenario: off でハング疑い通知後の実行エラーは印を書き換える
     Given RAPID_CROSSCHECK_MODE=off で hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green の中身が "HANG_SUSPECTED_NOTIFIED" + LF で、green/exitcode.txt の中身が 1 になった
     When `hang-detector.sh` を実行する
-    Then stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が 1 行出て、終了コード 0 で終了する
+    Then stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が 1 行出て、終了コード 3 で終了する
     And 印の中身は "EXEC_ERROR_NOTIFIED" + LF になる
 
   Scenario: 印の置き場の .tmp ファイルは通知済み状態として読まない
     Given RAPID_CROSSCHECK_MODE=off で hang-detector-notified/ に 20260830T113000-JOB001-3f9a1c2e.green.tmp(中身 "HANG_SUSPECTED_NOTIFIED")だけがあり、green の判定が HANG_SUSPECTED である
     When `hang-detector.sh` を実行する
-    Then 印が無いものとして扱い、stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が出て、終了コード 0 で終了する
+    Then 印が無いものとして扱い、stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が出て、終了コード 3 で終了する
 
   Scenario Outline: 規定の値でない印は不正として扱う
     Given RAPID_CROSSCHECK_MODE=off で hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green の内容が <content> で、green の判定が MONITORING(上限以内)である

@@ -75,7 +75,7 @@ const GIVEN = [
   }],
   [/final-crosscheck\.env に FINAL_DB_CONN_REF=relaygate-db の行だけがある/, (s) => { s.env.FINAL_COMPARE_COMMAND = null; }],
   [/の 4 行だけで、FINAL_COMPARE_COMMAND の行は無い/, (s) => { s.env.FINAL_COMPARE_COMMAND = null; }],
-  [/\(既定は 60 秒 \/ 28800 秒。[^)]*\)/, null],
+  [/\(既定は 60 秒 \/ 604800 秒。[^)]*\)/, null],
   [/FINAL_DB_CONN_REF が解決できない接続先を指す/, (s) => { s.dbStopped = true; }],
   [/(FINAL_(?:DB_CONN_REF|POLL_INTERVAL_SEC|POLL_LIMIT_SEC|LEASE_MINUTES))=([\w-]+)/, (s, m) => {
     s.env[m[1]] = m[2];

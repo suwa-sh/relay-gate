@@ -98,7 +98,7 @@ rapid-crosscheck-result.sh --run-id <run_id> --show-output
 
 ## 失敗に気づく
 
-見回り(`hang-detector.sh`)が次の異常を知らせ、`list-anomalies.sh` の一覧に載せます。どれも検証側の異常なので、見回りの終了コードは既定で 0 のままです。
+`hang-detector.sh` が次の異常を知らせ、`list-anomalies.sh` の一覧に載せます。どれも検証側の異常なので、`hang-detector.sh` は終了コード 3(警告終了)で終わります。同じ異常を知らせるのは 1 回だけです。正常終了(0)にしたいときは、`hang-detector.env` に `BACKGROUND_ALERT_EXIT_CODE=0` を書きます。
 
 | kind | 意味 | すること |
 |---|---|---|

@@ -38,12 +38,12 @@ _inference.md 採用値 #2(共通 4 分類)。
 |-------|------|------|
 | 0 | 成功 | 処理が完了した。参照系は対象が見つかり出力できた |
 | 2 | 入力・引数・設定検証エラー | 引数不足・不正な値・未知のオプション、feature flag / ジョブマップ / 比較ツール起動コマンド設定の検証 NG(foreground × foreground、必須キー欠落、enum 外の値、runner 実体なし・実行不可、CSV クォート不正、`fixed_params` の JSON 配列不正、host / user の片方だけ空、比較ツール起動コマンドが絶対パスでない・実行不可・速報の `{job_id}` 欠落 等)、非対話で `--yes` なし、環境変数の未設定、読んだ設定ファイルの入力の守備範囲の違反(NUL / UTF-8 / BOM / CR、env の invalid line・同じキーの重複を含む。設定ファイルを読む全コマンドに共通で、各コマンドの終了コードの条件に列挙が無くても 2。runner IF は exitcode.txt=2。契約 `conventions.exit_codes` / `config_input_rules`) |
-| 3 | 業務エラー | 事前検証 NG(rerun: 元の mode が foreground / off、元の実行が RUNNING(`exitcode.txt` も `aborted.txt` も無い)、role 未対応)、中止不可(abort: 対象が RUNNING でない / 速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれでもない(終端状態)/ 確報比較依頼が RUNNING でない)、停止確認 `no`、参照系で対象 run_id が存在しない、hang-detector が新たに知らせる異常が検証側だけで、設定で警告終了を選んだとき、RAPID_CROSSCHECK_MODE=off で管理 DB を使わない構成での速報系・参照系の拒否(`abort-rapid-crosscheck.sh` / `rapid-crosscheck-result.sh` / `run-lineage.sh` / `hang-detect-trend.sh`。`abort-blue.sh` / `abort-green.sh` は off でも `aborted.txt` で中止が成立するため該当しない) |
+| 3 | 業務エラー | 事前検証 NG(rerun: 元の mode が foreground / off、元の実行が RUNNING(`exitcode.txt` も `aborted.txt` も無い)、role 未対応)、中止不可(abort: 対象が RUNNING でない / 速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれでもない(終端状態)/ 確報比較依頼が RUNNING でない)、停止確認 `no`、参照系で対象 run_id が存在しない、hang-detector が新たに知らせる異常が検証側だけのとき(既定)、RAPID_CROSSCHECK_MODE=off で管理 DB を使わない構成での速報系・参照系の拒否(`abort-rapid-crosscheck.sh` / `rapid-crosscheck-result.sh` / `run-lineage.sh` / `hang-detect-trend.sh`。`abort-blue.sh` / `abort-green.sh` は off でも `aborted.txt` で中止が成立するため該当しない) |
 | 6 | 実行エラー | SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)、内部エラー(想定外の例外)。hang-detector が background 実行エラー・速報クロスチェック異常を新たに知らせた場合も 6 |
 
 - `1` は使わない(`set -euo pipefail` による予期しない終了を `1` として区別できるようにするため。`1` を観測したら内部バグとして扱う)
 - 中継系(`facade.sh` foreground / `final-crosscheck-runner.sh`)は保存済み exitcode を**そのまま**返す(上表を適用しない)。`facade.sh` は、foreground の Runner Result がそろわず中継できないときは上表の `6` を返す
-- hang-detector は終了コードそのものが通知になる(0 = 新たな異常なし、3 = ハング疑いだけ、6 = エラーあり。下記「ハング検知の通知出力」)
+- hang-detector は終了コードそのものが通知になる(0 = 新たな異常なし、3 = 検証側の異常だけ(既定)、6 = 本番に関わる異常または自身の実行エラー。下記「ハング検知の通知出力」)
 - worker(`rapid-crosscheck-worker.sh` / `final-crosscheck-worker.sh`)は比較ツールの終了コードを依頼レコードに保存するだけで、worker 自身の終了コードには反映しない(`--once` で依頼を 1 件処理できたら 0、依頼が無くても 0、claim / DB / 比較ツール起動に失敗したら 6)
 
 ### 比較ツール終了コード契約との対応
@@ -269,7 +269,7 @@ $ echo $?
 ```mermaid
 flowchart LR
   J[hang-detector.sh<br/>5 分ごとの定期ジョブ] -->|新たな異常なし| E0[終了コード 0]
-  J -->|検証側の異常だけ| E3[終了コード 0<br/>設定で 3 も選べる]
+  J -->|検証側の異常だけ| E3[終了コード 3<br/>設定で 0 も選べる]
   J -->|本番に関わる異常あり<br/>または自身の実行エラー| E6[終了コード 6<br/>失敗]
   J -->|1 件 1 行| ST[標準エラーの alert 行]
   E3 --> L[異常の一覧<br/>list-anomalies.sh]
@@ -283,8 +283,8 @@ flowchart LR
 
 | 終了コード | ジョブステータス | 条件 |
 |---|---|---|
-| `0` | 正常終了 | 新たに知らせる異常が無い(通知済みの異常だけが残っている場合も 0)、または検証側の異常(`level=warning`)だけ(既定) |
-| `3` | 警告終了 | 新たに知らせる異常が検証側(`level=warning`)だけで、`BACKGROUND_ALERT_EXIT_CODE=3`。確報の比較 NG=3 と同じ読み方 |
+| `0` | 正常終了 | 新たに知らせる異常が無い(通知済みの異常だけが残っている場合も 0)、または検証側の異常(`level=warning`)だけで、`BACKGROUND_ALERT_EXIT_CODE=0` |
+| `3` | 警告終了 | 新たに知らせる異常が検証側(`level=warning`)だけで、`BACKGROUND_ALERT_EXIT_CODE` が 3(既定)。確報の比較 NG=3 と同じ読み方 |
 | `6` | 失敗 | 本番に関わる異常(`level=error`)を新たに 1 件以上知らせた、または hang-detector 自身の実行エラー(印の置き場を読めない、成果物ルート読み取り失敗、通知済みの印の保存失敗、通知済みの印の不正) |
 | `2` | 失敗 | 走査前の入力・設定エラー(何も走査しない) |
 
@@ -372,10 +372,10 @@ flowchart LR
 
 ## アクセシビリティ・運用配慮
 
-- 色だけで意味を伝えない(色を使わない)。重要度は `error:` / `warn:` / `info:` の接頭辞と、hang-detector の alert 行の `level=warning` / `level=error` と終了コード(6。設定で 3)で伝える
+- 色だけで意味を伝えない(色を使わない)。重要度は `error:` / `warn:` / `info:` の接頭辞と、hang-detector の alert 行の `level=warning` / `level=error` と終了コード(6 / 3)で伝える
 - スクリーンリーダー向けに 1 行 1 事実、キー名は固定順。TSV はヘッダー行必須、列数 8 以内
 - 罫線・アスキーアート・絵文字・全角記号を出力しない(対話プロンプトの日本語文言を除く)
 - ログ・監査との整合: stdout に出した状態値と実行ログ・管理レコードの状態値は同じ英字コードを使う。中止・リランは指示者と応答を実行ログに残す(NFR E.7.1.1)。監査の正本はジョブスケジューラであり、relay-gate のログは 3 ヶ月保管(NFR C.6.1.1)の障害調査・警告傾向確認用
 - 出力は `grep` / `cut -f` / `awk -F'\t'` で処理できる。JSON・YAML パーサや jq を要求しない(エアーギャップ・bash 単独)
 - 大量出力(worker の常駐ログなど)は stdout ではなく実行ログファイルへ出す。stdout は 1 回の起動で人が読める分量(数十行)に収める
-- 長時間処理(final runner の polling 最大 8 時間)は進捗を stdout / stderr に出さず、実行ログに `INFO polling final_crosscheck_id=... status=RUNNING elapsed_minutes=...` を poll 間隔ごとに残す(キー名は `cli-command-contract.yaml` `final-crosscheck-runner.sh.stderr` と同じ)
+- 長時間処理(final runner の polling 最大 7 日)は進捗を stdout / stderr に出さず、実行ログに `INFO polling final_crosscheck_id=... status=RUNNING elapsed_minutes=...` を poll 間隔ごとに残す(キー名は `cli-command-contract.yaml` `final-crosscheck-runner.sh.stderr` と同じ)

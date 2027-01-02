@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| Event ID | 20270101_050000_feedback_execution_spec_flock |
-| Created At | 2027-01-01T05:00:00Z |
-| Source | Spec 差分更新(design 無しモード。execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変える) |
+| Event ID | 20270102_090400_feedback_policy_alignment |
+| Created At | 2027-01-02T09:04:00Z |
+| Source | Spec 差分更新(design 無しモード。元の方針資料との食い違いの見直し。待機の上限の既定を 7 日にし、検証側の異常だけの回を既定で警告終了(3)とする) |
 | UC 総数 | 36 |
 | main の Event ID | 20270101_170000_feedback_impl_feedback_f0147a84 |
 | main の Created At | 2027-01-01T17:00:00Z |

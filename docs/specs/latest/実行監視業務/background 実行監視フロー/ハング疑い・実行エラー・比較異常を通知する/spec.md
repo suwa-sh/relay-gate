@@ -3,7 +3,7 @@
 ## 概要
 
 `hang-detector.sh` が、UC「background 実行の経過時間と終了状態を判定する」の判定結果のうち、その回の見回りで新たに見つけた異常を、標準エラーの alert 行(1 件 1 行)と自身の終了コードで知らせる。
-本番に関わる異常か見回り自体の不具合が 1 件でもあれば失敗(6)、検証側の異常だけなら 0(設定で警告終了の 3 も選べる)、新たな異常が無ければ 0 で終わる。どの異常も、片付くまで異常の一覧(`list-anomalies.sh`)に残る。
+本番に関わる異常か見回り自体の不具合が 1 件でもあれば失敗(6)、検証側の異常だけなら警告終了(3。設定で 0 も選べる)、新たな異常が無ければ 0 で終わる。どの異常も、片付くまで異常の一覧(`list-anomalies.sh`)に残る。
 運用者にはジョブスケジューラの既存のジョブ監視・障害通知で届く(受け取りは UC「ハング検知ジョブの異常終了を確認する」)。
 通知済みの異常は再び知らせない。判定には、成果物ルート配下の通知済みの印を使う。
 alert 行を出したあとで印の保存に失敗した異常は、次の見回りで再び知らせる(知らせ漏れより重複を選ぶ)。監視記録だけの保存に失敗したときは知らせ直さず、次に接続できた見回りで保存する。
@@ -98,7 +98,7 @@ sequenceDiagram
     end
   end
   U->>D: 終了コードを決める
-  D-->>U: 実行エラーあり または error を知らせた → 6 / warning だけ → BACKGROUND_ALERT_EXIT_CODE(既定 0) / どちらも無い → 0
+  D-->>U: 実行エラーあり または error を知らせた → 6 / warning だけ → BACKGROUND_ALERT_EXIT_CODE(既定 3) / どちらも無い → 0
   U->>U: NOTIFY_COMMAND があれば、新たな alert 行を渡して 1 回起動する(失敗しても終了コードは変えない)
   U-->>Sched: 終了コード
 ```
@@ -107,7 +107,7 @@ sequenceDiagram
 
 | バリエーション名 | 値 | 処理内容 | 適用 tier | 適用箇所 |
 |----------------|---|---------|----------|---------|
-| 通知レベル | warning | 検証側の異常(ハング疑い・background 実行エラー・速報クロスチェック異常・比較の抜け・検証の未起動・管理 DB の停止)。alert 行の `level=warning`。新たに知らせる異常が warning だけなら BACKGROUND_ALERT_EXIT_CODE(既定 0) | tier-ops | `decide_alert` / `decide_exit_code` |
+| 通知レベル | warning | 検証側の異常(ハング疑い・background 実行エラー・速報クロスチェック異常・比較の抜け・検証の未起動・管理 DB の停止)。alert 行の `level=warning`。新たに知らせる異常が warning だけなら BACKGROUND_ALERT_EXIT_CODE(既定 3) | tier-ops | `decide_alert` / `decide_exit_code` |
 | 通知レベル | error | 本番に関わる異常(受け取り手が消えた・途中で消えた・結果不明・停止未確認)。alert 行の `level=error`。1 件でもあれば終了コード 6(失敗) | tier-ops | `decide_alert` / `decide_exit_code` |
 | ハング検知判定結果 | ハング疑い | kind=hang-suspected、level=warning、S=HANG_SUSPECTED_NOTIFIED | tier-ops | `decide_alert` |
 | ハング検知判定結果 | 実行エラー | kind=background-exec-error、level=warning、S=EXEC_ERROR_NOTIFIED | tier-ops | `decide_alert` |
@@ -126,7 +126,7 @@ sequenceDiagram
 
 | 条件名 | 判定ルール | 適用 tier | 適用箇所 | BDD Scenario |
 |--------|----------|----------|---------|-------------|
-| 通知レベルの判定 | その回に新たに知らせる異常が無ければ 0、検証側の異常(warning)だけなら BACKGROUND_ALERT_EXIT_CODE(既定 0)、本番に関わる異常(error)が 1 件でもあれば 6。異常は標準エラーに 1 件 1 行。通知済みの異常は再び知らせず、保存に失敗した異常は次回も知らせる | tier-ops | `decide_alert` / `decide_exit_code`(domain) | 新たな異常が無ければ終了コード 0 で alert 行を出さない(SPEC-008-07) / ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07) / 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07) / ハング疑いと実行エラーを同じ回に見つけても既定では終了コード 0 で終わる(SPEC-008-07) |
+| 通知レベルの判定 | その回に新たに知らせる異常が無ければ 0、検証側の異常(warning)だけなら BACKGROUND_ALERT_EXIT_CODE(既定 3)、本番に関わる異常(error)が 1 件でもあれば 6。異常は標準エラーに 1 件 1 行。通知済みの異常は再び知らせず、保存に失敗した異常は次回も知らせる | tier-ops | `decide_alert` / `decide_exit_code`(domain) | 新たな異常が無ければ終了コード 0 で alert 行を出さない(SPEC-008-07) / ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07) / 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07) / ハング疑いと実行エラーを同じ回に見つけても既定では終了コード 3 で終わる(SPEC-008-07) |
 | CLI による提示 | 知らせ方は、終了コードと標準エラー、異常の一覧、任意の通知コマンドの 3 つ。宛先と送信手段は持たない | tier-ops | `NotifyCommand` | alert 行に対象・段階・経過時間が含まれる(SPEC-008-07) |
 | 速報比較依頼の異常判定 | 依頼 FAILED / 比較 NG → kind=rapid-crosscheck-error(warning)。RUNNING で上限超過 → kind=hang-suspected(warning)。依頼の状態は変更しない | tier-ops | `decide_alert` | 速報比較依頼の FAILED を warning の行で知らせる(SPEC-008-02) |
 | 監視は通知のみ | alert 行を出しても RUNNING を ABORTED にせず、プロセスを停止せず、依頼を作成しない。usecase は abort / rerun の repository を呼ばない | tier-ops | `NotifyCommand`(LP-017) | 通知後も状態は RUNNING のままである(SPEC-008-04) |
@@ -141,7 +141,7 @@ sequenceDiagram
 | alert 行 | 判定結果、S | `alert: level=<warning\|error> kind=<kind> run_id=<run_id> role=<role> job_id=<job_id> elapsed_minutes=<n>`。速報比較依頼は role=rapid-crosscheck。elapsed_minutes は判定 UC が算出した判定時点の経過分 | 標準エラー 1 行 | tier-ops |
 | 並び順 | 対象の run_id、role | run_id 昇順(バイト順)→ role(blue, green, rapid-crosscheck)。1 つの対象の中は 印の不正の error 行 → alert 行(または `--verbose` の info: alert skipped 行)→ 保存失敗の error 行 | stderr の対象ごとの行の順序 | tier-ops |
 | alerted_at | 現在時刻(判定 UC と同じ now) | alert 行を出した回の now(判定時刻)。保存は UC「監視記録を保存する」 | 監視記録.alerted_at | tier-ops |
-| 終了コード | その回の alert 行の段階、実行エラーの有無 | 実行エラー(成果物ルートの読み取りと印の保存の失敗、印の不正)が 1 件以上、または error の alert 行が 1 行以上 → 6。それ以外で warning の alert 行が 1 行以上 → BACKGROUND_ALERT_EXIT_CODE(既定 0)。どちらも無い → 0 | 終了コード | tier-ops |
+| 終了コード | その回の alert 行の段階、実行エラーの有無 | 実行エラー(成果物ルートの読み取りと印の保存の失敗、印の不正)が 1 件以上、または error の alert 行が 1 行以上 → 6。それ以外で warning の alert 行が 1 行以上 → BACKGROUND_ALERT_EXIT_CODE(既定 3)。どちらも無い → 0 | 終了コード | tier-ops |
 | 印の内容 | S、判定結果、現在の印 C | 規定の値 = 英字コード(HANG_SUSPECTED_NOTIFIED / EXEC_ERROR_NOTIFIED / COMPLETED)1 つ + LF 1 つと完全に一致するバイト列。alert 行を出したときは S の英字コード 1 行 + LF(HANG_SUSPECTED_NOTIFIED / EXEC_ERROR_NOTIFIED。off では速報比較依頼が無いため COMPARE_ERROR_NOTIFIED は出ない)。C が HANG_SUSPECTED_NOTIFIED、または印が不正・読めないときに判定が COMPLETED(正常終了・中止済み)なら、alert 行を出さずに COMPLETED + LF へ書き換えて終端する。印が無い対象の正常終了・中止では印を作らない。印が不正・読めない対象で判定が MONITORING / NOT_TARGET なら書き換えない(次の回も error 行を出す) | 通知済みの印 | tier-ops |
 
 ## 状態遷移一覧
@@ -183,12 +183,12 @@ sequenceDiagram
 
 | REQ ID | SPEC ID | 対応 BDD Scenario |
 |--------|---------|------------------|
-| REQ-008 | SPEC-008-01 | ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07) / 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07) |
+| REQ-008 | SPEC-008-01 | ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07) / 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07) |
 | REQ-008 | SPEC-008-02 | 速報比較依頼の FAILED を warning の行で知らせる(SPEC-008-02) |
 | REQ-008 | SPEC-008-03 | ハング疑い通知後に比較異常になった速報比較依頼を warning の行で知らせる(SPEC-008-03) / off ではハング疑い通知後に正常終了した対象の印が COMPLETED になる(SPEC-008-03) |
 | REQ-008 | SPEC-008-04 | 通知後も状態は RUNNING のままである(SPEC-008-04) |
 | REQ-008 | SPEC-008-06 | ハング検知定期ジョブ設定は通知の宛先を持たない(SPEC-008-06) |
-| REQ-008 | SPEC-008-07 | 新たな異常が無ければ終了コード 0 で alert 行を出さない(SPEC-008-07) / ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07) / 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07) / ハング疑いと実行エラーを同じ回に見つけても既定では終了コード 0 で終わる(SPEC-008-07) / alert 行に対象・段階・経過時間が含まれる(SPEC-008-07) / 管理 DB を使う設定では通知済みの異常を 2 回目に知らせない(SPEC-008-07) / off では通知済みの異常を 2 回目に知らせない(SPEC-008-07) / off では通知済みの印を残し Runner Result の契約ファイルを変えない(SPEC-008-07) / 監視記録の保存に失敗しても異常は一度だけ知らせ、記録は次の見回りで保存する(SPEC-008-07) / 通知済みの印の保存に失敗した異常は次の見回りで再び知らせる(SPEC-008-07) / 管理 DB に接続できない回は通知済みの異常を再び知らせない(SPEC-008-07) / off で通知済みの印が不正・読めない対象は error 行を出して監視中として判定し印を書き直す(SPEC-008-07) / off で印の不正と保存失敗が同じ対象に重なったときは 1 対象の中で決まった順に出す(SPEC-008-07) / 本番に関わる異常があれば失敗で終わり、通知コマンドが失敗しても判定は変わらない(SPEC-008-07) |
+| REQ-008 | SPEC-008-07 | 新たな異常が無ければ終了コード 0 で alert 行を出さない(SPEC-008-07) / ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07) / 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07) / ハング疑いと実行エラーを同じ回に見つけても既定では終了コード 3 で終わる(SPEC-008-07) / alert 行に対象・段階・経過時間が含まれる(SPEC-008-07) / 管理 DB を使う設定では通知済みの異常を 2 回目に知らせない(SPEC-008-07) / off では通知済みの異常を 2 回目に知らせない(SPEC-008-07) / off では通知済みの印を残し Runner Result の契約ファイルを変えない(SPEC-008-07) / 監視記録の保存に失敗しても異常は一度だけ知らせ、記録は次の見回りで保存する(SPEC-008-07) / 通知済みの印の保存に失敗した異常は次の見回りで再び知らせる(SPEC-008-07) / 管理 DB に接続できない回は通知済みの異常を再び知らせない(SPEC-008-07) / off で通知済みの印が不正・読めない対象は error 行を出して監視中として判定し印を書き直す(SPEC-008-07) / off で印の不正と保存失敗が同じ対象に重なったときは 1 対象の中で決まった順に出す(SPEC-008-07) / 本番に関わる異常があれば失敗で終わり、通知コマンドが失敗しても判定は変わらない(SPEC-008-07) |
 | REQ-012 | SPEC-012-01 | alert 行に対象・段階・経過時間が含まれる(SPEC-008-07) ※ 知らせ方が終了コードと標準エラーだけであること |
 
 > 機械可読の正本は `spec-event.yaml` の `use_cases[].usdm`(本表と同内容)。「対応 BDD Scenario」列は本 UC の `Scenario:` 名(接尾の SPEC ID を含む完全名)を「 / 」で区切って列挙し、Scenario 名以外の補足は「※」以降に置く。区切りは人が読む用で、Scenario 名自体に「 / 」を含むものがあるため機械分割には使わず、機械照合は `spec-event.yaml` の `scenarios[]` を使う。
@@ -208,17 +208,17 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     When ジョブスケジューラが hang-detector.sh を起動する
     Then stderr に "alert:" で始まる行は 1 行も出ず、終了コード 0 で終了する
 
-  Scenario: ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07)
+  Scenario: ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07)
     Given RAPID_CROSSCHECK_MODE=background で、monitor_records に 2 つの run の行が無い
     And 20260830T113000-JOB001-3f9a1c2e の green と 20260830T114000-JOB002-5e6f7a8b の blue に exitcode.txt も aborted.txt も無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When ジョブスケジューラが hang-detector.sh を起動する
     Then stderr の "alert:" で始まる行は次の 2 行で、この順に出る
       | alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74 |
       | alert: level=warning kind=hang-suspected run_id=20260830T114000-JOB002-5e6f7a8b role=blue job_id=JOB002 elapsed_minutes=64 |
-    And 終了コード 0 で終了し、list-anomalies.sh の出力に 2 件が載る
-    And hang-detector.env に BACKGROUND_ALERT_EXIT_CODE=3 がある環境で同じことを行うと、終了コード 3 で終了する
+    And 終了コード 3 で終了し、list-anomalies.sh の出力に 2 件が載る
+    And hang-detector.env に BACKGROUND_ALERT_EXIT_CODE=0 がある環境で同じことを行うと、終了コード 0 で終了する
 
-  Scenario: 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07)
+  Scenario: 検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 3 で終わる(SPEC-008-07)
     Given RAPID_CROSSCHECK_MODE=background で、monitor_records に対象の行が無い
     And 20260830T113000-JOB001-3f9a1c2e の green/exitcode.txt の中身が 1 である
     And rapid_crosscheck_requests に run_id=20260830T100000-JOB003-9c0d1e2f job_id=JOB003 status=FAILED exit_code=3 started_at=2026-08-30T10:05:00 の行がある
@@ -227,7 +227,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     Then stderr の "alert:" で始まる行は次の 2 行で、この順に出る
       | alert: level=warning kind=rapid-crosscheck-error run_id=20260830T100000-JOB003-9c0d1e2f role=rapid-crosscheck job_id=JOB003 elapsed_minutes=160 |
       | alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74 |
-    And 終了コード 0 で終了し、list-anomalies.sh の出力に 2 件が載る
+    And 終了コード 3 で終了し、list-anomalies.sh の出力に 2 件が載る
 
   Scenario: 本番に関わる異常があれば失敗で終わり、通知コマンドが失敗しても判定は変わらない(SPEC-008-07)
     Given blue(foreground)の受け取り手が消えた実行が 1 件あり、hang-detector.env の NOTIFY_COMMAND は終了コード 1 を返す
@@ -235,14 +235,14 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     Then stderr に "alert: level=error kind=receiver-lost" で始まる行が 1 行出て、終了コード 6 で終了する
     And 通知コマンドは 1 回起動され、その標準入力に同じ alert 行が渡る
 
-  Scenario: ハング疑いと実行エラーを同じ回に見つけても既定では終了コード 0 で終わる(SPEC-008-07)
+  Scenario: ハング疑いと実行エラーを同じ回に見つけても既定では終了コード 3 で終わる(SPEC-008-07)
     Given RAPID_CROSSCHECK_MODE=background で、monitor_records に 2 つの run の行が無い
     And 20260830T113000-JOB001-3f9a1c2e の green に exitcode.txt が無く、20260830T114000-JOB002-5e6f7a8b の blue/exitcode.txt の中身が 1 で、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When ジョブスケジューラが hang-detector.sh を起動する
     Then stderr の "alert:" で始まる行は次の 2 行で、この順に出る
       | alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74 |
       | alert: level=warning kind=background-exec-error run_id=20260830T114000-JOB002-5e6f7a8b role=blue job_id=JOB002 elapsed_minutes=64 |
-    And 終了コード 0 で終了する
+    And 終了コード 3 で終了する
 
   Scenario: alert 行に対象・段階・経過時間が含まれる(SPEC-008-07)
     Given RAPID_CROSSCHECK_MODE=background で、monitor_records に対象の行が無い
@@ -252,7 +252,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     When ジョブスケジューラが hang-detector.sh を起動する
     Then 速報比較依頼の行は "alert: level=warning kind=hang-suspected run_id=20260830T100000-JOB003-9c0d1e2f role=rapid-crosscheck job_id=JOB003 elapsed_minutes=160" である
     And background slot の行は "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" である
-    And どちらの行も対象(run_id と role。速報比較依頼は role=rapid-crosscheck)、段階(level)、経過時間(elapsed_minutes)を含み、終了コード 0 で終了する
+    And どちらの行も対象(run_id と role。速報比較依頼は role=rapid-crosscheck)、段階(level)、経過時間(elapsed_minutes)を含み、終了コード 3 で終了する
 
   Scenario: 管理 DB を使う設定では通知済みの異常を 2 回目に知らせない(SPEC-008-07)
     Given RAPID_CROSSCHECK_MODE=background で、monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=green monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 の行がある
@@ -273,7 +273,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     And green に exitcode.txt も aborted.txt も無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     And /var/relay-gate/facade/20260830T113000-JOB001-3f9a1c2e/ 配下の全パスと各ファイルの内容を控えてある(実装プロセスは控えた後に何も書かない)
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、終了コード 0 で終了する
+    Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、終了コード 3 で終了する
     And /var/relay-gate/hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green があり、中身は "HANG_SUSPECTED_NOTIFIED" + LF の 1 行である
     And /var/relay-gate/hang-detector-notified/ に ".tmp" で終わるファイルは残っていない
     And facade/20260830T113000-JOB001-3f9a1c2e/ 配下のパスの集合と各ファイルの内容は控えと一致する(Runner Result の契約ファイル stdout.log / stderr.log / exitcode.txt / execution-spec.json / started-at.txt / aborted.txt は作られも変えられもしない)
@@ -284,21 +284,21 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     When ジョブスケジューラが hang-detector.sh を起動する
     Then stderr に "alert:" で始まる行は出ず、終了コード 0 で終了する
     And 印の中身は "COMPLETED" + LF になり、/var/relay-gate/hang-detector-notified/ に ".tmp" で終わるファイルは残っていない
-    When hang-detector.env の HANG_SCAN_WINDOW_HOURS が既定の 72 のまま、RELAY_GATE_NOW=2026-09-02T12:00:00Z(green の started-at.txt から 72 時間を過ぎた時刻)で `hang-detector.sh --verbose` を起動する
+    When hang-detector.env の HANG_SCAN_WINDOW_HOURS が既定の 192 のまま、RELAY_GATE_NOW=2026-09-07T12:00:00Z(green の started-at.txt から 192 時間を過ぎた時刻)で `hang-detector.sh --verbose` を起動する
     Then stderr に "info: judged run_id=20260830T113000-JOB001-3f9a1c2e" で始まる行は出ない(印が COMPLETED の run は窓外では走査しない)
 
   Scenario: 速報比較依頼の FAILED を warning の行で知らせる(SPEC-008-02)
     Given RAPID_CROSSCHECK_MODE=background で、rapid_crosscheck_requests に run_id=20260830T100000-JOB003-9c0d1e2f job_id=JOB003 status=FAILED exit_code=3 started_at=2026-08-30T10:05:00 の行があり、monitor_records に role=rapid-crosscheck の行が無い
     And RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T100000-JOB003-9c0d1e2f role=rapid-crosscheck job_id=JOB003 elapsed_minutes=160" が出て、終了コード 0 で終了する
+    Then stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T100000-JOB003-9c0d1e2f role=rapid-crosscheck job_id=JOB003 elapsed_minutes=160" が出て、終了コード 3 で終了する
     And monitor_records の該当行は monitor_status=COMPARE_ERROR_NOTIFIED alerted_at=2026-08-30T12:45:00 になり、rapid_crosscheck_requests の該当行は status=FAILED のままである
 
   Scenario: ハング疑い通知後の実行エラーは warning の行で追加して知らせる
     Given RAPID_CROSSCHECK_MODE=background で、monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=green monitor_status=HANG_SUSPECTED_NOTIFIED の行がある
     And green/exitcode.txt の中身が 1 になり、RELAY_GATE_NOW=2026-08-30T12:55:00Z である
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=84" が出て、終了コード 0 で終了する
+    Then stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=84" が出て、終了コード 3 で終了する
     And monitor_status は EXEC_ERROR_NOTIFIED になる
 
   Scenario: ハング疑い通知後に比較異常になった速報比較依頼を warning の行で知らせる(SPEC-008-03)
@@ -306,7 +306,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     And rapid_crosscheck_requests の該当行が status=FAILED exit_code=3 になり、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When ジョブスケジューラが hang-detector.sh を起動する
     Then 監視状態は比較異常通知済み(COMPARE_ERROR_NOTIFIED)へ遷移する
-    And stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T100000-JOB003-9c0d1e2f role=rapid-crosscheck job_id=JOB003 elapsed_minutes=160" が出て、終了コード 0 で終了する
+    And stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T100000-JOB003-9c0d1e2f role=rapid-crosscheck job_id=JOB003 elapsed_minutes=160" が出て、終了コード 3 で終了する
     And RELAY_GATE_NOW を 5 分進めて再実行すると、この依頼の alert 行は出ず、ほかに新たな異常が無ければ終了コード 0 で終了する
 
   Scenario: ハング検知定期ジョブ設定は通知の宛先を持たない(SPEC-008-06)
@@ -324,7 +324,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     Given RAPID_CROSSCHECK_MODE=background で、monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=green monitor_status=MONITORING の行がある
     And green に exitcode.txt が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z で、monitor_records の UPSERT が管理 DB のエラーで失敗する
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、続けて "warn: monitor record save failed run_id=20260830T113000-JOB001-3f9a1c2e role=green" が出て、終了コード 0 で終了する
+    Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、続けて "warn: monitor record save failed run_id=20260830T113000-JOB001-3f9a1c2e role=green" が出て、終了コード 3 で終了する
     And monitor_records の該当行は monitor_status=MONITORING で alerted_at は NULL のままである
     When 管理 DB が回復し、RELAY_GATE_NOW=2026-08-30T12:50:00Z で次の見回りの hang-detector.sh を起動する
     Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=79" は出ず、終了コード 0 で終了する
@@ -336,7 +336,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     When ジョブスケジューラが hang-detector.sh を起動する
     Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、続けて "error: notified mark save failed run_id=20260830T113000-JOB001-3f9a1c2e role=green path: /var/relay-gate/hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green" が出て、終了コード 6 で終了する
     When 置き場に書き込めるようになり、RELAY_GATE_NOW=2026-08-30T12:50:00Z で次の見回りの hang-detector.sh を起動する
-    Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=79" が再び出て、終了コード 0 で終了する
+    Then stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=79" が再び出て、終了コード 3 で終了する
     And /var/relay-gate/hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green の中身は "HANG_SUSPECTED_NOTIFIED" + LF である
 
   Scenario: 管理 DB に接続できない回は通知済みの異常を再び知らせない(SPEC-008-07)
@@ -344,7 +344,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
     And monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=green monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 の行があり、green に exitcode.txt が無いままである
     And RELAY_GATE_NOW=2026-08-30T12:50:00Z で、管理 DB に接続できない
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then stderr の "alert:" で始まる行は kind=management-db-unavailable の 1 行だけで、終了コード 0 で終了する
+    Then stderr の "alert:" で始まる行は kind=management-db-unavailable の 1 行だけで、終了コード 3 で終了する
     When 管理 DB が回復し、RELAY_GATE_NOW=2026-08-30T12:55:00Z で次の見回りの hang-detector.sh を起動する
     Then stderr に "alert:" で始まる行は出ず、終了コード 0 で終了する
     And monitor_records の該当行は monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 のままである
@@ -377,7 +377,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する
   Scenario: 通知後も状態は RUNNING のままである(SPEC-008-04)
     Given RAPID_CROSSCHECK_MODE=background で rapid_crosscheck_requests の run_id=20260830T100000-JOB003-9c0d1e2f が status=RUNNING started_at=2026-08-30T10:05:00、hang-detector.env の RAPID_HANG_DETECT_LIMIT_MINUTES=60、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then role=rapid-crosscheck の warning の alert 行が 1 行出て、終了コード 0 で終了する
+    Then role=rapid-crosscheck の warning の alert 行が 1 行出て、終了コード 3 で終了する
     And rapid_crosscheck_requests の該当行は status=RUNNING のままで、新しい依頼は作成されず、worker プロセスは停止されていない
 ```
 

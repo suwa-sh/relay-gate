@@ -104,11 +104,11 @@ Given(literal('並行稼働モードで blue は終了コード 0、green(backgr
   job.run(this);
 });
 
-Then(literal('次のハング検知ジョブ(hang-detector.sh)は、標準エラーに "alert: level=warning kind=background-exec-error" で始まる行を出し、既定では終了コード 0 で終わる'), LONG, function () {
+Then(literal('次のハング検知ジョブ(hang-detector.sh)は、標準エラーに "alert: level=warning kind=background-exec-error" で始まる行を出し、既定では終了コード 3 で終わる'), LONG, function () {
   job.patrol(this);
   assert.equal(this.scene.patrol.alerts.length, 1, p.dump(this.scene));
   assert.ok(this.scene.patrol.alerts[0].startsWith('alert: level=warning kind=background-exec-error '));
-  assert.equal(this.scene.patrol.status, 0);
+  assert.equal(this.scene.patrol.status, 3);
 });
 
 function assertListed() {
@@ -258,10 +258,10 @@ Then(literal('ジョブスケジューラの応答は終了コード 0 のまま
   h.assertExit(this, 0);
 });
 
-Then(literal('hang-detector.sh は標準エラーに "alert: level=warning kind=background-exec-error run_id=<run_id> role=green job_id=JOB001 elapsed_minutes=<n>" を 1 行出し、既定では終了コード 0 で終わる'), function () {
+Then(literal('hang-detector.sh は標準エラーに "alert: level=warning kind=background-exec-error run_id=<run_id> role=green job_id=JOB001 elapsed_minutes=<n>" を 1 行出し、既定では終了コード 3 で終わる'), function () {
   assert.equal(this.scene.patrol.alerts.length, 1, p.dump(this.scene));
   assert.match(this.scene.patrol.alerts[0], new RegExp(`^alert: level=warning kind=background-exec-error run_id=${this.runId} role=green job_id=JOB001 elapsed_minutes=\\d+( |$)`));
-  assert.equal(this.scene.patrol.status, 0);
+  assert.equal(this.scene.patrol.status, 3);
 });
 
 // ---- 起動の異常と設定の誤り ----

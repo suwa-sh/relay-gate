@@ -8,7 +8,7 @@
 #       gateway/{filesystem_adapter,execution_log}.sh, usecase/launch_slots.sh の文脈
 
 # さかのぼる秒数と、始める側が消えたと判断するまでに FOREGROUND_START_LIMIT_SEC へ足す秒数(仮置き)
-ORDER_BACKGROUND_WINDOW_SEC=86400
+ORDER_BACKGROUND_WINDOW_SEC=604800
 ORDER_BACKGROUND_START_MARGIN_SEC=300
 
 # まだ成功を確かめていない前の run と、その結果(添字は run_id)

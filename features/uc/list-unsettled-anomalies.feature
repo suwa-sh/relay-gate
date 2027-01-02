@@ -30,7 +30,7 @@ Feature: 片付いていない異常を一覧で見る
     Then 3 日後は exit_code が 0 の行があり、8 日後には無い(--all ではある)
 
   Scenario: 検証側の異常だけの見回りのあとも一覧に残る(SPEC-008-07)
-    Given ハング検知ジョブが、ハング疑いだけを見つけて終了コード 0 で終わった
+    Given ハング検知ジョブが、ハング疑いだけを見つけて終了コード 3 で終わった
     When list-anomalies.sh を実行する
     Then kind=hang-suspected の行がある
 

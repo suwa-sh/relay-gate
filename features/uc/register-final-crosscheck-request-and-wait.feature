@@ -3,7 +3,7 @@
 Feature: 確報比較依頼を登録して終端状態まで待機する
 
   Scenario: 引数なしで確報依頼を登録して SUCCEEDED まで待機する(SPEC-006-01)
-    Given final-crosscheck.env に FINAL_POLL_INTERVAL_SEC=1 FINAL_POLL_LIMIT_SEC=30 が設定されている(既定は 60 秒 / 28800 秒。テストは間隔を 1 秒に落として所要時間を抑える)
+    Given final-crosscheck.env に FINAL_POLL_INTERVAL_SEC=1 FINAL_POLL_LIMIT_SEC=30 が設定されている(既定は 60 秒 / 604800 秒。テストは間隔を 1 秒に落として所要時間を抑える)
     And 別プロセスが 3 秒後に、runner が登録した最新の依頼(final_crosscheck_requests で requested_at が最大の行)を status=SUCCEEDED exit_code=0 stdout="all 42 targets matched\n" stderr="" に更新する(worker の代替)
     When ジョブスケジューラが final-crosscheck-runner.sh を業務上の引数なしで起動する
     Then final_crosscheck_requests に status=REQUESTED の行が 1 件登録され、その行には business_date 列・catalog_version 列が存在しない

@@ -1,0 +1,99 @@
+uc: "切り替えた運用モードで業務ジョブを実行する"
+business: "適用構成業務"
+buc: "適用構成定義フロー"
+paths: []
+x_cli_commands:
+  - name: "relay-gate.sh"
+    tier: "tier-facade"
+    role: "defines"
+    synopsis: "relay-gate.sh JOB_ID [PARAM...]"
+    invoked_by: "ジョブスケジューラ(業務ジョブ定義)、または運用者の手作業。業務ジョブの唯一の入口"
+    args:
+      - name: "JOB_ID"
+        type: "string"
+        required: true
+        description: "業務ジョブ識別子"
+      - name: "PARAM..."
+        type: "string[]"
+        required: false
+        description: "追加引数"
+    options: []
+    stdin: "なし"
+    stdout: "本番の標準出力そのまま"
+    stderr: "本番の標準エラーそのまま。自分が出すのは、入力・設定の不備の error: と、facade が先に消えたときの 1 行と状態行だけ"
+    exit_codes:
+      - code: "本番の終了コード"
+        meaning: "業務結果、または relay-gate の都合の 6"
+      - code: 2
+        meaning: "入力・設定エラー"
+      - code: 6
+        meaning: "本番を起動できない、または待っても終了コードの記録が無い"
+  - name: "facade.sh"
+    tier: "tier-facade"
+    role: "uses"
+    synopsis: "facade.sh [--run-id <run_id>] [--only foreground|background] JOB_ID [PARAM...]"
+    invoked_by: "relay-gate.sh(業務ジョブの入口)、またはコンテナの番人(entrypoint.sh)。ジョブスケジューラと運用者は直接呼ばない(テストで部品として単独で動かすときを除く)"
+    args:
+      - name: "JOB_ID"
+        type: "string"
+        required: true
+        description: "業務ジョブ識別子"
+      - name: "PARAM..."
+        type: "string[]"
+        required: false
+        description: "追加引数"
+    options: []
+    stdin: "なし"
+    stdout: "foreground slot(運用モードにより blue または green)の stdout.log を無加工中継"
+    stderr: "foreground slot の stderr.log を無加工中継。本番に必要な設定の違反だけ error:。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す。完備しないときは中継せず、標準エラーに error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6(shared_rules.runner_result_incomplete)。"
+    exit_codes:
+      - code: "foreground の exitcode.txt の値"
+        meaning: "業務結果(運用モードによらず同じ形式)"
+      - code: 2
+        meaning: "本番に必要な設定の違反(両 foreground / foreground 無し等)。runner 未起動"
+      - code: 6
+        meaning: "foreground の runner 起動失敗。管理 DB の停止と background の起動失敗は反映しない。foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)場合も 6"
+      - code: "6(結果不明 / 停止未確認)"
+        meaning: "結果不明 / 停止未確認(区別の正本は標準エラーの最後の状態行)"
+      - code: "6(中断)"
+        meaning: "中断して停止を確かめた(TERM / INT)"
+  - name: "validate-config.sh"
+    tier: "tier-facade"
+    role: "uses"
+    synopsis: "validate-config.sh --feature-flag <path> [--verbose] [--help]"
+    invoked_by: "基盤適用設計者(運用モード切替前の事前検証。定義は UC「feature flag を設定する」)"
+    args: []
+    options:
+      - name: "--feature-flag"
+        type: "string"
+        required: false
+        description: "feature-flag.env のパス。検証種別オプション(--feature-flag / --job-map / --rapid-crosscheck / --final-crosscheck / --housekeep)のうちちょうど 1 つを指定する(契約 option_exclusivity。本 UC は --feature-flag のみ使う)"
+    stdin: "なし"
+    stdout: "15 キー固定順の key=value(blue_impl / green_impl / rapid_crosscheck_runner / rapid_crosscheck_worker / operation_mode を含む)"
+    stderr: "違反ごとに error: 1 行"
+    exit_codes:
+      - code: 0
+        meaning: "検証 OK"
+      - code: 2
+        meaning: "運用モード設定の検証違反"
+  - name: "hang-detector.sh"
+    tier: "tier-ops"
+    role: "uses"
+    synopsis: "hang-detector.sh [--verbose] [--help]"
+    invoked_by: "ジョブスケジューラの定期ジョブ、または定期起動の仕組み(本番に関わる異常と、並行稼働系の運用モードの検証側の異常を検知。定義は UC「background 実行の経過時間と終了状態を判定する」)"
+    args: []
+    options: []
+    stdin: "なし"
+    stdout: "出力しない(0 行)"
+    stderr: "新たに知らせる異常ごとに alert: 1 行(level / kind / run_id / role / job_id / elapsed_minutes)。書式は定義元 UC の契約に従う"
+    exit_codes:
+      - code: 0
+        meaning: "新たに知らせる異常が無い(通知済みの異常が続いていても 0。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは検証側の異常(warning)だけの回も 0)"
+      - code: 3
+        meaning: "警告終了(既定)。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは返さず 0 になる。新たに知らせる異常が検証側(warning)だけ"
+      - code: 6
+        meaning: "失敗。本番に関わる異常(error。receiver-lost / run-vanished / result-unknown / stop-unconfirmed)を新たに 1 件以上知らせた、または自身の実行エラー(成果物ルート読み取り失敗、通知済みの印の不正・保存失敗、印の置き場を読めない)。優先順位は 6 > 3 > 0"
+      - code: 2
+        meaning: "走査前の入力・設定エラー"
+async_events: []
+schemas: []

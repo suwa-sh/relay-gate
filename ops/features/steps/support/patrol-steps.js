@@ -388,7 +388,7 @@ const WHEN = [
     s.dbStopped = false;
     p.repairRecord(s);
   }],
-  [/hang-detector\.env の HANG_SCAN_WINDOW_HOURS が既定の 72 のまま/, null],
+  [/hang-detector\.env の HANG_SCAN_WINDOW_HOURS が既定の 192 のまま/, null],
   [re('RELAY_GATE_NOW=(UTC)(?:\\([^)]*\\))? ?で'), (s, m) => { s.now = m[1]; }],
   [/判定が HANG_SUSPECTED になり、hang-detector\.sh が alert 行を出す/, (s) => {
     p.patrol(s);
@@ -560,7 +560,7 @@ const THEN = [
   [/hang-detector\.sh\.log に "([^"]*)" で始まる行が残る/, (s, m) => { assert.ok(p.log(s).includes(` ${m[1]} `), p.log(s)); }],
   [/2 件目の記録は行われ、hang-detector\.sh の終了コードは保存の失敗では変わらず/, (s) => {
     assertRecord(s, RUN2, 'blue', 'monitor_status=HANG_SUSPECTED_NOTIFIED');
-    assert.equal(s.patrol.status, 0, p.dump(s));
+    assert.equal(s.patrol.status, 3, p.dump(s));
     assert.equal(starts(s, 'warn: monitor record save failed').length, 1, p.dump(s));
   }],
   [/1 件目の行の monitor_status は変わらないが、通知済みの印は書かれているため、次の見回りで同じ異常を再び知らせない。監視記録は次に接続できた回に保存する/, (s) => {
@@ -741,11 +741,14 @@ const THEN = [
     assert.equal(s.patrol.status, Number(m[1]));
     assert.equal(anomaly.list(s).rows.length, Number(m[2]), anomaly.dump(s));
   }],
-  [/hang-detector\.env に BACKGROUND_ALERT_EXIT_CODE=3 がある環境で同じことを行うと、終了コード 3 で終了する/, (s) => {
+  [/hang-detector\.env に BACKGROUND_ALERT_EXIT_CODE=0 がある環境で同じことを行うと、終了コード 0 で終了する/, (s) => {
     fs.rmSync(path.dirname(p.markPath(s, 'x')), { recursive: true });
-    s.envExtra.push('BACKGROUND_ALERT_EXIT_CODE=3');
+    s.envExtra.push('BACKGROUND_ALERT_EXIT_CODE=0');
+    const { alerts } = s.patrol;
     p.patrol(s);
-    assert.equal(s.patrol.status, 3, p.dump(s));
+    assert.equal(s.patrol.status, 0, p.dump(s));
+    assert.equal(alerts.length, 2, p.dump(s));
+    assert.deepEqual(s.patrol.alerts, alerts);
   }],
   [/BACKGROUND_ALERT_EXIT_CODE が無いので/, null],
   [/終了コード (\d) で(?:終了する|終了し)?/, (s, m) => { assert.equal(s.patrol.status, Number(m[1]), p.dump(s)); }],

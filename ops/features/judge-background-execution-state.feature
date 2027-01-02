@@ -7,7 +7,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json に job_id=JOB001 slots.green.mode=background slots.green.hang_detect_limit_minutes=60 がある
     And green/started-at.txt が 2026-08-30T11:30:05Z、exitcode.txt が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh --verbose` を実行する
-    Then 終了コード 0 で stdout は 0 行、stderr に "info: judged run_id=20260830T113000-JOB001-3f9a1c2e role=green judgement=HANG_SUSPECTED elapsed_minutes=74 limit_minutes=60" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出る
+    Then 終了コード 3 で stdout は 0 行、stderr に "info: judged run_id=20260830T113000-JOB001-3f9a1c2e role=green judgement=HANG_SUSPECTED elapsed_minutes=74 limit_minutes=60" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出る
 
   Scenario: 継続監視は通知しない
     Given 同じ run で RELAY_GATE_NOW=2026-08-30T12:00:00Z である
@@ -35,7 +35,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=off があり、hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green が無い
     And green/exitcode.txt が無く green/aborted.txt.tmp だけがあり、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh --verbose` を実行する
-    Then 判定は HANG_SUSPECTED で(確定名の aborted.txt が無いため RUNNING と導出する)、終了コード 0 で終了する
+    Then 判定は HANG_SUSPECTED で(確定名の aborted.txt が無いため RUNNING と導出する)、終了コード 3 で終了する
 
   Scenario: facade/ 直下の run_id 形式のディレクトリだけを run として列挙する
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=off がある
@@ -100,7 +100,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
   Scenario: 管理 DB に接続できない回も未知のキーの warn を先に出す
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=background があり、hang-detector.env の内容が "HANG_DB_CONN_REF=relaygate-db"、"ALERT_MAIL_TO=ops@example.com" の 2 行で、relaygate-db の接続先に接続できない
     When `hang-detector.sh` を実行する
-    Then 終了コード 0 で stderr は "warn: unknown key key=ALERT_MAIL_TO" で始まる行と、"alert: level=warning kind=management-db-unavailable" で始まる行がこの順に出る
+    Then 終了コード 3 で stderr は "warn: unknown key key=ALERT_MAIL_TO" で始まる行と、"alert: level=warning kind=management-db-unavailable" で始まる行がこの順に出る
 
   Scenario: 未知のキーがあっても off で印の置き場を読めない回は error 1 行だけを出す
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=off があり、hang-detector.env の内容が "ALERT_MAIL_TO=ops@example.com" の 1 行で、$RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/ が hang-detector.sh のプロセスユーザーから読めない
@@ -111,7 +111,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=background があり、RELAY_GATE_CONFIG_DIR=/etc/relay-gate の hang-detector.env の内容が "HANG_DB_CONN_REF=relaygate-db"、"ALERT_MAIL_TO=ops@example.com" の 2 行で、relaygate-db に接続でき、monitor_records に該当の行が無い
     And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json に job_id=JOB001 slots.green.mode=background slots.green.hang_detect_limit_minutes=60 があり、green/started-at.txt が 2026-08-30T11:30:05Z で exitcode.txt が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh` を実行する
-    Then 終了コード 0 で stderr は "warn: unknown key key=ALERT_MAIL_TO path: /etc/relay-gate/hang-detector.env" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" の 2 行がこの順に出る
+    Then 終了コード 3 で stderr は "warn: unknown key key=ALERT_MAIL_TO path: /etc/relay-gate/hang-detector.env" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" の 2 行がこの順に出る
 
   Scenario: 未知のキーの warn は成果物ルートの読み取り失敗の error 行より前に出す
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=background があり、RELAY_GATE_CONFIG_DIR=/etc/relay-gate の hang-detector.env の内容が "HANG_DB_CONN_REF=relaygate-db"、"ALERT_MAIL_TO=ops@example.com" の 2 行で、relaygate-db に接続でき、走査する速報比較依頼が無い
@@ -143,7 +143,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=foreground があり、HANG_DB_CONN_REF=relaygate-db の接続先に接続できない
     And facade/20260830T113000-JOB001-3f9a1c2e/green/started-at.txt が 2026-08-30T11:30:05Z で exitcode.txt が無く、facade/20260830T113000-JOB002-9a8b7c6d/ には green/started-at.txt があり execution-spec.json が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh --verbose` を実行する
-    Then 終了コード 0 で stdout は 0 行、stderr に "warn: execution-spec missing" と "info: judged" で始まる行、kind=management-db-unavailable と kind=hang-suspected の "alert:" 行が出る
+    Then 終了コード 3 で stdout は 0 行、stderr に "warn: execution-spec missing" と "info: judged" で始まる行、kind=management-db-unavailable と kind=hang-suspected の "alert:" 行が出る
     And 実行ログに "management db connection failed conn_ref=relaygate-db" を含む行が残る
 
   Scenario: off で印の置き場を読めない回は走査しない

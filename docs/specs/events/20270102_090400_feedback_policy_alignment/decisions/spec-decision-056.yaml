@@ -1,0 +1,29 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-056"
+title: "異常の一覧に、業務処理がいま動いているかの列(process)を足す"
+status: "approved"
+generated_at: "2026-12-29T13:01:41Z"
+context: |
+  - 結果不明・停止未確認の後に再実行するかは、運用者が決める(spec-decision-055)。決める前に、業務処理がまだ動いているかを、実行先に入って調べる必要があった。
+  - 2026-12-29 に利用者が、異常の一覧(list-anomalies.sh)に動いているかを足すと決めた。見回り(hang-detector.sh)の知らせは対象にしない。
+  - 関連: spec-decision-064 / 051 / 055、変更要求 CR-PF-008。
+decision: |
+  1. 一覧に process の列を足す。値は running(動いている)/ stopped(止まっている)/ unknown(不明)。業務処理の起動に当たらない異常は `-` とする。
+  2. 終わった記録があれば接続せずに stopped とする。無ければ、起動時に残したプロセスの記録(remote_record / local_record の alive_check)で確かめる。
+  3. SSH 先は、接続先ごとに 1 回だけ接続し、同時に調べる。接続の上限は 5 秒、全体の上限は 10 秒とし(仮置き)、つながらない行は unknown にする。一覧は必ず出し、終了コードは変えない。
+  4. 本番に関わる異常で running の行は rerun=wait とする。stopped と unknown では rerun を変えない。
+  5. 一覧は読み取りだけの性質を保つ。確かめて分かった結果を、成果物や印へ書かない。
+consequences:
+  positive:
+    - "実行先に入らずに、待つべきか、結果を調べるべきかが分かる"
+    - "つながらない接続先があっても、一覧がすぐに出る"
+  negative:
+    - "一覧を見る人の環境に、runner と同じ SSH の設定と鍵が要る。無ければ unknown になる"
+    - "検証側を別のコンテナで動かした実行は、外から確かめられず unknown になる"
+alternatives_considered:
+  - name: "見回りが確かめた結果を記録し、一覧はそれを読むだけにする"
+    reason_rejected: "最大で見回りの間隔だけ古い状態を見せることになるため"
+  - name: "見回りの知らせにも付ける"
+    reason_rejected: "利用者が一覧だけに足すと決めたため"

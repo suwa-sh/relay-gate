@@ -51,3 +51,4 @@
 | 2026-12-30 14:00:00 | [20261230_140000_feedback_container_environment](../../specs/events/20261230_140000_feedback_container_environment) |
 | 2027-01-01 05:00:00 | [20270101_050000_feedback_execution_spec_flock](../../specs/events/20270101_050000_feedback_execution_spec_flock) |
 | 2027-01-01 17:00:00 | [20270101_170000_feedback_impl_feedback_f0147a84](../../specs/events/20270101_170000_feedback_impl_feedback_f0147a84) |
+| 2027-01-02 09:04:00 | [20270102_090400_feedback_policy_alignment](../../specs/events/20270102_090400_feedback_policy_alignment) |

@@ -28,11 +28,15 @@ sequenceDiagram
 `job-runtime.env`(書かなければ下の値):
 
 ```sh
-BACKGROUND_ORDER=observed        # off にすると待たない
-BACKGROUND_WAIT_LIMIT_SEC=3600   # 待つ上限(秒)
+# off にすると待たない
+BACKGROUND_ORDER=observed
+# 待つ上限(秒)。604800 は 7 日
+BACKGROUND_WAIT_LIMIT_SEC=604800
 ```
 
-検証側の所要時間を合計したものより、上限を長くします。上限を過ぎると、前が終わっていなくても動きます。
+長時間かかるジョブでも打ち切らないように、上限は 7 日にしてあります。上限を過ぎると、前が終わっていなくても動きます。待つ相手は、過去 7 日以内に始まった実行です。
+
+上限を 7 日より長くするときは、`hang-detector.env` の `HANG_SCAN_WINDOW_HOURS`(既定は 192 時間 = 8 日)も、上限より 1 日ほど長くします。短いままだと、待っている途中で消えた検証側を `hang-detector.sh` が見つけられません。
 
 ## 前の検証側が失敗したとき
 
@@ -46,6 +50,17 @@ background-rerun.sh --source-run-id <次の run_id> --role green
 ```
 
 終わらない検証側があって後ろが待ち続けるときは、その検証側を `abort-green.sh` で中止すると、待ちが解けます。待っている側はまだ始まっていないので、中止の対象になりません。
+
+### 検証側が結果を残さずに消えたとき
+
+サーバーの再起動などで検証側が結果を残さずに消えると、relay-gate からは「まだ動いている」ように見えます。**後ろの検証側と確報は、既定では最大 7 日待ち続けます。** 本番は待ちません。
+
+| 消えた検証側 | 気づき方 | すること |
+|---|---|---|
+| 動いている途中だった | `hang-detector.sh` の `hang-suspected`(ジョブマップの `hang_detect_limit_minutes` を過ぎたあとの見回りで出ます。0 のジョブでは出ません) | その run を `abort-green.sh` / `abort-blue.sh` で中止する。待ちが解ける |
+| 順番を待っている途中だった | 待つ上限(既定 7 日)の約 10 分後に `verification-not-started` | 中止できない。これから始まる実行が待たないように、`job-runtime.env` に `BACKGROUND_ORDER=off`、`final-crosscheck.env` に `FINAL_WAIT_BACKGROUND_LIMIT_SEC=0` を書き、前の実行が 7 日より古くなったら戻す |
+
+サーバーを再起動したあとは、知らせを待たずに、動いていた検証側を確かめてください。
 
 ## 比較の結果を読むとき
 

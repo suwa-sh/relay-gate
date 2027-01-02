@@ -27,7 +27,7 @@
 |------|---|------|-------|-----------|
 | `FINAL_COMPARE_COMMAND` | string | Yes(worker) | — | 確報の比較ツール起動コマンド 1 行(プレースホルダ無し)。worker が使い、DB セグメントの置き場のファイルにだけ置く(本 UC では読まず、欠落も検査しない)。検証は UC「比較ツールで日次全量比較を実行して結果を保存する」の `validate-config.sh --final-crosscheck` が所有する |
 | `FINAL_POLL_INTERVAL_SEC` | integer | No | 60 | 正の整数(`^[1-9][0-9]{0,8}$`。違反は `error: invalid value key=FINAL_POLL_INTERVAL_SEC value=... path: ...` + `hint: use a positive integer` で終了コード 2) |
-| `FINAL_POLL_LIMIT_SEC` | integer | No | 28800(8 時間) | 正の整数(`^[1-9][0-9]{0,8}$`。違反は `error: invalid value key=FINAL_POLL_LIMIT_SEC value=... path: ...` + `hint: use a positive integer` で終了コード 2)(cli-command-contract.yaml `integer(>=1)`。`FINAL_POLL_INTERVAL_SEC` より小さい値は最初の polling で上限超過となるが、検証エラーにはしない) |
+| `FINAL_POLL_LIMIT_SEC` | integer | No | 604800(7 日) | 正の整数(`^[1-9][0-9]{0,8}$`。違反は `error: invalid value key=FINAL_POLL_LIMIT_SEC value=... path: ...` + `hint: use a positive integer` で終了コード 2)(cli-command-contract.yaml `integer(>=1)`。`FINAL_POLL_INTERVAL_SEC` より小さい値は最初の polling で上限超過となるが、検証エラーにはしない) |
 | `FINAL_WORKER_POLL_INTERVAL_SEC` | integer | No | 30 | worker が使う(本 UC では読まず、値も検査しない) |
 | `FINAL_LEASE_MINUTES` | integer | No | 10 | worker が使う(本 UC では読まず、値も検査しない) |
 | `FINAL_DB_CONN_REF` | string | Yes | — | 管理 DB 接続情報の参照名(値は置かない。CTP-002)。参照名から接続情報への解決は適用側の運用手順に委ねる。実行ホストの置き場の値は、確報 worker が読む DB セグメントの置き場の値と同じ 1 つの管理 DB に解決されること(この runner が登録した依頼を worker が同じキューから取得するため)。解決先は他の管理 DB 接続参照名と同じ 1 つの管理 DB(参照名の文字列は違ってよい。解決先が同じことは導入する側が確かめ、relay-gate は検査しない。CLI 契約 `conventions.credentials`) |
@@ -52,7 +52,7 @@
   - `error: config file not found path: /etc/relay-gate/final-crosscheck.env` / `error: config file is not readable path: /etc/relay-gate/final-crosscheck.env` / `error: option required option=FINAL_DB_CONN_REF path: /etc/relay-gate/final-crosscheck.env`(終了コード 2)
   - `error: invalid value key=FINAL_POLL_INTERVAL_SEC|FINAL_POLL_LIMIT_SEC value=... path: /etc/relay-gate/final-crosscheck.env` + `hint: use a positive integer`(終了コード 2)
   - `error: management db query failed final_crosscheck_id=...`(終了コード 6)
-  - `error: polling limit exceeded final_crosscheck_id=... status=... limit_sec=28800`(status は超過時点の依頼 status。実行ログ `INFO polling ...` にも残す)+ `hint: the request is left unchanged; check final-crosscheck-worker.sh, then abort with abort-final-crosscheck.sh --run-id ... if needed`(終了コード 6)
+  - `error: polling limit exceeded final_crosscheck_id=... status=... limit_sec=604800`(status は超過時点の依頼 status。実行ログ `INFO polling ...` にも残す)+ `hint: the request is left unchanged; check final-crosscheck-worker.sh, then abort with abort-final-crosscheck.sh --run-id ... if needed`(終了コード 6)
 
 ## UC ロジック
 

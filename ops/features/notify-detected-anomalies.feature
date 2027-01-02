@@ -6,7 +6,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する - 実�
     Given RAPID_CROSSCHECK_MODE=background で monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=green の行が無く、判定が HANG_SUSPECTED(elapsed_minutes=74)、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh` を実行する
     Then stderr の 1 行目は "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" である
-    And monitor_records の該当行は monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 で、終了コード 0 で終了する
+    And monitor_records の該当行は monitor_status=HANG_SUSPECTED_NOTIFIED alerted_at=2026-08-30T12:45:00 で、終了コード 3 で終了する
 
   Scenario: 通知コマンドは新たな異常があった回に 1 回だけ起動する
     Given hang-detector.env に NOTIFY_COMMAND=<標準入力を記録するスタブ> があり、新たに知らせる異常が 2 件ある
@@ -16,7 +16,7 @@ Feature: ハング疑い・実行エラー・比較異常を通知する - 実�
   Scenario: 通知コマンドが失敗しても終了コードを変えない
     Given hang-detector.env に NOTIFY_COMMAND=<終了コード 1 のスタブ> があり、新たに知らせる異常がハング疑い 1 件である
     When `hang-detector.sh` を実行する
-    Then stderr に "warn: notify command failed exit_code=1" が出て、終了コード 0 で終了する
+    Then stderr に "warn: notify command failed exit_code=1" が出て、終了コード 3 で終了する
 
   Scenario: --verbose では通知済みで知らせなかった対象を info 行で示す
     Given 前のシナリオの後、判定が引き続き HANG_SUSPECTED である
@@ -27,18 +27,18 @@ Feature: ハング疑い・実行エラー・比較異常を通知する - 実�
     Given RAPID_CROSSCHECK_MODE=off で $RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/ が無く、20260830T113000-JOB001-3f9a1c2e の green の判定が HANG_SUSPECTED である
     When `hang-detector.sh` を実行する
     Then $RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/ が作られ、20260830T113000-JOB001-3f9a1c2e.green の中身は "HANG_SUSPECTED_NOTIFIED" + LF で、20260830T113000-JOB001-3f9a1c2e.green.tmp は残っていない
-    And 終了コード 0 で終了する
+    And 終了コード 3 で終了する
 
   Scenario: off でハング疑い通知後の実行エラーは印を書き換える
     Given RAPID_CROSSCHECK_MODE=off で hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green の中身が "HANG_SUSPECTED_NOTIFIED" + LF で、green/exitcode.txt の中身が 1 になった
     When `hang-detector.sh` を実行する
-    Then stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が 1 行出て、終了コード 0 で終了する
+    Then stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が 1 行出て、終了コード 3 で終了する
     And 印の中身は "EXEC_ERROR_NOTIFIED" + LF になる
 
   Scenario: 印の置き場の .tmp ファイルは通知済み状態として読まない
     Given RAPID_CROSSCHECK_MODE=off で hang-detector-notified/ に 20260830T113000-JOB001-3f9a1c2e.green.tmp(中身 "HANG_SUSPECTED_NOTIFIED")だけがあり、green の判定が HANG_SUSPECTED である
     When `hang-detector.sh` を実行する
-    Then 印が無いものとして扱い、stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が出て、終了コード 0 で終了する
+    Then 印が無いものとして扱い、stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が出て、終了コード 3 で終了する
 
   Scenario Outline: 規定の値でない印は不正として扱う
     Given RAPID_CROSSCHECK_MODE=off で hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green の内容が <content> で、green の判定が MONITORING(上限以内)である

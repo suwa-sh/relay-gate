@@ -117,5 +117,5 @@ Feature: 監視記録を保存する - 実行監視・復旧ティア
   Scenario: off では管理 DB に触れない
     Given RAPID_CROSSCHECK_MODE=off でハング検知定期ジョブ設定の HANG_DB_CONN_REF が未設定である
     When `hang-detector.sh` を実行する
-    Then 終了コード 0 で、hang-detector.sh.log に "INFO monitor record run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が残る
+    Then 終了コード 3 で、hang-detector.sh.log に "INFO monitor record run_id=20260830T113000-JOB001-3f9a1c2e role=green" で始まる行が残る
 ```

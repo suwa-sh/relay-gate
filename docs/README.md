@@ -2,19 +2,19 @@
 
 > 既存実装(blue)と新実装(green)をジョブスケジューラの同一ジョブ定義から並行稼働させ、クロスチェックで整合性を検証しながら段階的に切り替えるための feature flag 付きストラングラーファサード型の実行基盤。facade が feature flag(BLUE_MODE / GREEN_MODE / RAPID_CROSSCHECK_MODE / BLUE_IMPL / GREEN_IMPL / BLUE_RUNNER / GREEN_RUNNER / RAPID_CROSSCHECK_RUNNER / RAPID_CROSSCHECK_WORKER)で slot ごとの実行モード(foreground / background / off)を選択し、foreground slot を先に起動し、管理 DB への登録と background slot の起動は切り離した検証の受け持ちに任せて、foreground の Runner Result(stdout.log / stderr.log / exitcode.txt)だけをジョブスケジューラへ中継する。検証側の不備では本番を止めない。slot runner がジョブマップで JOB_ID から実行先を解決し execution-spec.json として確定保存する。速報クロスチェックはジョブ実行ごとに blue / green の完了結果を非同期に比較し、確報クロスチェックは別ジョブ定義から全テーブル・全ファイルの日次全量比較を行って stdout・stderr・exitcode をジョブスケジューラへ返す。ハング検知の定期ジョブが、本番に関わる異常を自身の失敗と標準エラーで運用者へ知らせ、検証側の異常は標準エラーと異常の一覧に残す。同じジョブの重なりは止めず、ジョブスケジューラの多重起動の制御に任せる。結果が分からない実行の後に再実行するかは、運用者が異常の一覧で終了コードを確かめて決める。運用者は中止スクリプトで処理を止め、停止を確かめた実行を ABORTED にしてから、background 側リランで元の execution-spec.json から再実行する。ハウスキープの定期ジョブが、保持日数を過ぎた終了済みの実行の成果物と管理 DB の履歴、終端した確報比較依頼を削除する。シェルスクリプトと relay-gate 内部のデータストアである RDB(ジョブキュー兼管理 DB。外部システムではなく relay-gate の構成要素)で構成し、実装固有のホスト配置(リモート実行ホストへの SSH 接続など)は適用側の関心事として slot の runner に閉じ込め、UI 画面を持たず CLI と定期ジョブだけで動作する。
 
-**最終更新**: 2027-01-01 17:00:00 feedback impl feedback f0147a84 (specs)
+**最終更新**: 2027-01-02 09:04:00 feedback policy alignment (specs)
 
 ## 成果物一覧
 
 | ドメイン | 最新 | イベント数 |
 |---------|------|-----------:|
-| [USDM（要求分解）](#usdm要求分解) | [usdm/latest/](usdm/latest/) | 16 |
-| [RDRA（要件定義）](#rdra要件定義) | [rdra/latest/](rdra/latest/) | 15 |
-| [NFR（非機能要求）](#nfr非機能要求) | [nfr/latest/](nfr/latest/) | 14 |
-| [Arch（アーキテクチャ）](#archアーキテクチャ) | [arch/latest/](arch/latest/) | 15 |
-| [Infra（インフラ設計）](#infraインフラ設計) | [infra/latest/](infra/latest/) | 18 |
+| [USDM（要求分解）](#usdm要求分解) | [usdm/latest/](usdm/latest/) | 17 |
+| [RDRA（要件定義）](#rdra要件定義) | [rdra/latest/](rdra/latest/) | 16 |
+| [NFR（非機能要求）](#nfr非機能要求) | [nfr/latest/](nfr/latest/) | 15 |
+| [Arch（アーキテクチャ）](#archアーキテクチャ) | [arch/latest/](arch/latest/) | 16 |
+| [Infra（インフラ設計）](#infraインフラ設計) | [infra/latest/](infra/latest/) | 19 |
 | [Design（デザイン）](#designデザイン) | - | 0 |
-| [Specs（詳細仕様）](#specs詳細仕様) | [specs/latest/](specs/latest/) | 45 |
+| [Specs（詳細仕様）](#specs詳細仕様) | [specs/latest/](specs/latest/) | 46 |
 
 ## USDM（要求分解）
 
@@ -154,7 +154,7 @@ RAPID -->|ジョブ単位比較| CMP[比較ツール]
 FINAL -->|全量比較| CMP
 FACADE -->|stdout / stderr / exitcode| SCHED
 FINAL -->|stdout / stderr / exitcode| SCHED
-OPS -->|stdout / stderr / exitcode<br/>ハング検知の失敗、任意で警告終了<br/>ハウスキープの削除件数・失敗| SCHED
+OPS -->|stdout / stderr / exitcode<br/>ハング検知の失敗・警告終了<br/>ハウスキープの削除件数・失敗| SCHED
 SCHED -->|障害通知| OPERATOR
 ```
 
@@ -217,7 +217,7 @@ R --> G[gateway: RDB 業務用 / RDB ハウスキープ専用 / filesystem / run
 
 ## Design（デザイン）
 
-design ステージは未実行。
+design ステージは pipeline-config の `skip_steps` で skip されている（UI 画面を持たないプロダクト）。
 
 ## Specs（詳細仕様）
 
@@ -319,13 +319,13 @@ design ステージは未実行。
 
 ## ADRs（設計判断記録）
 
-全97件。ドメイン別の一覧から個別の判断記録を参照できます。
+全98件。ドメイン別の一覧から個別の判断記録を参照できます。
 
 | ドメイン | 件数 | 一覧 |
 |---------|-----:|------|
 | Arch | 28 | [判断記録を開く](_indexes/adrs/arch.md) |
 | Infra | 5 | [判断記録を開く](_indexes/adrs/infra.md) |
-| Specs | 64 | [判断記録を開く](_indexes/adrs/specs.md) |
+| Specs | 65 | [判断記録を開く](_indexes/adrs/specs.md) |
 
 ## Pipeline feedback runs
 
@@ -368,16 +368,16 @@ distillery-impl が公開した feedback-request Markdown を `dist-pipeline` �
 
 ## イベント履歴
 
-全123件。ドメイン別の履歴から個別のイベントを参照できます。
+全129件。ドメイン別の履歴から個別のイベントを参照できます。
 
 | ドメイン | 件数 | 履歴 |
 |---------|-----:|------|
-| USDM（要求分解） | 16 | [履歴を開く](_indexes/events/usdm.md) |
-| RDRA（要件定義） | 15 | [履歴を開く](_indexes/events/rdra.md) |
-| NFR（非機能要求） | 14 | [履歴を開く](_indexes/events/nfr.md) |
-| Arch（アーキテクチャ） | 15 | [履歴を開く](_indexes/events/arch.md) |
-| Infra（インフラ設計） | 18 | [履歴を開く](_indexes/events/infra.md) |
-| Specs（詳細仕様） | 45 | [履歴を開く](_indexes/events/specs.md) |
+| USDM（要求分解） | 17 | [履歴を開く](_indexes/events/usdm.md) |
+| RDRA（要件定義） | 16 | [履歴を開く](_indexes/events/rdra.md) |
+| NFR（非機能要求） | 15 | [履歴を開く](_indexes/events/nfr.md) |
+| Arch（アーキテクチャ） | 16 | [履歴を開く](_indexes/events/arch.md) |
+| Infra（インフラ設計） | 19 | [履歴を開く](_indexes/events/infra.md) |
+| Specs（詳細仕様） | 46 | [履歴を開く](_indexes/events/specs.md) |
 
 ---
 

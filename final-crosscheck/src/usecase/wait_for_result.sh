@@ -7,7 +7,7 @@
 #       usecase(command_config / final_config / wait_for_background)
 
 WAIT_FOR_RESULT_INTERVAL_SEC=60
-WAIT_FOR_RESULT_LIMIT_SEC=28800
+WAIT_FOR_RESULT_LIMIT_SEC=604800
 # 続けて失敗してよい読み取りの回数(仮置き)
 WAIT_FOR_RESULT_RETRIES=3
 

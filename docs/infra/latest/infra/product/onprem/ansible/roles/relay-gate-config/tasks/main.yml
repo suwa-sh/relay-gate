@@ -53,7 +53,7 @@
 # 配置時の検査はファイルがあることの確認だけにする(ハウスキープ設定の配置と同じ考え方)。
 # 中身の検査は CLI 契約(docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml の config_files の hang-detector.env と
 # config_input_rules の env_files)が所有し、hang-detector.sh が起動時に行う。配置時にキーや値は判定しない:
-#   - キーの定義と未知キーの扱い: HANG_DB_CONN_REF / 任意キー RAPID_HANG_DETECT_LIMIT_MINUTES(既定 60)/ HANG_SCAN_WINDOW_HOURS(既定 72)
+#   - キーの定義と未知キーの扱い: HANG_DB_CONN_REF / 任意キー RAPID_HANG_DETECT_LIMIT_MINUTES(既定 60)/ HANG_SCAN_WINDOW_HOURS(既定 192)
 #   - HANG_DB_CONN_REF の必須判定は RAPID_CROSSCHECK_MODE が off 以外のときだけ(off では読まない。欠落・空なら終了コード 2)
 #   - 行の形(KEY=VALUE。コメント行は前後の空白を除いて # で始まる行で、字下げしたコメント行もコメントとして扱う)
 # validate-config.sh には hang-detector.env の検証種別が無いため、中身の確認は hang-detector.sh の起動時検査(終了コード 2)に任せる。
@@ -112,7 +112,7 @@
 # 確報クロスチェック worker 設定(final-crosscheck.env)。置き場ごとに配る中身を分ける(CLI 契約 config_files の final-crosscheck.env の readers / note)。
 # 各読み手は自分のホストの /etc/relay-gate/final-crosscheck.env だけを読み、他方のファイルを読まない。配置先のファイル名は両方とも同じ。
 #   - 実行ホストセグメント(src: files/final-crosscheck-runner.env): 必須 FINAL_DB_CONN_REF、任意 FINAL_POLL_INTERVAL_SEC(既定 60)/
-#     FINAL_POLL_LIMIT_SEC(既定 28800)。実行ホストの読み手(確報 runner / abort-final-crosscheck.sh / housekeep.sh)は
+#     FINAL_POLL_LIMIT_SEC(既定 604800)。実行ホストの読み手(確報 runner / abort-final-crosscheck.sh / housekeep.sh)は
 #     いずれも FINAL_DB_CONN_REF だけを接続または判定に使う。FINAL_COMPARE_COMMAND は配らない(runner は読まない)
 #   - DB セグメント(src: files/final-crosscheck-worker.env): 必須 FINAL_DB_CONN_REF / FINAL_COMPARE_COMMAND、任意 FINAL_LEASE_MINUTES /
 #     FINAL_WORKER_POLL_INTERVAL_SEC。確報の比較ツール起動コマンドを持つのはこのファイルの FINAL_COMPARE_COMMAND だけ(2026-11-04 利用者決定)

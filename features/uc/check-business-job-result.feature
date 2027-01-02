@@ -36,7 +36,7 @@ Feature: 業務ジョブの実行結果を確認する
     Given 並行稼働モードで blue は終了コード 0、green(background)は終了コード 1 で終了した
     When 運用者が実行履歴を確認する
     Then 終了コードは 0 である
-    And 次のハング検知ジョブ(hang-detector.sh)は、標準エラーに "alert: level=warning kind=background-exec-error" で始まる行を出し、既定では終了コード 0 で終わる
+    And 次のハング検知ジョブ(hang-detector.sh)は、標準エラーに "alert: level=warning kind=background-exec-error" で始まる行を出し、既定では終了コード 3 で終わる
     And list-anomalies.sh の一覧に、その run_id の kind=background-exec-error の行が残る
 
   Scenario: relay-gate の都合で終わったときは状態の 1 行で次の操作が分かる(SPEC-012-01)

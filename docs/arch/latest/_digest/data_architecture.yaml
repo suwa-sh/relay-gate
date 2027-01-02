@@ -1,4 +1,4 @@
-# digest of arch/latest/arch-design.yaml section data_architecture (L1234-2478); source_sha256: 2154d8131cad67a2f66950fb5a6fe8f390abfe58e07b609fef3767e98e6f2e1c
+# digest of arch/latest/arch-design.yaml section data_architecture (L1234-2478); source_sha256: 5202e9779b1d32bfa627812620d813f7c2967f17b3566c4e3d3ba409ae34a968
 # 派生物。正本は arch-design.yaml。編集しない
 data_architecture:
   entities:
@@ -1031,7 +1031,7 @@ data_architecture:
       attributes:
         - name: "db_conn_ref"
           type: "string"
-          description: "管理 DB 接続参照名(HANG_DB_CONN_REF。認証情報の値は置かず参照名のみ。RAPID_CROSSCHECK_MODE=off では使わない)。異常はハング検知ジョブ自身の終了結果と標準エラーで知らせるため、通知の宛先・送信コマンド・件名の項目は持たない"
+          description: "管理 DB 接続参照名(HANG_DB_CONN_REF。認証情報の値は置かず参照名のみ。RAPID_CROSSCHECK_MODE=off では使わない)。異常はハング検知ジョブ自身の終了結果と標準エラーで知らせるため、通知の宛先・件名の項目は持たない(任意の通知コマンドの場所だけを置ける)"
           nullable: true
           primary_key: false
       relationships:

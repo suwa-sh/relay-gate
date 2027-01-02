@@ -59,7 +59,7 @@ flowchart LR
 | 比較依頼の作成 | `rapid-crosscheck-runner.sh` | 両系成功時に速報比較依頼を作成する | ニュートラル(自動) | 完了順にかかわらず 1 run_id に 1 件。重複作成しない |
 | 比較の実行 | `rapid-crosscheck-worker.sh [--once]` | 速報比較依頼を claim する / 比較ツールでジョブ単位比較を実行して結果を登録する | ニュートラル(自動) | 比較ツールの stdout / stderr / exit_code を依頼レコードの列へ保存する。比較 NG / FAILED は hang-detector の alert 行(level=warning kind=rapid-crosscheck-error)と異常の一覧で運用者が分かる |
 | 速報結果の参照 | `rapid-crosscheck-result.sh --run-id` | 速報比較結果を参照する | ネガティブ(差分あり)〜ポジティブ | 依頼状態・両系の完了結果・exit_code を 1 行 1 事実で出し、比較ツールの本文は `--show-output` で末尾に出す。速報は原因調査用であり、リリース判断に使わないことを stderr の info で明示 |
-| 確報の起動 | ジョブスケジューラ → `final-crosscheck-runner.sh`(引数なし) | 確報比較依頼を登録して終端状態まで待機する | ニュートラル | polling 上限(既定 8 時間)超過は終了コード 6 で終了し、依頼は変更しない |
+| 確報の起動 | ジョブスケジューラ → `final-crosscheck-runner.sh`(引数なし) | 確報比較依頼を登録して終端状態まで待機する | ニュートラル | polling 上限(既定 7 日)超過は終了コード 6 で終了し、依頼は変更しない |
 | 確報結果の確認 | ジョブスケジューラ応答(保存済み 3 値の無加工中継) | 確報クロスチェック結果を確認する / 保存済みの確報結果をジョブスケジューラへ返す | ポジティブ | 比較ツールの終了コード 0 / 3 / 6 がそのままジョブスケジューラの判定に使える。依頼の状態名は返さない |
 
 ### 適用構成業務: 適用構成の定義から切り替え後の運用まで
@@ -95,7 +95,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   A["ジョブスケジューラ: 定期ジョブ 5 分ごと\nhang-detector.sh"] --> B["判定\nexitcode.txt / aborted.txt の有無・値 × 経過時間と上限"]
-  B --> C["ハング検知ジョブの終了結果\n検証側の異常だけ=正常終了 0(設定で 3)/ 本番に関わる異常=失敗 6\nalert 行 1 件 1 行(通知済み・中止済みは出さない)"]
+  B --> C["ハング検知ジョブの終了結果\n検証側の異常だけ=警告終了 3(設定で 0)/ 本番に関わる異常=失敗 6\nalert 行 1 件 1 行(通知済み・中止済みは出さない)"]
   B --> D["監視記録\nmonitor_status (6 値) / hang_suspected_at / alerted_at"]
   C --> E["運用者: 静観 or 対処"]
   D --> F["hang-detect-trend.sh\n警告傾向を参照"]
@@ -174,7 +174,7 @@ graph LR
 |---|---|---|---|
 | ジョブスケジューラ: 業務ジョブ定義 | `relay-gate.sh JOB_ID [PARAM...]` | tier-facade | 同期。foreground の終了を待って応答する |
 | ジョブスケジューラ: 確報クロスチェックジョブ定義 | `final-crosscheck-runner.sh`(引数なし) | tier-final-crosscheck | 同期。終端状態まで polling して応答する |
-| ジョブスケジューラ: ハング検知定期ジョブ(5 分ごと) | `hang-detector.sh` | tier-ops | 定期。通知のみで状態を変えない。終了コード 6(設定した場合は 3 も)をジョブスケジューラの障害通知の対象にする |
+| ジョブスケジューラ: ハング検知定期ジョブ(5 分ごと) | `hang-detector.sh` | tier-ops | 定期。通知のみで状態を変えない。終了コード 6 と 3 をジョブスケジューラの障害通知の対象にする |
 | ジョブスケジューラ: ハウスキープ定期ジョブ(1 日 1 回) | `housekeep.sh` | tier-ops | 定期。保持日数を過ぎた終了済みの履歴だけを削除する。終了コード 6 を障害通知の対象にする |
 | ジョブスケジューラ: background リラン専用ジョブ | `background-rerun.sh --source-run-id --role` | tier-ops | 同期。事前検証後に新 run_id で起動して戻る |
 | ジョブスケジューラ / 常駐: worker | `rapid-crosscheck-worker.sh [--once]` / `final-crosscheck-worker.sh [--once]` | tier-rapid-crosscheck / tier-final-crosscheck | `--once` で 1 回の poll / claim / 実行。常駐時は poll 間隔で繰り返す |
@@ -188,7 +188,7 @@ graph LR
 
 | 外部システム | 接点 | 方向 |
 |---|---|---|
-| ジョブスケジューラ | `relay-gate.sh` / `final-crosscheck-runner.sh` / 定期ジョブ(hang-detector / housekeep)/ リラン専用ジョブ / worker ジョブ定義の起動と応答(stdout / stderr / 終了コード)。hang-detector の失敗(設定した場合は警告終了も)は既存のジョブ監視・障害通知で運用者へ届く | 双方向 |
+| ジョブスケジューラ | `relay-gate.sh` / `final-crosscheck-runner.sh` / 定期ジョブ(hang-detector / housekeep)/ リラン専用ジョブ / worker ジョブ定義の起動と応答(stdout / stderr / 終了コード)。hang-detector の失敗と警告終了は既存のジョブ監視・障害通知で運用者へ届く | 双方向 |
 | 現行実装(blue) | slot runner が `BLUE_RUNNER` 経由で実装スクリプトを起動し、Runner Result を受け取る | relay-gate → 実装 |
 | 新実装(green) | 同上(`GREEN_RUNNER`) | relay-gate → 実装 |
 | 比較ツール | 速報 / 確報 worker が起動し、終了コード(0 / 3 / 6)と stdout / stderr を受け取る | relay-gate → 比較ツール |
@@ -204,7 +204,7 @@ graph LR
 - **完了通知の受け渡し**: slot runner → `$RAPID_CROSSCHECK_RUNNER`(送信先は facade / background-rerun が環境変数で渡す)は `run_id` / `job_id` / `exit_code` を引数で渡す(成果物 URI は渡さない)。runner は自系統の通知だけを送り、相手側の状態を判断しない(条件「完了通知の系統独立」)。送信失敗は送信時には自動検知せず、見回りの比較の抜けの知らせと実行ログの `WARN completion notice failed ...` を手がかりに運用者が同一引数で再実行する(条件「完了通知失敗の扱い」。冪等・先勝ちで完了結果は一度だけ登録される)
 - **ジョブキューの受け渡し**: runner(dispatcher)→ worker は管理 DB の依頼レコード(`rapid_crosscheck_requests` / `final_crosscheck_requests`)で受け渡す。claim は `worker_id` + `lease_until` で排他する(arch CTP-004)
 - **リランの受け渡し**: `background-rerun.sh` → slot runner は元の `execution-spec.json` を `--execution-spec <path>` で渡し、最新ジョブマップを再解決しない。新 run_id の `parent_run_id` に元 run_id を設定する。事前検証はファイル正本で行うため off でもリランできる。`background-rerun.sh` は起動の前に runner の実体を検査せず、runner の起動に失敗したら終了コード 6 で成果物を残す(リラン対象でない slot の設定の不備ではリランを止めない)。off 以外では、リラン由来の parallel_run は background slot の終端(exitcode.txt 公開)時に slot runner が、速報比較依頼だけを作り直した run は依頼の終端時に速報クロスチェック worker が COMPLETED にする
-- **異常の受け渡し**: `hang-detector.sh` → 運用者は、終了コード(6 = 失敗。設定した場合は 3 = 警告終了)をジョブスケジューラの障害通知で届け、標準エラーの alert 行に通知種別・run_id・role・job_id・経過時間を 1 件 1 行で載せる。運用者は alert 行の run_id と role をそのまま `abort-*` / `background-rerun.sh` / `rapid-crosscheck-result.sh` の引数に使える
+- **異常の受け渡し**: `hang-detector.sh` → 運用者は、終了コード(6 = 失敗、3 = 警告終了)をジョブスケジューラの障害通知で届け、標準エラーの alert 行に通知種別・run_id・role・job_id・経過時間を 1 件 1 行で載せる。運用者は alert 行の run_id と role をそのまま `abort-*` / `background-rerun.sh` / `rapid-crosscheck-result.sh` の引数に使える
 - **成果物ルートの共有**: `facade/<run_id>/`(Runner Result)、`hang-detector-notified/`(通知済みの印。hang-detector が書き、housekeep が消す)、`housekeep-pending/`(削除待ちの置き場。housekeep だけが使う)は同じ成果物ルート直下に置く。run ディレクトリとして列挙するのは `facade/` 直下の run_id 形式のディレクトリだけ(`cli-command-contract.yaml` `shared_rules.artifact_root_entries`)
 
 ## UX 心理学に基づくインタラクション設計原則
@@ -217,7 +217,7 @@ graph LR
 | **認知負荷 (Cognitive Load)** | すべてのコマンドの stdout、hang-detector の alert 行 | 1 行 1 事実(`key=value`)で出す。1 コマンドの既定出力は 5〜8 行程度に収め、詳細(stdout / stderr 本文)は成果物ディレクトリのパスやレポート URI への参照に留める |
 | **視覚的階層 (Visual Hierarchy)** | hang-detector の alert 行、stderr のメッセージ | alert 行は `alert: level=... kind=... run_id=... role=... job_id=... elapsed_minutes=...` の固定順で、重要度 → 種別 → 識別子 → 判断材料の順に読める。stderr は `error:` / `warn:` / `info:` の接頭辞で重要度を先頭に置く |
 | **フレーミング効果 (Framing)** | 通知レベルの表現 | 検証側の異常は「warning(本番に影響しない)」、本番に関わる異常は「error(対処要)」として、終了コード・異常の一覧と `ui-design.md` の通知種別ごとの推奨対処で静観・対処の判断材料を渡す。同じ「異常」でも運用者の行動が変わるように表現を分ける |
-| **デフォルト効果 (Default Bias)** | `hang_detect_limit_minutes` の導入時既定値、worker の `--once`、lease / poll の既定値 | 導入時は全ジョブ 60 分をジョブマップの既定にし、警告傾向が出そろってからジョブごとに調整する。lease 10 分 / poll 30 秒 / polling 60 秒 / 上限 8 時間は設定で上書きできるが、未指定でも安全側で動く |
+| **デフォルト効果 (Default Bias)** | `hang_detect_limit_minutes` の導入時既定値、worker の `--once`、lease / poll の既定値 | 導入時は全ジョブ 60 分をジョブマップの既定にし、警告傾向が出そろってからジョブごとに調整する。lease 10 分 / poll 30 秒 / polling 60 秒 / 上限 7 日は設定で上書きできるが、未指定でも安全側で動く |
 | **ピーク・エンドの法則 (Peak-End Rule)** | 異常終了時の stderr、`background-rerun.sh` の成功時 stdout | 異常終了の最後の行を `error: {原因}` + 次の行に `hint: {次にやること}` で終え、運用者が次の一手を迷わない。リラン成功時は最後の行に `run_id={新 run_id}` と `parent_run_id={元 run_id}` を出し、追跡の起点を渡す |
 | **段階的開示 (Progressive Disclosure)** | `rapid-crosscheck-result.sh`(`--show-output`)/ `hang-detect-trend.sh`(`--all`)/ `run-lineage.sh`(`--verbose`) | 既定は要約(依頼状態・両系の完了結果・exit_code)だけを出す。`rapid-crosscheck-result.sh` は比較ツールの stdout / stderr 本文を `--show-output` 指定時だけ末尾に出す。`hang-detect-trend.sh` は既定で `hang_suspected_count > 0` の行だけを出し `--all` で全行、`run-lineage.sh` は `--verbose` で各 run の成果物ディレクトリを stderr の `info:` に出す |
 | **系列位置効果 (Serial Position Effect)** | alert 行、TSV 出力の列順 | alert 行の先頭に重要度と通知種別、続けて識別子、末尾に経過時間を置く。TSV は左端に識別子(run_id / job_id)、右端に判断材料(status / 警告回数 / 警告時経過時間)を置く |

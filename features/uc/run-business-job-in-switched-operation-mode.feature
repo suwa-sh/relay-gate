@@ -42,7 +42,7 @@ Feature: 切り替えた運用モードで業務ジョブを実行する
     Given 並行稼働モードで blue は終了コード 0、green(background)は終了コード 1 で終了した
     When hang-detector.sh の定期ジョブが実行される
     Then ジョブスケジューラの応答は終了コード 0 のままである
-    And hang-detector.sh は標準エラーに "alert: level=warning kind=background-exec-error run_id=<run_id> role=green job_id=JOB001 elapsed_minutes=<n>" を 1 行出し、既定では終了コード 0 で終わる
+    And hang-detector.sh は標準エラーに "alert: level=warning kind=background-exec-error run_id=<run_id> role=green job_id=JOB001 elapsed_minutes=<n>" を 1 行出し、既定では終了コード 3 で終わる
     And list-anomalies.sh の一覧に、その run_id の行が残る
 
   Scenario: 起動スクリプトは facade が強制終了されても本番の本当の終了コードを返す(SPEC-015-01)
