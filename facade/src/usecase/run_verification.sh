@@ -231,8 +231,7 @@ run_verification_close() {
   if [ "$2" = true ] && ! filesystem_adapter_exit_code_is_present "$fg_dir"; then
     slot_status="$SLOT_EXECUTION_STATUS_ABORTED"
     slot_execution_repo_mark_aborted "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$now" || status=$?
-  elif [ "$2" = true ] && runner_result_repo_read_single_exit_code "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" \
-    && { [ "$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE" -ne 0 ] || runner_result_repo_load_foreground "$fg_dir"; }; then
+  elif [ "$2" = true ] && runner_result_repo_load_foreground "$fg_dir"; then
     # 公開された時点の値で書く(結果不明・停止未確認の 6 も FAILED。後から結果が分かっても書き直さない)
     exit_code="$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE"
     judge_slot_status true "$exit_code" false

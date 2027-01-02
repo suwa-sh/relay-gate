@@ -515,7 +515,7 @@ arrange_parallel() {
 
 assert_incomplete_foreground_result() {
 	local blue notice="$STUB_DIR/rapid-crosscheck-runner.sh"
-	blue="$(write_runner blue-runner.sh 0 "$1")"
+	blue="$(write_runner blue-runner.sh "${2:-0}" "$1")"
 	printf '%s\n' '#!/usr/bin/env bash' 'printf "notice %s\n" "$1" >>"$ORDER_LOG"' >"$notice"
 	chmod +x "$notice"
 	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=off" "RAPID_CROSSCHECK_MODE=background" \
@@ -540,6 +540,10 @@ assert_incomplete_foreground_result() {
 
 @test "facade_sh_本番のexitcodeが0でstderrがディレクトリの場合_FAILEDで閉じて成功通知を送らないこと" {
 	assert_incomplete_foreground_result stderr-directory
+}
+
+@test "facade_sh_本番のexitcodeが0以外でstdoutが欠落した場合_FAILEDで閉じて完了通知を送らないこと" {
+	assert_incomplete_foreground_result missing-stdout 7
 }
 
 @test "facade_sh_管理DBに接続できない場合_本番の結果を返し比較しない理由を残してbackgroundも起動すること" {
