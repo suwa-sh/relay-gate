@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./support/facade-harness');
 const live = require('./support/live-run');
+const verification = require('../../../facade/features/steps/support/verification');
 
 const { literal } = h;
 const PARALLEL = 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background';
@@ -195,6 +196,7 @@ Then(
   literal('RAPID_CROSSCHECK_MODE=background の parallel_runs は COMPLETED になる(foreground の slot 実行は、中止まで RUNNING とみなす)'),
   function () {
     assert.deepEqual(h.dbRows(this, 'SELECT status FROM parallel_runs'), ['COMPLETED']);
+    assert.deepEqual(verification.statusHistory(this.db, this.runId), ['STARTED', 'RUNNING', 'COMPLETED']);
   },
 );
 

@@ -35,11 +35,11 @@ ui-design.md「適用範囲と適用外」のとおり、この経路は **出�
 
 ## UC ロジック
 
-- **バリデーション**: `exitcode.txt` に `^[0-9]+$` かつ 0〜255 の数値 1 行だけがあり、`stdout.log` と `stderr.log` は通常ファイルで読み取れることを確かめる。終了コードを残さず runner がシグナルで消えたか、実装の記録があるときは契約 `shared_rules.result_settlement`(終了コードの記録があれば公開してその値、分からなければ結果不明の 6)。置き場に書けずに公開できなかったときは、保存できた分の `.tmp` を中継し、終了コードは impl-exitcode.txt、それも無ければ runner の終了コードとする(契約 `shared_rules.unwritable_artifact_root.during_run`)。記録なしの実行では中継せず、runner の終了コードをそのまま返す
+- **バリデーション**: `exitcode.txt` に `^[0-9]+$` かつ 0〜255 の数値 1 行だけがあり(末尾改行は省略可)、`stdout.log` と `stderr.log` は通常ファイルで読み取れることを確かめる。終了コードを残さず runner がシグナルで消えたか、実装の記録があるときは契約 `shared_rules.result_settlement`(終了コードの記録があれば公開してその値、分からなければ結果不明の 6)。置き場に書けずに公開できなかったときは、保存できた分の `.tmp` を中継し、終了コードは impl-exitcode.txt、それも無ければ runner の終了コードとする(契約 `shared_rules.unwritable_artifact_root.during_run`)。記録なしの実行では中継せず、runner の終了コードをそのまま返す
 - **確認プロンプト**: なし
 - **冪等性**: 中継は 1 回。終えたら received.txt を残す(relay-gate.sh から呼ばれたときは relay-gate.sh が残す)。番人は、facade の代わりに中継しない
 - **エラーハンドリング**: 中継前の relay-gate エラー(完備違反)は ui-design.md の 4 分類に従い終了コード 6。中継開始後(stdout を流し始めた後)の read エラーは実行ログに ERROR を残し、終了コードは exitcode.txt の値を維持する(部分的に流れた出力を取り消せないため。仮採用)。標準出力・標準エラーの受け取り手が閉じていて中継の書き込みに失敗したときも、終了コードは exitcode.txt の値を返し、出力は成果物の stdout.log / stderr.log に残す(2026-12-29 利用者決定)
-- **中継の実装方針**: `cat stdout.log >&1; cat stderr.log >&2; exit "$(cat exitcode.txt)"`。バッファリングの変換・文字コード変換・改行変換をしない。大きなファイルもメモリに読み込まず流す
+- **中継の実装方針**: `cat stdout.log >&1`、`cat stderr.log >&2` の順に流し、検証済みの終了コードを返す。バッファリングの変換・文字コード変換・改行変換をしない。大きなファイルもメモリに読み込まず流す
 - **クラッシュ耐性**:
   - 中継中に facade が落ちた場合: 入口の relay-gate.sh(コンテナでは番人も)が本番の終わりを待ち、本番の終了コードを返す。出力は出し直さず、成果物の場所を標準エラーに 1 行出す。relay-gate.sh 自身が消えたときは received.txt が無いため、見回りが「受け取り手が消えた」として知らせる
 - **実行ログ**: `relay started run_id=... role=blue exit_code=0 stdout_bytes=... stderr_bytes=...` / `relay finished run_id=... duration_ms=...`。検証の受け持ちが同じファイルに残す行: `INFO parallel_run status changed from=RUNNING to=COMPLETED run_id=...`(off 以外)/ `ERROR management db update failed table=parallel_runs run_id=...`(COMPLETED UPDATE 失敗。終了コードは変えない)
@@ -93,8 +93,13 @@ Feature: foreground slot の結果をジョブスケジューラへ中継する 
     When `facade.sh JOB001` を実行する
     Then 保存した stdout の sha256 は blue/stdout.log と一致する
 
-  Scenario: facade_sh は exitcode.txt が無く結果を確かめられないと結果不明の 6 で終了する
+  Scenario: facade_sh は exitcode.txt が無いと終了コード 6 で終了する
     Given スタブ runner が blue/started-at.txt だけを書いて終了コード 1 で終了する
+    When `facade.sh JOB001` を実行する
+    Then 終了コード 6 で stderr に "error: foreground runner result incomplete run_id=<run_id> role=blue" が出る
+
+  Scenario: facade_sh は exitcode.txt が無く結果を確かめられないと結果不明の 6 で終了する
+    Given スタブ runner が blue/started-at.txt だけを書いてシグナルで消える
     When `facade.sh JOB001` を実行する
     Then 終了コード 6 で、stderr の最後の行が "relay-gate: status=result-unknown rerun=check run_id=<run_id>" で始まる
 

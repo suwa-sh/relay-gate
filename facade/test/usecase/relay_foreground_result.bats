@@ -9,7 +9,7 @@ bats_require_minimum_version 1.5.0
 setup() {
 	local src="$BATS_TEST_DIRNAME/../../src" name
 	for name in domain/cli_field domain/feature_flag domain/relay_gate_clock domain/parallel_run domain/slot_execution \
-		gateway/filesystem_adapter gateway/execution_log gateway/rdb_client repository/runner_result_repo \
+		gateway/filesystem_adapter gateway/run_lock gateway/execution_log gateway/rdb_client repository/runner_result_repo \
 		repository/parallel_run_repo presentation/scheduler_response usecase/relay_foreground_result usecase/run_verification; do
 		# shellcheck source=/dev/null
 		source "$src/$name.sh"
@@ -176,4 +176,22 @@ artifact_dir: $ROLE_DIR" ]
 	grep -q " ERROR relay failed run_id=$RUN_ID role=blue file=stdout.log$" "$LOG"
 	grep -q " INFO relay finished run_id=$RUN_ID duration_ms=" "$LOG"
 	[ ! -e "$FAKE_PSQL_LOG.args" ]
+}
+
+@test "run_verification_終了コードと中断の印が両方ある場合_中継か受け取り手の終了を待つこと" {
+	LAUNCH_SLOTS_RUN_DIR="${ROLE_DIR%/*}"
+	RUN_STATE_RELAYED_FILE=relayed.txt
+	RUN_STATE_RECEIVED_FILE=received.txt
+	RUN_STATE_RECEIVER_LOCK_FILE=receiver.lock
+	touch "$ROLE_DIR/aborted.txt"
+	exec 9>"$LAUNCH_SLOTS_RUN_DIR/receiver.lock"
+	flock -x 9
+
+	run -2 run_verification_check_foreground_settled "$ROLE_DIR"
+
+	touch "$LAUNCH_SLOTS_RUN_DIR/received.txt"
+	run -0 run_verification_check_foreground_settled "$ROLE_DIR"
+	rm "$LAUNCH_SLOTS_RUN_DIR/received.txt"
+	touch "$LAUNCH_SLOTS_RUN_DIR/relayed.txt"
+	run -0 run_verification_check_foreground_settled "$ROLE_DIR"
 }

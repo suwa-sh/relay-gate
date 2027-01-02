@@ -18,6 +18,12 @@ FILESYSTEM_ADAPTER_OUTCOME_FILE="outcome.txt"
 FILESYSTEM_ADAPTER_IMPL_EXITCODE_FILE="impl-exitcode.txt"
 FILESYSTEM_ADAPTER_TMP_SUFFIX=".tmp"
 
+# 公開名の有無を確かめる。リンク先が無ければ読み取り時に完備違反とする
+# 引数: role_dir
+filesystem_adapter_exit_code_is_present() {
+  [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] || [ -L "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]
+}
+
 # filesystem_adapter_slot_state の結果
 FILESYSTEM_ADAPTER_SLOT_OPEN="open"
 FILESYSTEM_ADAPTER_SLOT_PUBLISHED="published"
@@ -49,21 +55,35 @@ FILESYSTEM_ADAPTER_EXIT_CODE=""
 # 戻り値: 0 … 読めた / 1 … 無い・読めない・数値でない
 # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
 filesystem_adapter_read_exit_code() {
-  local file="$1/${2:-$FILESYSTEM_ADAPTER_EXITCODE_FILE}" value=""
+  filesystem_adapter_read_single_exit_code "$1/${2:-$FILESYSTEM_ADAPTER_EXITCODE_FILE}"
+}
+
+# 引数: file。末尾の改行は省略可。単独で配布する bin/relay-gate.sh にも同じ関数を置く
+filesystem_adapter_read_single_exit_code() {
+  local file="$1" value="" size newline=0
   FILESYSTEM_ADAPTER_EXIT_CODE=""
-  # 読めないときのエラーも stderr に出さない(リダイレクトは 2>/dev/null を先に置く)。最終行に改行が無くても読む
-  if [ ! -f "$file" ] || ! IFS= read -r value 2>/dev/null <"$file"; then
-    if [ -z "$value" ]; then
-      return 1
-    fi
+  [ -f "$file" ] && [ -r "$file" ] || return 1
+  if IFS= read -r value 2>/dev/null <"$file"; then
+    newline=1
   fi
   if [ "${LC_ALL:-}" != C ]; then
     local LC_ALL=C
   fi
-  if [[ ! "$value" =~ ^[0-9]{1,3}$ ]] || [ $((10#$value)) -gt 255 ]; then
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
     return 1
   fi
-  FILESYSTEM_ADAPTER_EXIT_CODE=$((10#$value))
+  # 1 行だけであること(2 行目・NUL などの余りが無い)を、ファイルのバイト数で確かめる
+  size="$(wc -c 2>/dev/null <"$file")" || return 1
+  size=$((size))
+  if [ "$size" -ne $((${#value} + newline)) ]; then
+    return 1
+  fi
+  # 先頭の 0 を外してから範囲を見る(8 進数と解釈させない。桁の多い値で演算を溢れさせない)
+  value="${value#"${value%%[!0]*}"}"
+  if [ "${#value}" -gt 3 ] || [ "$((10#${value:-0}))" -gt 255 ]; then
+    return 1
+  fi
+  FILESYSTEM_ADAPTER_EXIT_CODE="$((10#${value:-0}))"
 }
 
 # 公開に使ってよい名前かを確かめる: 何も無いか、リンクでない通常のファイル(前回の途中の成果物。置き換えてよい)であること。

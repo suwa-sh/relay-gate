@@ -153,7 +153,7 @@ shared_rules:
   result_settlement:
     when: "foreground の runner が exitcode.txt を公開しないまま消えたとき"
     who: "facade。facade もいなければ番人が終了コードだけを読んで返し、成果物は公開しない(entrypoint.sh)"
-    steps: "SSH の実行なら、すぐに結果不明とする。手元の実行なら running.lock が外れるのを待ち、impl-exitcode.txt に終了コードがあれば、stdout.log.tmp と stderr.log.tmp を確定名へ移し、その値の exitcode.txt を最後に公開する。無ければ結果不明とし、outcome.txt=result-unknown と exitcode.txt=6 を公開する。exitcode.txt がすでにあれば上書きしない。空のファイルや数値でない中身は、無いものとして扱う"
+    steps: "SSH の実行なら、すぐに結果不明とする。手元の実行なら running.lock が外れるのを待ち、impl-exitcode.txt に終了コードがあれば、stdout.log.tmp と stderr.log.tmp を確定名へ移し、その値の exitcode.txt を最後に公開する。無ければ結果不明とし、outcome.txt=result-unknown と exitcode.txt=6 を公開する。exitcode.txt がすでにあれば上書きしない。impl-exitcode.txt が 0〜255 の数値 1 行でなければ、実装の終了記録は無いものとして扱う。末尾の改行は省略できる"
     effect: "結果が分かった実行は普通に終わった実行と同じになり、見回りは途中で消えたと知らせない"
     nobody_left: "facade がいなければ公開しない。exitcode.txt が残らないので、見回りが run-vanished として知らせる"
   unwritable_artifact_root:
@@ -169,7 +169,7 @@ shared_rules:
   verification_worker:
     order: "(1) foreground が始まったかを確かめる。<fg_role>/started-at.txt ができたら始まったとする(runner は実装を起動する直前に必ず書く。started-at.txt が無いまま exitcode.txt ができたら、始まらなかったとする)。(2) RAPID_CROSSCHECK_MODE が off 以外なら管理 DB へ登録する。(3) background を起動する。前の実行の検証側が動いていれば、終わるのを待ってから起動する(background_order)。(4) foreground が片付くのを待って、管理 DB の更新と完了通知を行う。(3) の待ちと (4) は並べて進め、background が待っていても (4) を遅らせない"
     not_started: "foreground が実装を起動する前に終わった(ジョブマップに行が無い 2、記録の保存の失敗 6 など)、または FOREGROUND_START_LIMIT_SEC を過ぎても始まらないときは、管理 DB に書かず、background を起動せず、<bg_role>/skipped.txt に reason=foreground-not-started を書いて終わる"
-    settled: "foreground の中継成功(relayed.txt)か中断(aborted.txt)が確定するか、受け取り手が片付いたことを確かめたら管理 DB の処理に進む。並行稼働実行はログの中継に成功したときに COMPLETED にし、中断が確定して exitcode.txt が無ければ ABORTED にする。未完備や途中で中継できなかった場合は COMPLETED にしない。受け取り手と実装が消え、60 秒たっても終了コードが無ければ、foreground の slot_executions を FAILED(exit_code は NULL)にし、完了通知を送らずに終わる。実行中・中継中は待つ"
+    settled: "foreground の中継成功(relayed.txt)か中断(aborted.txt があり exitcode.txt が無い)が確定するか、受け取り手が片付いたことを確かめたら管理 DB の処理に進む。並行稼働実行はログの中継に成功したときに COMPLETED にし、中断が確定して exitcode.txt が無ければ ABORTED にする。未完備や途中で中継できなかった場合は COMPLETED にしない。受け取り手と実装が消え、60 秒たっても終了コードが無ければ、foreground の slot_executions を FAILED(exit_code は NULL)にし、完了通知を送らずに終わる。実行中・中継中は待つ"
     container: "検証の受け持ちと background は、facade.sh --only background の番人のもとで動かす。--only の無い番人では起動しない(entrypoint.sh)。--only background の番人と facade は、running.lock・receiver.lock・received.txt を作らず、持たず、書かない(本番の状態を表す印のため)。running.lock が外れたかどうかを調べるだけ"
     skipped_reasons: "config(検証側の設定の不備)/ single-container(--only の無い番人)/ foreground-not-started / stopped。1 行 `reason=<値>`。config と single-container だけを、見回りが verification-not-started として知らせる"
     comparison_skipped: "管理 DB への登録に失敗したら、<run_dir>/comparison-skipped.txt に `reason=management-db` を書く(その回は比較しない)。検証側の設定の不備のうち、起動する background が無いものは、実行ログだけに残す"
@@ -343,8 +343,8 @@ shared_rules:
         column: "status"
       values: ["STARTED", "RUNNING", "COMPLETED", "ABORTED"]
     parallel_run_transitions:
-      - "STARTED → RUNNING(facade.sh / background-rerun.sh。全 slot 起動後(foreground の PID 待機開始前)。条件付き UPDATE status='STARTED'。UPDATE 失敗は runner 起動済みのため終了コードに反映せず実行ログ ERROR のみ)"
-      - "RUNNING → COMPLETED(facade.sh。foreground 中継後)"
+      - "STARTED → RUNNING(facade.sh の検証の受け持ち / background-rerun.sh。facade.sh では foreground の開始確認と登録、および background の起動処理を始めた後。background-rerun.sh では slot 起動後。条件付き UPDATE status='STARTED'。UPDATE 失敗は runner 起動済みのため終了コードに反映せず実行ログ ERROR のみ)"
+      - "RUNNING → COMPLETED(facade.sh の検証の受け持ち。relayed.txt で foreground の中継成功を確認した後)"
       - "RUNNING → COMPLETED(rapid-crosscheck-worker.sh。速報比較依頼だけを新規作成したリラン由来 run(background-rerun --role rapid-crosscheck)は、依頼が終端(SUCCEEDED / FAILED)した時点で worker が COMPLETED にする。判定規則: parallel_runs.parent_run_id IS NOT NULL かつ当該 run_id の slot_executions 行が 0 件。条件付き UPDATE status='RUNNING')"
       - "RUNNING → COMPLETED(slot runner。元の execution-spec.json から復元したリラン由来 run(background-rerun --role blue|green)は、background slot の終端(exitcode.txt 公開)時に slot runner が COMPLETED にする。判定規則: execution-spec.json の parent_run_id が非 null(restored_at あり)かつ自 slot が background。RAPID_CROSSCHECK_MODE=off では管理 DB に触れない)"
       - "STARTED / RUNNING → ABORTED(abort-blue.sh / abort-green.sh / abort-rapid-crosscheck.sh。条件付き UPDATE status IN ('STARTED','RUNNING')。COMPLETED は更新しない)"
@@ -414,14 +414,14 @@ commands:
     invoked_by: "コンテナの最初のプロセス(起動スクリプトの --entrypoint)。コンテナを使うときだけの部品で、標準のコンテナなしでは使わない"
     defined_in_uc: "実装切替業務/実装切替ジョブ実行フロー/コンテナで業務ジョブを見届ける"
     stdout: "facade.sh の出力をそのまま流す。番人自身は出さない"
-    stderr: "facade.sh の標準エラーをそのまま流す。facade が先に消えたときだけ、`error: relay interrupted; output is kept run_id=... path: ...` を 1 行出し、結果不明・停止未確認・中断なら shared_rules.operator_status_line の 1 行を続ける"
+    stderr: "facade.sh の標準エラーをそのまま流す。facade が先に消えたときだけ、`error: relay interrupted; output is kept run_id=... path: ...` を 1 行出し、結果不明・停止未確認・中断なら shared_rules.operator_status_line の 1 行を続ける。公開済みの結果が完備していなければ shared_rules.runner_result_incomplete の 2 行を出す"
     exit_codes:
       - code: "facade.sh の終了コード"
         meaning: "foreground の終了コード、または起動前の検証・実行エラー"
         condition: "facade が自分で終わった"
       - code: "foreground の終了コード"
         meaning: "facade が先に消えても、本番の本当の終了コードを返す"
-        condition: "running.lock が外れ、exitcode.txt か impl-exitcode.txt に終了コードがある(この順に見る)"
+        condition: "running.lock が外れ、公開済みの exitcode.txt と両ログが完備しているか、exitcode.txt が無く有効な impl-exitcode.txt がある。公開済みの結果が完備していなければ runner_result_incomplete の 2 行と終了コード 6 を返す"
       - code: "6(結果不明)"
         meaning: "結果不明"
         condition: "facade が先に消え、終了コードの記録も無い"
@@ -449,9 +449,9 @@ commands:
       - "1. relay-gate.env を読み、設定・成果物・実行ログの場所を環境変数で本体に渡す。run_id を発行し(shared_rules.run_id)、run ディレクトリを作って receiver.lock を持つ。作れなければ、ロックなしで続ける"
       - "2. 本番を起動する。host では facade.sh --run-id <run_id> --only foreground を呼ぶ。コンテナでは業務処理のイメージ(JOB_IMAGE。slot ごとの指定があればそれ)に relay-gate のイメージ(RELAY_GATE_IMAGE)を /opt/relay-gate へ読み取り専用で重ね、設定・成果物・実行ログの場所をホストと同じパスでマウントし、/opt/relay-gate/facade/bin/entrypoint.sh --run-id <run_id> --only foreground を最初のプロセスにする(停止の待ち時間は STOP_TIMEOUT_SEC + 60 秒。終わったら消す `--rm`、起動時にイメージを取りに行かない `--pull=never` を付け、名前は relay-gate-<run_id>、検証用は relay-gate-<run_id>-verification とする)。コンテナでは、作る前に JOB_ID の形と設定のディレクトリの有無を確かめ(どちらも 2)、成果物・実行ログの場所を用意できなければ `warn: directory is not available; records are not kept path: ...` を出し、マウントせずに本番を動かす。どちらも RELAY_GATE_LAUNCHER=1 を渡し、VERIFICATION=on なら RELAY_GATE_VERIFICATION=separate も渡す(facade が background の role のディレクトリを作り、検証が始まらなければ見回りが気づける)"
       - "3. VERIFICATION=on なら、本番の終了を待たずに、同じ run_id で --only background を別のプロセス(コンテナでは別のコンテナ)として切り離して起動する。こちらにも RELAY_GATE_LAUNCHER=1 を渡す。起動に失敗しても本番の結果を変えない"
-      - "4. 本番の終了を待ち、received.txt を書いて、本番の標準出力・標準エラー・終了コードをそのまま返す。受け取った値が 125 以上で、foreground の exitcode.txt がまだ無ければ(facade の強制終了 137 など、コンテナの操作コマンドの失敗 125〜127)、本番がまだ動いていることがあるので、番人と同じく running.lock が外れるのを待つ(上限は設けない。run ディレクトリか running.lock が無ければ待たない)。返す値は、foreground の exitcode.txt に終了コードがあればその値、無くて impl-exitcode.txt にあればその値とする。ただし、exitcode.txt が無くて aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値(止めた実装の終了コード)を使わない。返す値が決まらず、受け取った値が 125 以上なら 6 を返し、状態行を出す(outcome.txt があればその status、aborted.txt があれば status=aborted、どちらも無ければ status=error)。facade が先に消えたときの出力は返さず、成果物の置き場に残し、番人と同じ `error: relay interrupted; output is kept ...` の 1 行を状態行の前に出す(どの role にも started-at.txt も exitcode.txt も無ければ、残る出力が無いので出さない)。コンテナでは、操作コマンドだけが先に消えることがあるので、本番のコンテナが動いているあいだも待つ。待つあいだに停止を求められたら、コンテナへも TERM を送り、STOP_TIMEOUT_SEC + 30 秒を過ぎても終わらなければ KILL を送る。コンテナの起動の直後は番人がまだ TERM を受けられないので、停止の要求は 2 秒おきに 3 回まで送り直す。送り直す先はコンテナとし(操作コマンドの kill --signal=TERM)、操作コマンドへ TERM を送るのは最初の 1 回だけにする(Docker の操作コマンドは、シグナルを 3 回受けると本番を残して自分だけ 1 で終わり、中断が 6 で返らなくなるため)。run ディレクトリが無くても、操作コマンドが 125 で終わったら 6 とする。どの role にも started-at.txt も exitcode.txt も無いまま終わった(設定の誤りなど)ときは、中継のあとで run ディレクトリを消す(コンテナでは、作られただけで始まらなかったコンテナも消す。検証の受け持ちは、run ディレクトリが無くなっていれば何も書かずに終わる。--only background の facade も、RELAY_GATE_LAUNCHER=1 で run ディレクトリが無ければ、作らずに 0 で終わる)。TERM / INT は本番へ渡して終わりを待つ。facade がもういなければ、番人と同じく foreground と background の stop-requested.txt を書いて待つ(entrypoint.sh の停止と同じ)。HUP は無視して続ける"
+      - "4. 本番の終了を待ち、received.txt を書いて、本番の標準出力・標準エラー・終了コードをそのまま返す。受け取った値が 125 以上で、foreground の exitcode.txt がまだ無ければ(facade の強制終了 137 など、コンテナの操作コマンドの失敗 125〜127)、本番がまだ動いていることがあるので、番人と同じく running.lock が外れるのを待つ(上限は設けない。run ディレクトリか running.lock が無ければ待たない)。公開済みの exitcode.txt があれば 0〜255 の数値 1 行であることと、両ログが読める通常ファイルであることを確かめ、その値を返す。完備しなければ runner_result_incomplete の 2 行と終了コード 6 を返す。exitcode.txt が無ければ、有効な impl-exitcode.txt の値を使う。ただし、exitcode.txt が無くて aborted.txt か outcome.txt があるときは、impl-exitcode.txt の値(止めた実装の終了コード)を使わない。返す値が決まらず、受け取った値が 125 以上なら 6 を返し、状態行を出す(outcome.txt があればその status、aborted.txt があれば status=aborted、どちらも無ければ status=error)。facade が先に消えたときの出力は返さず、成果物の置き場に残し、番人と同じ `error: relay interrupted; output is kept ...` の 1 行を状態行の前に出す(どの role にも started-at.txt も exitcode.txt も無ければ、残る出力が無いので出さない)。コンテナでは、操作コマンドだけが先に消えることがあるので、本番のコンテナが動いているあいだも待つ。待つあいだに停止を求められたら、コンテナへも TERM を送り、STOP_TIMEOUT_SEC + 30 秒を過ぎても終わらなければ KILL を送る。コンテナの起動の直後は番人がまだ TERM を受けられないので、停止の要求は 2 秒おきに 3 回まで送り直す。送り直す先はコンテナとし(操作コマンドの kill --signal=TERM)、操作コマンドへ TERM を送るのは最初の 1 回だけにする(Docker の操作コマンドは、シグナルを 3 回受けると本番を残して自分だけ 1 で終わり、中断が 6 で返らなくなるため)。run ディレクトリが無くても、操作コマンドが 125 で終わったら 6 とする。どの role にも started-at.txt も exitcode.txt も無いまま終わった(設定の誤りなど)ときは、中継のあとで run ディレクトリを消す(コンテナでは、作られただけで始まらなかったコンテナも消す。検証の受け持ちは、run ディレクトリが無くなっていれば何も書かずに終わる。--only background の facade も、RELAY_GATE_LAUNCHER=1 で run ディレクトリが無ければ、作らずに 0 で終わる)。TERM / INT は本番へ渡して終わりを待つ。facade がもういなければ、番人と同じく foreground と background の stop-requested.txt を書いて待つ(entrypoint.sh の停止と同じ)。HUP は無視して続ける"
     stdout: "本番の標準出力そのまま"
-    stderr: "本番の標準エラーそのまま。relay-gate.sh 自身が出すのは、JOB_ID が無いときの `error: JOB_ID required`(2)、設定の不備の `error: invalid value key=... value=...` / `error: missing key key=... path: ...`(コンテナで RELAY_GATE_IMAGE か JOB_IMAGE が無い)など(2)と、手順 4 の `error: relay interrupted; output is kept ...` と状態行だけ"
+    stderr: "本番の標準エラーそのまま。relay-gate.sh 自身が出すのは、JOB_ID が無いときの `error: JOB_ID required`(2)、設定の不備の `error: invalid value key=... value=...` / `error: missing key key=... path: ...`(コンテナで RELAY_GATE_IMAGE か JOB_IMAGE が無い)など(2)と、手順 4 の `error: relay interrupted; output is kept ...` と状態行、または公開済みの結果が完備していないときの shared_rules.runner_result_incomplete の 2 行"
     exit_codes:
       - code: "本番の終了コード"
         meaning: "業務結果、または relay-gate の都合の 6"
@@ -461,7 +461,7 @@ commands:
         condition: "JOB_ID が無い / relay-gate.env の値が不正"
       - code: 6
         meaning: "実行エラー"
-        condition: "本番を起動できない(コンテナを作れない、本体が無い)/ facade が先に消え、本番の終わりを待っても終了コードの記録が無い"
+        condition: "本番を起動できない(コンテナを作れない、本体が無い)/ facade が先に消え、本番の終わりを待っても終了コードの記録が無い / 公開済みの結果が完備していない"
   - name: "list-anomalies.sh"
     tier: "tier-ops"
     synopsis: "list-anomalies.sh [--all] [--limit N] [--help]"
@@ -550,15 +550,15 @@ commands:
         meaning: "入力・設定検証エラー(runner 未起動)"
         condition: "JOB_ID 欠落・形式不正 / --run-id の形式不正 / --only の値不正 / mode 列挙外 / 両 slot foreground / foreground slot が 1 つも無い / foreground slot の runner 実体なし / foreground slot の BLUE_IMPL / GREEN_IMPL 欠落・空 / feature-flag.env なし。次は foreground を止めず、検証の受け持ちだけが動かない(--only background では 2): background slot の runner・実装版の不備 / RAPID_CROSSCHECK_MODE の列挙外 / RAPID_CROSSCHECK_MODE が off 以外で RAPID_CROSSCHECK_RUNNER 欠落・実行不可 / RAPID_CROSSCHECK_MODE が off 以外で RAPID_CROSSCHECK_WORKER 欠落・空・実行不可(相対パスの値は config_files.feature-flag.env.runner_path_resolution で解決した後のパスで検査する。facade は WORKER を起動しないが feature-flag.env の必須キー(config_files.feature-flag.env.keys / validation_rules)として検証する) / 確報制御キー(キー名が `FINAL_` で始まる。config_files.feature-flag.env.validation_rules)あり / RAPID_CROSSCHECK_MODE が off 以外(foreground / background)で rapid-crosscheck.env 不在または RAPID_DB_CONN_REF 欠落(config_files.rapid-crosscheck.env.on_missing)。検証エラーの文言は config_files.feature-flag.env.error_messages。違反が 2 つ以上あるときに出す error 行は config_violation_report"
       - code: 6
-        meaning: "実行エラー(runner 起動前、または中継不能)。runner 起動失敗時は起動前に INSERT した slot_executions 行を status=FAILED / completed_at にベストエフォートで UPDATE する(UPDATE 失敗は実行ログ ERROR のみ。終了コード 6 は不変)"
-        condition: "foreground の runner 起動失敗。parallel_runs / rapid_runs / slot_executions の INSERT 失敗と background の起動失敗は検証の受け持ちの中だけの失敗とし、終了コードに反映しない(その回は速報比較なし。異常の一覧に残す)。成果物の置き場に書けないときは記録なしで foreground を動かす(shared_rules.unwritable_artifact_root)。全 slot 起動後の parallel_runs STARTED→RUNNING UPDATE 失敗、中継後の parallel_runs COMPLETED UPDATE 失敗、slot_executions.pid UPDATE 失敗は終了コードに反映しない(runner 起動済みのため業務結果を優先。実行ログに ERROR)。完備しないときは中継せず、標準エラーに error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6(shared_rules.runner_result_incomplete)。"
-    idempotency: "起動のたびに新しい run_id を発行する(同一 run_id での再起動は無い。RAPID_CROSSCHECK_MODE=off でも発行する)。RAPID_CROSSCHECK_MODE が off 以外(foreground / background)では parallel_runs と rapid_runs(completion_status=PENDING)を同一トランザクションで INSERT する(canonical C3)。slot_executions は runner 起動前に pid=NULL / status=RUNNING で INSERT し、起動後に pid を UPDATE する(runner の終端 UPDATE より先に行が存在することを保証する)。off では管理 DB に触れず成果物だけで動く"
+        meaning: "実行エラー(foreground runner の起動失敗、または中継不能)"
+        condition: "foreground の runner 起動失敗。parallel_runs / rapid_runs / slot_executions の INSERT 失敗と background の起動失敗は検証の受け持ちの中だけの失敗とし、終了コードに反映しない(その回は速報比較なし。異常の一覧に残す)。成果物の置き場に書けないときは記録なしで foreground を動かす(shared_rules.unwritable_artifact_root)。検証の受け持ちの parallel_runs STARTED→RUNNING UPDATE 失敗、中継後の parallel_runs COMPLETED UPDATE 失敗、slot_executions.pid UPDATE 失敗は終了コードに反映しない(runner 起動済みのため業務結果を優先。実行ログに ERROR)。完備しないときは中継せず、標準エラーに error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6(shared_rules.runner_result_incomplete)。"
+    idempotency: "起動のたびに新しい run_id を発行する(同一 run_id での再起動は無い。RAPID_CROSSCHECK_MODE=off でも発行する)。RAPID_CROSSCHECK_MODE が off 以外(foreground / background)では、検証の受け持ちが foreground の開始を確認してから parallel_runs と rapid_runs(completion_status=PENDING)を同一トランザクションで INSERT し(canonical C3)、foreground の slot_executions 行を登録する。background の slot_executions 行は background runner の起動前に pid=NULL / status=RUNNING で INSERT し、起動後に pid を UPDATE する。off では管理 DB に触れず成果物だけで動く"
     execution_log:
       - "`INFO feature flag loaded blue_mode=... green_mode=... rapid_crosscheck_mode=... blue_impl=... green_impl=... operation_mode=...`(operation_mode は config_files.feature-flag.env.derived の英字コード parallel | green_only | next_gen_parallel | custom。off の slot の <slot>_impl は `-`)"
       - "`INFO slot started slot=... mode=... pid=...`"
       - "`ERROR management db update failed table=slot_executions run_id=...`(起動後の pid UPDATE 失敗。runner は起動済みのため終了コードは変えない。background-rerun.sh の復元起動も同文)"
-      - "`INFO parallel_run status changed from=STARTED to=RUNNING run_id=...`(RAPID_CROSSCHECK_MODE が off 以外。全 slot 起動後・foreground の PID 待機開始前)"
-      - "`ERROR management db update failed table=parallel_runs run_id=...`(全 slot 起動後の STARTED→RUNNING UPDATE 失敗。runner は起動済みのため終了コードは変えない。background-rerun.sh の復元起動も同文)"
+      - "`INFO parallel_run status changed from=STARTED to=RUNNING run_id=...`(RAPID_CROSSCHECK_MODE が off 以外。検証の受け持ちが foreground の開始を確認して登録し、background の起動処理を始めた後)"
+      - "`ERROR management db update failed table=parallel_runs run_id=...`(検証の受け持ちの STARTED→RUNNING UPDATE 失敗。runner は起動済みのため終了コードは変えない。background-rerun.sh の復元起動も同文)"
       - "`INFO parallel_run status changed from=RUNNING to=COMPLETED run_id=...`(RAPID_CROSSCHECK_MODE が off 以外。foreground 中継後)"
       - "`ERROR management db update failed table=parallel_runs run_id=...`(中継後の COMPLETED UPDATE 失敗。終了コードは変えない)"
     notes:

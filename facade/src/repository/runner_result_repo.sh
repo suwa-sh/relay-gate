@@ -104,30 +104,9 @@ RUNNER_RESULT_REPO_FOREGROUND_STDERR_BYTES=""
 # 戻り値: 0 … 載せた / 1 … 無い・読めない・数値 1 行でない
 # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
 runner_result_repo_read_single_exit_code() {
-  local file="$1" value="" size newline=0
   RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE=""
-  [ -f "$file" ] || return 1
-  if IFS= read -r value 2>/dev/null <"$file"; then
-    newline=1
-  fi
-  if [ "${LC_ALL:-}" != C ]; then
-    local LC_ALL=C
-  fi
-  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
-    return 1
-  fi
-  # 1 行だけであること(2 行目・NUL などの余りが無い)を、ファイルのバイト数で確かめる
-  size="$(wc -c <"$file" 2>/dev/null)" || return 1
-  size=$((size))
-  if [ "$size" -ne $((${#value} + newline)) ]; then
-    return 1
-  fi
-  # 先頭の 0 を外してから範囲を見る(8 進数と解釈させない。桁の多い値で演算を溢れさせない)
-  value="${value#"${value%%[!0]*}"}"
-  if [ "${#value}" -gt 3 ] || [ "$((10#${value:-0}))" -gt 255 ]; then
-    return 1
-  fi
-  RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE="$((10#${value:-0}))"
+  filesystem_adapter_read_single_exit_code "$1" || return 1
+  RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE="$FILESYSTEM_ADAPTER_EXIT_CODE"
 }
 
 # 条件「Runner Result 完備条件」: foreground の 3 ファイルが中継できる形で揃っているかを確かめ、パスと exitcode.txt の値を返す。

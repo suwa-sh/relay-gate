@@ -32,7 +32,7 @@ graph LR
     JOB["業務ジョブの実行結果\n標準出力 / 標準エラー / 終了コード"]
   end
   R1 -->|"ファイル読み込み"| ART
-  ART -->|"exitcode.txt の公開を確かめる"| V
+  ART -->|"relayed.txt で中継成功を確かめる"| V
   G -->|"SQL UPDATE(off 以外のみ)"| PR
   P -->|"無加工中継"| JOB
 ```
@@ -40,9 +40,9 @@ graph LR
 | レイヤー | データモデル | 変換内容 |
 |---------|------------|---------|
 | usecase | RelayForegroundResultCommand | foreground の `wait` 完了 → 3 ファイル完備確認(exitcode.txt が無ければ、手元の実装の終わりを待って確かめる)→ presentation へ中継依頼 → received.txt |
-| usecase(検証の受け持ち) | RunVerificationCommand | foreground の exitcode.txt の公開を確かめる → (off 以外) COMPLETED 更新。失敗は実行ログに残し、応答を変えない |
-| repository | RunnerResultRepository | `exitcode.txt` の存在で完備を判定し、3 ファイルのパスと exitcode 値を返す。内容は読み込まない(presentation が `cat` で流す) |
-| presentation | SchedulerResponse | `cat stdout.log` → fd1、`cat stderr.log` → fd2、`exit $(cat exitcode.txt)`。変換なし。relay-gate の都合で終わるときだけ、最後に状態の 1 行を fd2 へ足す |
+| usecase(検証の受け持ち) | RunVerificationCommand | foreground の中継成功を relayed.txt で確かめる → (off 以外) COMPLETED 更新。失敗は実行ログに残し、応答を変えない |
+| repository | RunnerResultRepository | `exitcode.txt` が 0〜255 の数値 1 行であり、両ログが読み取れる通常ファイルなら、ログのパスと終了コードを返す。ログ本文は presentation が流す |
+| presentation | SchedulerResponse | `cat stdout.log` → fd1、`cat stderr.log` → fd2、検証済みの終了コードを返す。変換なし。relay-gate の都合で終わるときだけ、最後に状態の 1 行を fd2 へ足す |
 | domain | ParallelRun | RUNNING → COMPLETED の遷移可否 |
 | gateway | RdbClientAdapter | 条件付き UPDATE |
 
@@ -70,7 +70,7 @@ sequenceDiagram
     FS-->>UC: 終了コードの記録がある → その値 / 無い → 結果不明
     UC->>FS: 終了コードの記録があれば、stdout.log / stderr.log を確定名にし、exitcode.txt を公開する
   end
-  alt Runner Result 完備条件: exitcode.txt がある
+  alt Runner Result 完備条件: 終了コードが有効で両ログが読み取れる通常ファイル
     FS-->>Repo: 3 ファイルのパス + exit_code
     Repo-->>UC: RunnerResult
     UC->>Pres: 中継
@@ -79,18 +79,21 @@ sequenceDiagram
     opt relay-gate の都合で終わる(outcome.txt がある、中断)
       Pres->>Sched: stderr の最後に状態の 1 行 "relay-gate: status=..."
     end
+    opt 両ログの中継に成功し、速報比較が有効
+      UC->>FS: relayed.txt
+    end
     UC->>FS: received.txt(relay-gate.sh から呼ばれたときは relay-gate.sh が残す)
     Pres-->>Sched: 終了コード = exitcode.txt の値
   else 置き場に書けず、3 ファイルを公開できなかった
     Pres-->>Sched: 保存できた分の出力を中継し、stderr に "warn: runner result is not saved" で始まる 1 行、終了コードは実装の値
-  else 終了コードの記録が無い
+  else 結果を確定する処理で有効な終了コードの記録が見つからない
     UC->>FS: outcome.txt に result-unknown、exitcode.txt に 6
     Pres-->>Sched: 残っている出力を中継し、stderr の最後に "relay-gate: status=result-unknown rerun=check run_id=..."、終了コード 6
-  else exitcode.txt が数値 1 行でない / ファイルを読めない
+  else exitcode.txt が無いか不正 / 両ログが読める通常ファイルとしてそろわない
     Pres-->>Sched: stderr "error: foreground runner result incomplete run_id=... role=..." + 次行 "artifact_dir: ..."、終了コード 6
   end
-  opt 速報クロスチェック有効判定: RAPID_CROSSCHECK_MODE が off 以外(応答とは別に進む)
-    Ver->>FS: foreground が片付いたことを確かめる(exitcode.txt、aborted.txt)
+  opt 速報比較が有効で foreground の中継が成功した場合(応答とは別に進む)
+    Ver->>FS: relayed.txt で foreground の中継成功を確かめる
     Ver->>Dom: RUNNING → COMPLETED
     Ver->>Repo: parallel_run を COMPLETED に
     Repo->>GW: RDB
@@ -122,13 +125,13 @@ sequenceDiagram
 | 速報結果の位置付け | 速報比較の状態・exitcode を応答に混ぜない。速報が失敗しても応答は変わらない | tier-facade | usecase `relay_foreground_result` | 速報クロスチェックが失敗しても応答は変わらない(SPEC-005-05) |
 | CLI による提示 | 応答は stdout / stderr / 終了コードだけ。UI・追加の連携データは無い | tier-facade | presentation | foreground の 3 ファイルをそのまま中継する |
 | 速報クロスチェック有効判定 | RAPID_CROSSCHECK_MODE が foreground / background のときだけ、検証の受け持ちが parallel_runs を更新。中継は管理 DB に触れない | tier-facade | usecase `run_verification` | 中継完了で parallel_run を COMPLETED にする(SPEC-011-01) |
-| Runner Result 完備条件 | exitcode.txt が無く、runner がシグナルで消えたか実装の記録があるときは結果の確定を試みる。SSH の実行ならすぐに結果不明とする。手元の実行なら実装の終わりを待ち、終了コードの記録があれば出力と終了コードを公開してその値を返し、無ければ結果不明(契約 `shared_rules.result_settlement`)。置き場に書けずに公開できなかったときは、保存できた分の出力と実装の終了コードを返す(契約 `shared_rules.unwritable_artifact_root`)。通常の中継には、数値 1 行の exitcode.txt と読み取れる通常ファイルの stdout.log・stderr.log が必要。そろわなければ中継せず、標準エラー 2 行と終了コード 6 を返す(契約 `shared_rules.runner_result_incomplete`) | tier-facade | repository `runner_result_repo` | runner が消えて結果を確かめられない場合は結果不明で終える / runner が消えても実装の結果を返す |
+| Runner Result 完備条件 | exitcode.txt が無く、runner がシグナルで消えたか実装の記録があるときは結果の確定を試みる。SSH の実行ならすぐに結果不明とする。手元の実行なら実装の終わりを待ち、終了コードの記録があれば出力と終了コードを公開してその値を返し、無ければ結果不明(契約 `shared_rules.result_settlement`)。置き場に書けずに公開できなかったときは、保存できた分の出力と実装の終了コードを返す(契約 `shared_rules.unwritable_artifact_root`)。通常の中継には、0〜255 の数値 1 行の exitcode.txt と読み取れる通常ファイルの stdout.log・stderr.log が必要。そろわなければ中継せず、標準エラー 2 行と終了コード 6 を返す(契約 `shared_rules.runner_result_incomplete`) | tier-facade | repository `runner_result_repo` | runner が消えて結果を確かめられない場合は結果不明で終える / runner が消えても実装の結果を返す |
 
 ## 計算ルール一覧
 
 | 計算名 | 入力情報 | 計算式/ロジック | 出力情報 | 適用 tier |
 |--------|---------|---------------|---------|----------|
-| 終了コード | exitcode.txt | `exit "$(cat exitcode.txt)"`。数値 1 行以外(空・非数値)は完備違反として終了コード 6 | 終了コード | tier-facade |
+| 終了コード | exitcode.txt | 0〜255 の十進数 1 行を読み、末尾の改行は省略可。規則に合わなければ完備違反として終了コード 6 | 終了コード | tier-facade |
 | 中継順序 | stdout.log、stderr.log | stdout を先に全量、次に stderr を全量(インターリーブは再現しない。仮採用) | 標準出力 / 標準エラー | tier-facade |
 
 ## 状態遷移一覧

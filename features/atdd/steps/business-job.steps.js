@@ -245,13 +245,30 @@ Then(literal('stdout.log が標準出力、stderr.log が標準エラー、exitc
 });
 
 // green の異常終了、比較の差分、完了通知の送信失敗を実際に起こす。
-Given(literal('速報クロスチェックが失敗した'), LONG, function () {
-  crosscheck.prepare(this, { flags: job.PARALLEL, blue: ['echo "blue out"', 'echo "blue err" >&2', 'exit 0'], green: ['exit 1'] });
-  this.responses = [job.run(this)];
-  assertRelayedBytes(this, 'blue');
-  assert.equal(job.files(this, 'green')['exitcode.txt'], '1\n');
-  assert.equal(crosscheck.row(this, 'rapid_runs').completion_status, 'ANY_FAILED');
+Given(literal('速報クロスチェックが失敗した'), LONG, async function () {
+  const blue = ['echo "blue out"', 'echo "blue err" >&2', 'exit 0'];
+  crosscheck.prepare(this, { flags: job.PARALLEL, blue: [live.WAIT_FOR_GO, ...blue], green: ['exit 1'] });
 
+  // green の完了通知で失敗が DB に確定するまで、blue の実装を待たせる。
+  const pending = h.startRelayGate(this, ['JOB001']);
+  const stdout = [];
+  const stderr = [];
+  pending.child.stdout.on('data', (chunk) => stdout.push(chunk));
+  pending.child.stderr.on('data', (chunk) => stderr.push(chunk));
+  live.waitStarted(this, 'blue');
+  [this.runId] = live.runIds(this);
+  live.waitUntil(() => crosscheck.row(this, 'rapid_runs')?.completion_status === 'ANY_FAILED', 'rapid failure before the foreground response');
+  assert.ok(!fs.existsSync(path.join(job.roleDir(this, 'blue'), 'exitcode.txt')));
+  assert.equal(job.files(this, 'green')['exitcode.txt'], '1\n');
+  live.letFinish(this, 'blue');
+
+  this.result = await pending.done;
+  this.resultRaw = { stdout: Buffer.concat(stdout), stderr: Buffer.concat(stderr) };
+  this.responses = [this.result];
+  assertRelayedBytes(this, 'blue');
+  crosscheck.settle(this);
+
+  live.writeImpl(this, 'blue', blue);
   live.writeImpl(this, 'green', ['exit 0']);
   this.responses.push(job.run(this));
   assertRelayedBytes(this, 'blue');

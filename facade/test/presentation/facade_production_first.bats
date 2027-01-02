@@ -137,3 +137,47 @@ wait_file() {
 	[[ "$(tail -n 1 "$BATS_TEST_TMPDIR/err")" == "relay-gate: status=aborted "* ]]
 	run ! kill -0 "$(cat "$BATS_TEST_TMPDIR/impl.sh.pid")"
 }
+
+@test "facade_sh_速報が有効で標準出力を閉じた場合_検証の受け持ちの終了後もRUNNINGであること" {
+	write_stub blue 'timeout 15 bash -c '\''until [ -e "$RELAY_TEST_STDOUT_CLOSED" ] && grep -q "from=STARTED to=RUNNING" "$RELAY_GATE_LOG_DIR/facade.sh.log" 2>/dev/null; do sleep 0.1; done'\'' || exit 99' \
+		'printf out >"$dir/stdout.log"; printf err >"$dir/stderr.log"; echo 3 >"$dir/exitcode.txt"; exit 3'
+	write_flags off
+	printf '#!/usr/bin/env bash\nexit 0\n' >"$BATS_TEST_TMPDIR/notice.sh"
+	chmod +x "$BATS_TEST_TMPDIR/notice.sh"
+	sed -i 's/RAPID_CROSSCHECK_MODE=off/RAPID_CROSSCHECK_MODE=background/' "$RELAY_GATE_CONFIG_DIR/feature-flag.env"
+	printf '%s\n' "RAPID_CROSSCHECK_RUNNER=$BATS_TEST_TMPDIR/notice.sh" "RAPID_CROSSCHECK_WORKER=$BATS_TEST_TMPDIR/notice.sh" \
+		>>"$RELAY_GATE_CONFIG_DIR/feature-flag.env"
+	echo 'RAPID_DB_CONN_REF=mgmt-db' >"$RELAY_GATE_CONFIG_DIR/rapid-crosscheck.env"
+
+	node - "$HOME_DIR" "$FACADE" "$RUN_ID" "$BATS_TEST_TMPDIR" <<'JS'
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const [home, facade, runId, tmp] = process.argv.slice(2);
+const pg = require(home + '/features/steps/support/temp-postgres');
+const verification = require(home + '/features/steps/support/verification');
+
+try {
+  const db = pg.createDatabase();
+  verification.installStatusHistory(db);
+  const serviceFile = tmp + '/pg_service.conf';
+  pg.writeServiceFile(serviceFile, 'mgmt-db', db);
+  const result = spawnSync('bash', ['-o', 'pipefail', '-c', '"$@" | { exec 0<&-; : >"$RELAY_TEST_STDOUT_CLOSED"; }', '_', facade, '--run-id', runId, 'JOB001'], {
+    encoding: 'utf8',
+    env: { ...process.env, PGSERVICEFILE: serviceFile, RELAY_TEST_STDOUT_CLOSED: tmp + '/stdout-closed' },
+    timeout: 30000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 3, result.stderr);
+  assert.equal(result.stderr, 'err');
+
+  verification.waitVerification(process.env.RELAY_GATE_ARTIFACT_ROOT, runId);
+  const log = fs.readFileSync(process.env.RELAY_GATE_LOG_DIR + '/facade.sh.log', 'utf8');
+  assert.ok(log.includes(`ERROR relay failed run_id=${runId} role=blue file=stdout.log`), log);
+  assert.deepEqual(pg.query(db, 'SELECT status, completed_at IS NULL FROM parallel_runs'), ['RUNNING|t']);
+  assert.deepEqual(verification.statusHistory(db, runId), ['STARTED', 'RUNNING']);
+} finally {
+  pg.stopTempPostgres();
+}
+JS
+}

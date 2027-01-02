@@ -224,13 +224,38 @@ issue_run() {
 
 role_file() { [ -e "$run_dir/blue/$1" ] || [ -e "$run_dir/green/$1" ]; }
 
-# 終了コードの記録(数字だけの 1 行)を読む。無い・空・数字でなければ何も出さない
-read_code() {
-  local value=""
-  { IFS= read -r value <"$1"; } 2>/dev/null || true
-  if [[ "$value" =~ ^[0-9]{1,3}$ ]] && [ "$((10#$value))" -le 255 ]; then
-    printf '%s' "$((10#$value))"
+# 単独で配布するため、src/gateway/filesystem_adapter.sh の読み取り規則をここにも置く
+filesystem_adapter_read_single_exit_code() {
+  local file="$1" value="" size newline=0
+  FILESYSTEM_ADAPTER_EXIT_CODE=""
+  [ -f "$file" ] && [ -r "$file" ] || return 1
+  if IFS= read -r value 2>/dev/null <"$file"; then
+    newline=1
   fi
+  if [ "${LC_ALL:-}" != C ]; then
+    local LC_ALL=C
+  fi
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+    return 1
+  fi
+  # 1 行だけであること(2 行目・NUL などの余りが無い)を、ファイルのバイト数で確かめる
+  size="$(wc -c 2>/dev/null <"$file")" || return 1
+  size=$((size))
+  if [ "$size" -ne $((${#value} + newline)) ]; then
+    return 1
+  fi
+  # 先頭の 0 を外してから範囲を見る(8 進数と解釈させない。桁の多い値で演算を溢れさせない)
+  value="${value#"${value%%[!0]*}"}"
+  if [ "${#value}" -gt 3 ] || [ "$((10#${value:-0}))" -gt 255 ]; then
+    return 1
+  fi
+  FILESYSTEM_ADAPTER_EXIT_CODE="$((10#${value:-0}))"
+}
+
+# 終了コードを標準出力に載せる
+read_code() {
+  filesystem_adapter_read_single_exit_code "$1" || return 1
+  printf '%s' "$FILESYSTEM_ADAPTER_EXIT_CODE"
 }
 
 # 本番(foreground)の role。facade が running.lock の 1 行目に書く
@@ -298,7 +323,14 @@ settle() {
   role="$(foreground_role)" || role=""
   dir="$run_dir${role:+/$role}"
   if [ -n "$role" ]; then
-    code="$(read_code "$dir/exitcode.txt")"
+    if [ -e "$dir/exitcode.txt" ] || [ -L "$dir/exitcode.txt" ]; then
+      if ! code="$(read_code "$dir/exitcode.txt")" \
+        || [ ! -f "$dir/stdout.log" ] || [ ! -r "$dir/stdout.log" ] \
+        || [ ! -f "$dir/stderr.log" ] || [ ! -r "$dir/stderr.log" ]; then
+        printf 'error: foreground runner result incomplete run_id=%s role=%s\nartifact_dir: %s\n' "$run_id" "$role" "$(shown "$dir")" >&2
+        return 6
+      fi
+    fi
     if [ "$code" = "$status" ]; then
       # 業務処理自身が 125 以上で終わった(facade は最後まで中継した)
       return "$status"
@@ -311,7 +343,7 @@ settle() {
     elif [[ "$outcome" =~ ^(result-unknown|stop-unconfirmed)$ ]]; then
       reason="$outcome"
     elif [ -z "$code" ]; then
-      code="$(read_code "$dir/impl-exitcode.txt")"
+      code="$(read_code "$dir/impl-exitcode.txt")" || code=""
     fi
   fi
   if [ -z "$code" ] && [ -z "$reason" ]; then

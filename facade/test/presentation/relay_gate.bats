@@ -100,6 +100,32 @@ wait_file() {
 	[[ "${stderr##*$'\n'}" == "relay-gate: status=error rerun=check run_id="* ]]
 }
 
+assert_killed_facade_incomplete() {
+	write_facade "$STARTED"'; echo blue >"$blue/../running.lock"; '"$1"'; kill -KILL $$'
+	run --separate-stderr "$LAUNCHER_DIR/relay-gate.sh" JOB001
+	[ "$status" -eq 6 ]
+	[ -z "$output" ]
+	local run_id
+	run_id="$(ls "$RELAY_GATE_ARTIFACT_ROOT/facade")"
+	[ "$stderr" = "error: foreground runner result incomplete run_id=$run_id role=blue
+artifact_dir: $RELAY_GATE_ARTIFACT_ROOT/facade/$run_id/blue" ]
+}
+
+@test "relay_gate_facade強制終了後にexitcodeが2行の場合_implの記録があっても完備違反を返すこと" {
+	assert_killed_facade_incomplete 'printf "0\n1\n" >"$blue/exitcode.txt"; echo 0 >"$blue/impl-exitcode.txt"; touch "$blue/stdout.log" "$blue/stderr.log"'
+}
+
+@test "relay_gate_facade強制終了後にimpl_exitcodeが2行の場合_結果不明として6を返すこと" {
+	write_facade "$STARTED"'; echo blue >"$blue/../running.lock"; printf "0\n9\n" >"$blue/impl-exitcode.txt"; kill -KILL $$'
+	run --separate-stderr "$LAUNCHER_DIR/relay-gate.sh" JOB001
+	[ "$status" -eq 6 ]
+	[[ "${stderr##*$'\n'}" == "relay-gate: status=error rerun=check run_id="* ]]
+}
+
+@test "relay_gate_facade強制終了後にログが欠落した場合_完備違反を返すこと" {
+	assert_killed_facade_incomplete 'echo 0 >"$blue/exitcode.txt"; touch "$blue/stdout.log"'
+}
+
 @test "relay_gate_止めた実装の終了コードとaborted_txtがある場合_実装の終了コードを使わず中断として返すこと" {
 	# Arrange
 	write_facade "$STARTED; echo blue >\"\$blue/../running.lock\"; echo 143 >\"\$blue/impl-exitcode.txt\"; echo x >\"\$blue/aborted.txt\"; kill -KILL \$\$"
@@ -112,7 +138,7 @@ wait_file() {
 
 @test "relay_gate_業務処理自身が137を返した場合_そのまま返して行を足さないこと" {
 	# Arrange
-	write_facade "$STARTED; echo blue >\"\$blue/../running.lock\"; echo 137 >\"\$blue/exitcode.txt\"; exit 137"
+	write_facade "$STARTED; echo blue >\"\$blue/../running.lock\"; echo 137 >\"\$blue/exitcode.txt\"; touch \"\$blue/stdout.log\" \"\$blue/stderr.log\"; exit 137"
 	# Act
 	run "$LAUNCHER_DIR/relay-gate.sh" JOB001
 	# Assert
@@ -387,4 +413,10 @@ EOF
 	[ "$status" -eq 2 ]
 	[ "$output" = "--only foreground ../x" ]
 	[ ! -e "$RELAY_GATE_ARTIFACT_ROOT" ]
+}
+
+@test "relay_gate_単独配布用の終了コード読み取りがfilesystem_adapterと一致すること" {
+	local function_body='/^filesystem_adapter_read_single_exit_code[(][)] [{]$/,/^}$/p'
+	diff <(sed -n "$function_body" "$LAUNCHER_DIR/relay-gate.sh") \
+		<(sed -n "$function_body" "$BATS_TEST_DIRNAME/../../src/gateway/filesystem_adapter.sh")
 }

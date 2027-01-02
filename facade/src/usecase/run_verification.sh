@@ -37,7 +37,7 @@ run_verification_load_conn_ref() {
 run_verification_wait_foreground_start() {
   local fg_dir="$1" deadline=$((SECONDS + JOB_RUNTIME_FOREGROUND_START_LIMIT_SEC))
   while :; do
-    if [ -e "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] || [ -e "$fg_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] \
+    if filesystem_adapter_exit_code_is_present "$fg_dir" || [ -e "$fg_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] \
       || [ "$SECONDS" -ge "$deadline" ]; then
       # started-at.txt は結果より先に書かれるので、結果を見つけた後に確かめ直す
       [ -e "$fg_dir/$FILESYSTEM_ADAPTER_STARTED_AT_FILE" ]
@@ -185,12 +185,13 @@ run_verification_finish_waiting() {
 # 戻り値: 0 … 中継済み・中断済み、または受け取り手が終わり exitcode.txt がある / 1 … 終了後も結果が無い / 2 … まだ片付いていない
 RUN_VERIFICATION_UNLOCKED_SINCE=""
 run_verification_check_foreground_settled() {
-  if [ -e "$1/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] || [ -f "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RELAYED_FILE" ]; then
+  if [ -f "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RELAYED_FILE" ] \
+    || { [ -e "$1/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] && ! filesystem_adapter_exit_code_is_present "$1"; }; then
     return 0
   fi
   if [ -f "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RECEIVED_FILE" ]; then
     # 完備違反や中継失敗では COMPLETED にしない
-    if [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
+    if filesystem_adapter_exit_code_is_present "$1"; then
       return 0
     fi
     return 1
@@ -203,7 +204,7 @@ run_verification_check_foreground_settled() {
   elif [ -z "$RUN_VERIFICATION_UNLOCKED_SINCE" ]; then
     RUN_VERIFICATION_UNLOCKED_SINCE="$SECONDS"
   elif [ $((SECONDS - RUN_VERIFICATION_UNLOCKED_SINCE)) -ge "$RUN_VERIFICATION_UNLOCKED_LIMIT_SEC" ]; then
-    [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]
+    filesystem_adapter_exit_code_is_present "$1"
     return
   fi
   return 2
@@ -227,7 +228,7 @@ run_verification_close() {
   rdb_client_begin_limit "$JOB_RUNTIME_COMPLETION_NOTICE_LIMIT_SEC"
   launch_slots_now_datetime
   now="$RELAY_GATE_CLOCK_TEXT"
-  if [ "$2" = true ] && [ ! -e "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
+  if [ "$2" = true ] && ! filesystem_adapter_exit_code_is_present "$fg_dir"; then
     slot_status="$SLOT_EXECUTION_STATUS_ABORTED"
     slot_execution_repo_mark_aborted "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$now" || status=$?
   elif [ "$2" = true ] && runner_result_repo_read_single_exit_code "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE"; then

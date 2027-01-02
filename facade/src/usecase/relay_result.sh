@@ -51,7 +51,7 @@ relay_result_settle() {
   execution_log_write "$LAUNCH_SLOTS_RUN_ID" WARN "runner ended without exitcode run_id=$LAUNCH_SLOTS_RUN_ID role=$1"
   if ! relay_result_wait_implementation "$1" "$role_dir"; then
     outcome="$SLOT_EXECUTION_OUTCOME_STOP_UNCONFIRMED"
-  elif [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] || [ -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
+  elif [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] || filesystem_adapter_exit_code_is_present "$role_dir"; then
     return 0
   elif filesystem_adapter_read_exit_code "$role_dir" "$FILESYSTEM_ADAPTER_IMPL_EXITCODE_FILE"; then
     run_state_repo_settle_logs "$role_dir" \
@@ -139,7 +139,7 @@ relay_result_unsaved() {
 # 戻り値: foreground の exitcode.txt の値 / 6(結果不明・停止未確認・中断・3 ファイルの不備)
 relay_result_foreground() {
   local slot="$1" runner_exit_code="$2" role_dir="$LAUNCH_SLOTS_RUN_DIR/$1" exit_code=0
-  if [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] && [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
+  if ! filesystem_adapter_exit_code_is_present "$role_dir" && [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
     if ! filesystem_adapter_dir_is_writable "$role_dir"; then
       relay_result_unsaved "$slot" "$role_dir" "$runner_exit_code"
       return
@@ -154,7 +154,7 @@ relay_result_foreground() {
     fi
   fi
 
-  if [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] && [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
+  if [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] && ! filesystem_adapter_exit_code_is_present "$role_dir"; then
     if [ -f "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" ] && [ -f "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" ]; then
       relay_result_stream_logs "$slot" "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
       relay_result_print_status "$OPERATOR_STATUS_ABORTED" "$LAUNCH_SLOTS_RUN_ID"

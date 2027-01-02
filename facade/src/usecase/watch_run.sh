@@ -115,9 +115,18 @@ watch_run_settle_foreground() {
     watch_run_wait "$role" watch_run_foreground_is_running blue green
   fi
   FILESYSTEM_ADAPTER_EXIT_CODE=""
-  if [ -n "$role" ] && filesystem_adapter_read_exit_code "$role_dir" && [ "$FILESYSTEM_ADAPTER_EXIT_CODE" -eq "$1" ]; then
-    # 業務処理自身が 128 より大きい値で終わった(facade は最後まで中継した)
-    return "$1"
+  if [ -n "$role" ] && filesystem_adapter_exit_code_is_present "$role_dir"; then
+    if ! filesystem_adapter_read_exit_code "$role_dir" \
+      || [ ! -f "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" ] || [ ! -r "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" ] \
+      || [ ! -f "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" ] || [ ! -r "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" ]; then
+      cli_field_safe_text "$role_dir"
+      printf 'error: foreground runner result incomplete run_id=%s role=%s\nartifact_dir: %s\n' "$WATCH_RUN_ID" "$role" "$CLI_FIELD_SAFE_TEXT" >&2 || true
+      return "$WATCH_RUN_EXIT_EXECUTION_ERROR"
+    fi
+    if [ "$FILESYSTEM_ADAPTER_EXIT_CODE" -eq "$1" ]; then
+      # 業務処理自身が 128 より大きい値で終わった(facade は最後まで中継した)
+      return "$1"
+    fi
   fi
   if [ "$1" -eq "$WATCH_RUN_EXIT_TERM" ] && [ "$WATCH_RUN_STOPPING" = true ] && [ -z "$role" ]; then
     # 停止の要求が、受ける準備を終える前の facade に届いた(本番はまだ起動していない)

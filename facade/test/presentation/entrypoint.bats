@@ -68,12 +68,38 @@ write_facade() {
 	echo blue >"$BLUE/../running.lock"
 	echo stop-unconfirmed >"$BLUE/outcome.txt"
 	echo 6 >"$BLUE/exitcode.txt"
+	touch "$BLUE/stdout.log" "$BLUE/stderr.log"
 	write_facade 'kill -KILL $$'
 	# Act
 	run --separate-stderr "$ENTRYPOINT" --run-id "$RUN_ID" --only foreground JOB001
 	# Assert
 	[ "$status" -eq 6 ]
 	[[ "${stderr_lines[1]}" == "relay-gate: status=stop-unconfirmed "* ]]
+}
+
+@test "entrypoint_facade強制終了後にexitcodeが2行の場合_implの記録があっても完備違反を返すこと" {
+	mkdir -p "$BLUE"
+	echo blue >"$BLUE/../running.lock"
+	printf '0\n1\n' >"$BLUE/exitcode.txt"
+	echo 0 >"$BLUE/impl-exitcode.txt"
+	touch "$BLUE/stdout.log" "$BLUE/stderr.log"
+	write_facade 'kill -KILL $$'
+	run --separate-stderr "$ENTRYPOINT" --run-id "$RUN_ID" --only foreground JOB001
+	[ "$status" -eq 6 ]
+	[ "$stderr" = "error: foreground runner result incomplete run_id=$RUN_ID role=blue
+artifact_dir: $BLUE" ]
+}
+
+@test "entrypoint_facade強制終了後にログが通常ファイルでない場合_完備違反を返すこと" {
+	mkdir -p "$BLUE/stderr.log"
+	echo blue >"$BLUE/../running.lock"
+	echo 0 >"$BLUE/exitcode.txt"
+	touch "$BLUE/stdout.log"
+	write_facade 'kill -KILL $$'
+	run --separate-stderr "$ENTRYPOINT" --run-id "$RUN_ID" --only foreground JOB001
+	[ "$status" -eq 6 ]
+	[ "$stderr" = "error: foreground runner result incomplete run_id=$RUN_ID role=blue
+artifact_dir: $BLUE" ]
 }
 
 @test "entrypoint_止めた実装の終了コードとaborted_txtがある場合_中断として返すこと" {
@@ -95,6 +121,7 @@ write_facade() {
 	mkdir -p "$BLUE"
 	echo blue >"$BLUE/../running.lock"
 	echo 137 >"$BLUE/exitcode.txt"
+	touch "$BLUE/stdout.log" "$BLUE/stderr.log"
 	write_facade 'exit 137'
 	# Act
 	run "$ENTRYPOINT" --run-id "$RUN_ID" --only foreground JOB001

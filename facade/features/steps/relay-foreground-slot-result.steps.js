@@ -148,6 +148,7 @@ When(literal('`facade.sh JOB001` を実行し、検証の受け持ちの終了�
 
 Then(literal('parallel_runs の run_id の行は status=COMPLETED で completed_at が設定されている'), function () {
   assert.deepEqual(pg.query(this.db, 'SELECT run_id, status, completed_at IS NOT NULL FROM parallel_runs'), [`${this.runId}|COMPLETED|t`]);
+  assert.deepEqual(verification.statusHistory(this.db, this.runId), ['STARTED', 'RUNNING', 'COMPLETED']);
 });
 
 Then(literal('実行ログに "parallel_run status changed from=RUNNING to=COMPLETED" が出る'), function () {
@@ -169,12 +170,15 @@ Given(literal('RAPID_CROSSCHECK_MODE=background で、中継後に管理 DB が�
 });
 
 Given(literal('スタブ runner は exitcode.txt に 0 を書く'), function () {
-  assignBlue(this, publishing('', '', 0, this.stopDb));
+  assignBlue(this, publishing('blue out\\n', 'blue err\\n', 0, this.stopDb));
 });
 
 Then(literal('終了コード 0 で終了し、実行ログに "ERROR management db update failed table=parallel_runs run_id=<run_id>" が出る'), function () {
-  assert.equal(this.result.status, 0, dump(this));
-  assert.ok(executionLog(this).includes(`ERROR management db update failed table=parallel_runs run_id=${this.runId}`), executionLog(this));
+  assert.deepEqual(this.result, { status: 0, stdout: 'blue out\n', stderr: 'blue err\n' });
+  const log = executionLog(this);
+  assert.equal(log.split('\n').filter((line) => line.endsWith(` ERROR management db update failed table=parallel_runs run_id=${this.runId}`)).length, 1, log);
+  assert.ok(!log.includes(`from=RUNNING to=COMPLETED run_id=${this.runId}`), log);
+  assert.deepEqual(verification.statusHistory(this.db, this.runId), ['STARTED', 'RUNNING']);
 });
 
 // ---- 状態行 ----

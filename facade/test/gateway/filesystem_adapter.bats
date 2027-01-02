@@ -112,6 +112,21 @@ setup() {
 	done
 }
 
+@test "filesystem_adapter_read_exit_code_終了コードの後に別の行やNULがある場合_両方のファイルで拒否すること" {
+	mkdir -p "$ROLE_DIR"
+	local name content
+	for name in exitcode.txt impl-exitcode.txt; do
+		for content in '0\n9\n' '0\n\n' '0\0\n'; do
+			printf '%b' "$content" >"$ROLE_DIR/$name"
+			run -1 filesystem_adapter_read_exit_code "$ROLE_DIR" "$name"
+			[ -z "$output" ]
+		done
+		printf '000255' >"$ROLE_DIR/$name"
+		filesystem_adapter_read_exit_code "$ROLE_DIR" "$name"
+		[ "$FILESYSTEM_ADAPTER_EXIT_CODE" = 255 ]
+	done
+}
+
 # ---- 起動時の二重起動判定(契約 runner IF の idempotency。attempt 3) ----
 
 @test "filesystem_adapter_slot_state_roleディレクトリが無い・started-at_txtだけがある場合_openであること" {
