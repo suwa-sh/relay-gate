@@ -427,3 +427,43 @@ psql_calls() {
 	[ ! -e "$IMPL_MARK" ]
 	log_has "$RUN_ID" "INFO runner result published run_id=$RUN_ID role=green exit_code=$status status=FAILED"
 }
+
+# 前の起動が実装の終了の記録だけを残して消えた状態。引数: 残すログの一時ファイル名
+leave_finished_record() {
+	local name
+	PREVIOUS_DIR="$ARTIFACT_ROOT/facade/$RUN_ID/green"
+	rm -rf "$PREVIOUS_DIR"
+	mkdir -p "$PREVIOUS_DIR"
+	echo x >"$PREVIOUS_DIR/started-at.txt"
+	echo x >"$PREVIOUS_DIR/impl-process.txt"
+	echo 0 >"$PREVIOUS_DIR/impl-exitcode.txt"
+	for name in "$@"; do
+		echo "kept $name" >"$PREVIOUS_DIR/$name.tmp"
+	done
+}
+
+@test "実行フェーズ_同じrun_idの再起動で実装の終了の記録がありログの片方が無い場合_実装を起動せず空で補わずに終了コード6であること" {
+	write_impl 'exit 0'
+	local kept missing
+	for missing in stdout.log stderr.log; do
+		kept=stdout.log
+		[ "$missing" = stderr.log ] || kept=stderr.log
+		leave_finished_record "$kept"
+		run_normal --mode background
+		[ "$status" -eq 6 ]
+		[ ! -e "$PREVIOUS_DIR/exitcode.txt" ]
+		[ ! -e "$PREVIOUS_DIR/$missing" ]
+		[ ! -e "$IMPL_MARK" ]
+		log_has "$RUN_ID" "ERROR implementation output is missing run_id=$RUN_ID role=green"
+	done
+}
+
+@test "実行フェーズ_同じrun_idの再起動で実装の終了の記録と両方のログがある場合_実装を起動せず前の結果を公開すること" {
+	write_impl 'exit 0'
+	leave_finished_record stdout.log stderr.log
+	run_normal --mode background
+	[ "$status" -eq 0 ]
+	[ "$(cat "$PREVIOUS_DIR/exitcode.txt")" = 0 ]
+	[ "$(cat "$PREVIOUS_DIR/stdout.log")" = "kept stdout.log" ]
+	[ ! -e "$IMPL_MARK" ]
+}
