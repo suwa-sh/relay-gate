@@ -221,8 +221,8 @@ run_verification_log_parallel_run() {
   fi
 }
 
-# (d) foreground の結果で slot 実行と並行稼働実行を閉じる
-# 引数: fg_dir settled(true | false)
+# (d) foreground の結果で管理 DB を閉じて完了通知を送る
+# 引数: fg_dir settled(true | false) job_id
 run_verification_close() {
   local fg_dir="$1" slot="$SLOT_LAUNCH_PLAN_FOREGROUND" slot_status="$SLOT_EXECUTION_STATUS_FAILED" exit_code="" status=0 now
   rdb_client_begin_limit "$JOB_RUNTIME_COMPLETION_NOTICE_LIMIT_SEC"
@@ -231,7 +231,8 @@ run_verification_close() {
   if [ "$2" = true ] && ! filesystem_adapter_exit_code_is_present "$fg_dir"; then
     slot_status="$SLOT_EXECUTION_STATUS_ABORTED"
     slot_execution_repo_mark_aborted "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$now" || status=$?
-  elif [ "$2" = true ] && runner_result_repo_read_single_exit_code "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE"; then
+  elif [ "$2" = true ] && runner_result_repo_read_single_exit_code "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" \
+    && { [ "$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE" -ne 0 ] || runner_result_repo_load_foreground "$fg_dir"; }; then
     # 公開された時点の値で書く(結果不明・停止未確認の 6 も FAILED。後から結果が分かっても書き直さない)
     exit_code="$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE"
     judge_slot_status true "$exit_code" false
@@ -249,6 +250,9 @@ run_verification_close() {
     run_verification_log_parallel_run "$status" RUNNING ABORTED
   elif [ -f "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RELAYED_FILE" ]; then
     run_verification_complete "$now"
+  fi
+  if [ -n "$exit_code" ]; then
+    notify_slot_completed "$LAUNCH_SLOTS_RUN_ID" "$3" "$slot" "$exit_code"
   fi
 }
 
@@ -341,10 +345,7 @@ run_verification() {
       if [ "$status" -ne 2 ]; then
         closed=true
         [ "$status" -eq 0 ] || settled=false
-        run_verification_close "$fg_dir" "$settled"
-        if [ "$settled" = true ] && runner_result_repo_read_single_exit_code "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE"; then
-          notify_slot_completed "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$SLOT_LAUNCH_PLAN_FOREGROUND" "$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE"
-        fi
+        run_verification_close "$fg_dir" "$settled" "$job_id"
       fi
     fi
     if [ "$closed" = false ] || [ "$RUN_VERIFICATION_WAITING" = true ]; then

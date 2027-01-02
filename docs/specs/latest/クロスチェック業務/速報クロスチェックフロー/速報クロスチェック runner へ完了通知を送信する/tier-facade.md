@@ -63,7 +63,7 @@ slot runner(`$BLUE_RUNNER` / `$GREEN_RUNNER`)の usecase `publish_runner_result`
 - 完了通知の系統独立: 自系統の公開 function だけを起動し、相手側の状態や依頼の要否を判断しない。自 slot の中止状態(aborted.txt の有無)も判断せず、中止後に実装が走り切って exitcode.txt を公開した場合も通常どおり通知する
 - 完了通知失敗の扱い: 送信失敗は送信時には自動検知せず(次の見回りが比較の抜けとして知らせる)、実行ログに警告を残して Runner Result と終了コードを変更しない。復旧は運用者の同一引数再実行
 - 速報結果の位置付け: 通知の失敗を slot runner の終了コード・Runner Result に反映しない
-- Runner Result 完備条件: 3 ファイル公開後に通知する。`--exit-code` は exitcode.txt と一致
+- Runner Result 完備条件: 3 ファイル公開後に通知する。`--exit-code` は exitcode.txt と一致。foreground の通知条件は CLI 契約の `shared_rules.verification_worker.settled` に従う
 
 ## ティア完了条件(BDD)
 

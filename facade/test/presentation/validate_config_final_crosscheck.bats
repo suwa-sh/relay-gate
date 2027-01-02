@@ -46,6 +46,12 @@ check() {
 	[[ "$stderr" == "warn: unknown key"*RAPID_DB_CONN_REF* ]]
 }
 
+@test "確報の設定_検証側の待機上限がある場合_未知キーの警告を出さないこと" {
+	check "FINAL_COMPARE_COMMAND=$COMPARE\nFINAL_WAIT_BACKGROUND_LIMIT_SEC=0\n"
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+}
+
 @test "確報の設定_ファイルが無い場合_2で終わること" {
 	run --separate-stderr "$SCRIPT" --final-crosscheck "$BATS_TEST_TMPDIR/none.env"
 	[ "$status" -eq 2 ]

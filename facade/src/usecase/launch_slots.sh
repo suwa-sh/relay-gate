@@ -173,17 +173,17 @@ launch_slots_issue_run_id() {
 
 # `INFO feature flag loaded ...` 行(off の slot の <slot>_impl は `-`。operation_mode は検証コマンドと同じ導出関数)
 launch_slots_log_feature_flag_loaded() {
-  local blue_impl="" green_impl="" message
+  local blue_impl="" green_impl="" rapid_mode="${RAPID_CROSSCHECK_MODE:-}" message
   if feature_flag_mode_is_active "$BLUE_MODE"; then
     # shellcheck disable=SC2153  # feature-flag.env のキー(repository/feature_flag_config.sh が載せる)
-    blue_impl="$BLUE_IMPL"
+    blue_impl="${BLUE_IMPL:-}"
   fi
   if feature_flag_mode_is_active "$GREEN_MODE"; then
     # shellcheck disable=SC2153  # feature-flag.env のキー(repository/feature_flag_config.sh が載せる)
-    green_impl="$GREEN_IMPL"
+    green_impl="${GREEN_IMPL:-}"
   fi
-  feature_flag_resolve_operation_mode "$BLUE_MODE" "$GREEN_MODE" "$RAPID_CROSSCHECK_MODE"
-  message="feature flag loaded blue_mode=$BLUE_MODE green_mode=$GREEN_MODE rapid_crosscheck_mode=$RAPID_CROSSCHECK_MODE"
+  feature_flag_resolve_operation_mode "$BLUE_MODE" "$GREEN_MODE" "$rapid_mode"
+  message="feature flag loaded blue_mode=$BLUE_MODE green_mode=$GREEN_MODE rapid_crosscheck_mode=$rapid_mode"
   launch_slots_shown "$blue_impl"
   message+=" blue_impl=$LAUNCH_SLOTS_SHOWN"
   launch_slots_shown "$green_impl"

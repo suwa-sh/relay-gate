@@ -182,12 +182,13 @@ try {
 JS
 }
 
+# 下の 2 件は、facade が待ち始めてから runner を消す(待つ前に消えると、bash 自身の知らせが標準エラーに混ざることがある。main にもある現象)
 @test "facade_sh_終了の記録だけを残してrunnerが消えログの片方が無い場合_空で補わず2行を出して6で終わること" {
 	local missing
 	for missing in stdout.log stderr.log; do
 		rm -rf "${BLUE%/blue}"
 		write_stub blue 'echo processed >"$dir/stdout.log.tmp"; echo noted >"$dir/stderr.log.tmp"' "rm \"\$dir/$missing.tmp\"" \
-			'echo 0 >"$dir/impl-exitcode.txt"' 'kill -KILL $$'
+			'echo 0 >"$dir/impl-exitcode.txt"' 'sleep 0.5; kill -KILL $$'
 		write_flags off
 		run --separate-stderr "$FACADE" --run-id "$RUN_ID" JOB001
 		[ "$status" -eq 6 ]
@@ -200,7 +201,7 @@ JS
 }
 
 @test "facade_sh_終了の記録と両方の一時ログを残してrunnerが消えた場合_出力と終了コードを復旧して返すこと" {
-	write_stub blue 'echo processed >"$dir/stdout.log.tmp"; echo noted >"$dir/stderr.log.tmp"' 'echo 3 >"$dir/impl-exitcode.txt"' 'kill -KILL $$'
+	write_stub blue 'echo processed >"$dir/stdout.log.tmp"; echo noted >"$dir/stderr.log.tmp"' 'echo 3 >"$dir/impl-exitcode.txt"' 'sleep 0.5; kill -KILL $$'
 	write_flags off
 	run --separate-stderr "$FACADE" --run-id "$RUN_ID" JOB001
 	[ "$status" -eq 3 ]

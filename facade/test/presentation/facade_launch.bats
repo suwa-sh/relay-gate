@@ -56,7 +56,14 @@ write_runner() {
 		if [ "$behavior" = sleep ]; then
 			printf '%s\n' 'exec sleep 30'
 		fi
-		printf '%s\n' ': >"$dir/stdout.log"; : >"$dir/stderr.log"'
+		if [ "$behavior" != missing-stdout ]; then
+			printf '%s\n' ': >"$dir/stdout.log"'
+		fi
+		if [ "$behavior" = stderr-directory ]; then
+			printf '%s\n' 'mkdir "$dir/stderr.log"'
+		else
+			printf '%s\n' ': >"$dir/stderr.log"'
+		fi
 		if [ "$code" != none ]; then
 			printf 'echo %s >"$dir/exitcode.txt"\n' "$code"
 		fi
@@ -357,6 +364,55 @@ arrange_parallel() {
 	[ ! -e "$blue.invoked" ]
 }
 
+@test "facade_sh_GREEN_IMPLのキーが欠落した場合_blue本番を動かして検証を見送ること" {
+	local blue green
+	blue="$(write_runner blue-runner.sh 7)"
+	green="$(write_runner green-runner.sh)"
+	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=background" "RAPID_CROSSCHECK_MODE=off" \
+		"BLUE_IMPL=v1" "BLUE_RUNNER=$blue" "GREEN_RUNNER=$green"
+
+	run_facade JOB001
+
+	[ "$status" -eq 7 ]
+	[ -z "$stderr" ]
+	[ ! -e "$green.invoked" ]
+	grep -q 'option required option=GREEN_IMPL ' "$LOG_DIR/facade.sh.log"
+	grep -qx 'reason=config' "$(run_dir)/green/skipped.txt"
+}
+
+@test "facade_sh_BLUE_IMPLのキーが欠落した場合_green本番を動かして検証を見送ること" {
+	local blue green
+	blue="$(write_runner blue-runner.sh)"
+	green="$(write_runner green-runner.sh 7)"
+	write_feature_flag "BLUE_MODE=background" "GREEN_MODE=foreground" "RAPID_CROSSCHECK_MODE=off" \
+		"GREEN_IMPL=v2" "BLUE_RUNNER=$blue" "GREEN_RUNNER=$green"
+
+	run_facade JOB001
+
+	[ "$status" -eq 7 ]
+	[ -z "$stderr" ]
+	[ ! -e "$blue.invoked" ]
+	grep -q 'option required option=BLUE_IMPL ' "$LOG_DIR/facade.sh.log"
+	grep -qx 'reason=config' "$(run_dir)/blue/skipped.txt"
+}
+
+@test "facade_sh_RAPID_CROSSCHECK_MODEのキーが欠落した場合_本番結果を中継して検証を見送ること" {
+	local blue green
+	blue="$(write_runner blue-runner.sh 7)"
+	green="$(write_runner green-runner.sh)"
+	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=background" \
+		"BLUE_IMPL=v1" "GREEN_IMPL=v2" "BLUE_RUNNER=$blue" "GREEN_RUNNER=$green"
+
+	run_facade JOB001
+
+	[ "$status" -eq 7 ]
+	[ -z "$stderr" ]
+	[ ! -e "$green.invoked" ]
+	grep -q 'option required option=RAPID_CROSSCHECK_MODE ' "$LOG_DIR/facade.sh.log"
+	grep -qx 'reason=config' "$(run_dir)/green/skipped.txt"
+	[ -f "$(run_dir)/received.txt" ]
+}
+
 @test "facade_sh_RAPID_CROSSCHECK_MODEがoffの場合_RDBクライアントを呼ばず実行ログに起動の流れを残すこと" {
 	# Arrange
 	arrange_parallel off
@@ -455,6 +511,35 @@ arrange_parallel() {
 	grep -qx "RAPID_CROSSCHECK_RUNNER=$STUB_DIR/rapid-crosscheck-runner.sh" "$STUB_DIR/green-runner.sh.env"
 	grep -q " INFO parallel_run status changed from=STARTED to=RUNNING run_id=" "$LOG_DIR/facade.sh.log"
 	grep -q " INFO parallel_run status changed from=RUNNING to=COMPLETED run_id=" "$LOG_DIR/facade.sh.log"
+}
+
+assert_incomplete_foreground_result() {
+	local blue notice="$STUB_DIR/rapid-crosscheck-runner.sh"
+	blue="$(write_runner blue-runner.sh 0 "$1")"
+	printf '%s\n' '#!/usr/bin/env bash' 'printf "notice %s\n" "$1" >>"$ORDER_LOG"' >"$notice"
+	chmod +x "$notice"
+	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=off" "RAPID_CROSSCHECK_MODE=background" \
+		"BLUE_IMPL=v1" "BLUE_RUNNER=$blue" "RAPID_CROSSCHECK_RUNNER=$notice" \
+		"RAPID_CROSSCHECK_WORKER=$(write_executable rapid-crosscheck-worker.sh)"
+	printf '%s\n' "RAPID_DB_CONN_REF=mgmt-db" >"$CONFIG_DIR/rapid-crosscheck.env"
+	write_fake_psql
+
+	run_facade JOB001
+
+	[ "$status" -eq 6 ]
+	[[ "$stderr" == "error: foreground runner result incomplete "* ]]
+	wait_verification
+	grep -q "UPDATE slot_executions SET status = 'FAILED'" "$FAKE_PSQL_LOG.sql"
+	run ! grep -qx 'status=SUCCEEDED' "$FAKE_PSQL_LOG.args"
+	run ! grep -qx 'notice blue-completed' "$ORDER_LOG"
+}
+
+@test "facade_sh_本番のexitcodeが0でstdoutが欠落した場合_FAILEDで閉じて成功通知を送らないこと" {
+	assert_incomplete_foreground_result missing-stdout
+}
+
+@test "facade_sh_本番のexitcodeが0でstderrがディレクトリの場合_FAILEDで閉じて成功通知を送らないこと" {
+	assert_incomplete_foreground_result stderr-directory
 }
 
 @test "facade_sh_管理DBに接続できない場合_本番の結果を返し比較しない理由を残してbackgroundも起動すること" {

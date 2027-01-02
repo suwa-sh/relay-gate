@@ -174,7 +174,7 @@ relay_result_foreground() {
       relay_result_print_status "$RUN_STATE_OUTCOME" "$LAUNCH_SLOTS_RUN_ID"
     fi
   fi
-  if [ "$RELAY_FOREGROUND_RESULT_RELAYED" = true ] && parallel_run_completes_on_relay "$RAPID_CROSSCHECK_MODE"; then
+  if [ "$RELAY_FOREGROUND_RESULT_RELAYED" = true ] && parallel_run_completes_on_relay "${RAPID_CROSSCHECK_MODE:-}"; then
     run_state_repo_publish_time "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RELAYED_FILE" || true
   fi
   relay_result_mark_received
