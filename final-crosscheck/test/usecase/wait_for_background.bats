@@ -51,10 +51,13 @@ assert_lines() {
 	place_run "$RUN" blue green ""
 	place_run 20260830T113100-JOB002-00000002 green blue 9
 	place_run 20260830T113200-JOB003-00000003 blue green 0
-	place_run 20260829T205959-JOB004-00000004 blue green 9
+	# 対象は過去 7 日以内に始まった実行
+	place_run 20260823T205959-JOB004-00000004 blue green 9
+	place_run 20260823T210000-JOB006-00000006 blue green 9
 	mkdir -p "$VAR/facade/20260830T113300-JOB005-00000005/blue"
 	wait_for_background "$VAR"
-	assert_lines "warn: background is not succeeded run_id=$RUN role=green result=running" \
+	assert_lines "warn: background is not succeeded run_id=20260823T210000-JOB006-00000006 role=green result=failed" \
+		"warn: background is not succeeded run_id=$RUN role=green result=running" \
 		"warn: background is not succeeded run_id=20260830T113100-JOB002-00000002 role=blue result=failed"
 }
 

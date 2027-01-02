@@ -28,7 +28,7 @@ conventions:
       condition: "引数不足・不正な値・未知のオプション、feature flag / ジョブマップ / 比較ツール起動コマンド設定の検証 NG、非対話で --yes なし、環境変数・設定ファイルの未設定、読んだ設定ファイルの入力の守備範囲の違反(config_input_rules。env の invalid line・同じキーの重複を含む。設定ファイルを読む全コマンドに共通で、各コマンドの exit_codes の condition に列挙が無くても終了コード 2 とする。runner は exitcode.txt=2)"
     - code: 3
       class: "業務エラー"
-      condition: "事前検証 NG(rerun)、中止不可(abort)、停止確認 no、参照系で対象が存在しない、hang-detector.sh が新たに知らせる異常が検証側(warning)だけで BACKGROUND_ALERT_EXIT_CODE=3 を設定したとき(警告終了。確報の比較 NG=3 と同じくジョブステータスが警告終了になる値。shared_rules.hang_alert)、RAPID_CROSSCHECK_MODE=off で管理 DB が無い(依頼レコード・系譜・集計を管理 DB にしか持たないコマンド。abort-blue / abort-green と background-rerun --role blue|green は off でも成果物ファイルだけで成立するため該当しない)"
+      condition: "事前検証 NG(rerun)、中止不可(abort)、停止確認 no、参照系で対象が存在しない、hang-detector.sh が新たに知らせる異常が検証側(warning)だけのとき(既定。BACKGROUND_ALERT_EXIT_CODE=0 なら 0。警告終了。確報の比較 NG=3 と同じくジョブステータスが警告終了になる値。shared_rules.hang_alert)、RAPID_CROSSCHECK_MODE=off で管理 DB が無い(依頼レコード・系譜・集計を管理 DB にしか持たないコマンド。abort-blue / abort-green と background-rerun --role blue|green は off でも成果物ファイルだけで成立するため該当しない)"
     - code: 6
       class: "実行エラー"
       condition: "SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み失敗・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(facade.sh。exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)、内部エラー。hang-detector.sh が background 実行エラー・速報クロスチェック異常(error)を新たに知らせた場合も 6(失敗。shared_rules.hang_alert)"
@@ -37,7 +37,7 @@ conventions:
     - "1 は使わない。予期しない終了(set -euo pipefail による 1 など)は、各コマンドの終了の処理(EXIT の trap)で 6 に変え、実行ログに ERROR を残す。コマンド自身が KILL で消えたときの 137 は OS が決める値で、relay-gate では変えられない(facade.sh が消えたときは、入口の relay-gate.sh が本番の終わりを待って本当の終了コードを返す。137 が呼び出し元に見えるのは、relay-gate.sh 自身が KILL で消えたときだけ)"
     - "中継系(facade.sh foreground 中継 / final-crosscheck-runner.sh 確報中継)は、業務処理・比較ツールの保存済み exitcode をそのまま返し、4 分類を適用しない。facade.sh は、foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)ときは 6 を返す"
     - "worker(rapid-crosscheck-worker.sh / final-crosscheck-worker.sh)は比較ツールの終了コードを依頼レコードに保存するだけで、worker 自身の終了コードには反映しない"
-    - "hang-detector.sh は終了コードそのものが運用者への通知になる: 0 = 新たな異常なし、または検証側の異常だけ(既定)、3 = 検証側の異常だけで BACKGROUND_ALERT_EXIT_CODE=3(警告終了)、6 = 本番に関わる異常を新たに知らせた、または hang-detector 自身の実行エラー(通知済みの印の不正を含む)。同じ回に複数あれば 6 > 3 > 0。2 は走査前の入力・設定エラー(shared_rules.hang_alert / commands の hang-detector.sh)"
+    - "hang-detector.sh は終了コードそのものが運用者への通知になる: 0 = 新たな異常なし(BACKGROUND_ALERT_EXIT_CODE=0 なら検証側の異常だけの回も)、3 = 検証側の異常だけ(既定。警告終了)、6 = 本番に関わる異常を新たに知らせた、または hang-detector 自身の実行エラー(通知済みの印の不正を含む)。同じ回に複数あれば 6 > 3 > 0。2 は走査前の入力・設定エラー(shared_rules.hang_alert / commands の hang-detector.sh)"
   output_format:
     stdout: "plain。1 行 1 事実。`key=value`(値に空白を含まない)または `key: value`(値に空白・パスを含む)。キーは snake_case。出力順はコマンドごとに固定(各 commands[].stdout に記載)。末尾は改行。成功時に出力が無ければ 0 行"
     tsv: "複数行の参照系は TSV(タブ区切り、1 行目ヘッダー、列名 snake_case、列数 8 以内)。値にタブ・改行を含めない(control_chars の可視表記 `\\t` / `\\n` へ置き換える。旧規則の『半角空白へ置換』は使わない)。列定義は _cross-cutting/ux-ui/data-visualization.md を正とする"
@@ -175,9 +175,9 @@ shared_rules:
     comparison_skipped: "管理 DB への登録に失敗したら、<run_dir>/comparison-skipped.txt に `reason=management-db` を書く(その回は比較しない)。検証側の設定の不備のうち、起動する background が無いものは、実行ログだけに残す"
   background_order:
     summary: "background は、本番の実績と同じ順番で動かす。並行で動かしてよいかはジョブスケジューラの定義にしかなく relay-gate には渡らないため、foreground が実際に動いた前後関係を使う。待つのは検証の受け持ち(facade.sh --only background)で、runner IF は変わらない。foreground は待たせない。判定は成果物の置き場の記録だけで行い、管理 DB が止まっていても働く。job-runtime.env の BACKGROUND_ORDER=off では、この節のすべてを行わない"
-    targets: "待つ対象は、次をすべて満たす run の同じ role の background。(a) run_id の時刻部が過去 24 時間以内。(b) running.lock の 1 行目(foreground の role)が自分の run と同じ(運用モードを切り替える前の run は、検証側の実装が違うため待たない)。(c) foreground に started-at.txt があり、foreground の exitcode.txt(無ければ aborted.txt)の更新日時が、自分の foreground の started-at.txt の更新日時より新しくない。更新日時が同じなら、run_id が小さいほうだけを前とする。(d) 検証側の role のディレクトリがある。foreground どうしが重なっていた run は待たない。対象は、自分の foreground が始まった後に 1 回だけ決める(24 時間は仮置き)"
+    targets: "待つ対象は、次をすべて満たす run の同じ role の background。(a) run_id の時刻部が過去 7 日以内。(b) running.lock の 1 行目(foreground の role)が自分の run と同じ(運用モードを切り替える前の run は、検証側の実装が違うため待たない)。(c) foreground に started-at.txt があり、foreground の exitcode.txt(無ければ aborted.txt)の更新日時が、自分の foreground の started-at.txt の更新日時より新しくない。更新日時が同じなら、run_id が小さいほうだけを前とする。(d) 検証側の role のディレクトリがある。foreground どうしが重なっていた run は待たない。対象は、自分の foreground が始まった後に 1 回だけ決める"
     results: "前の background の結果は次のどれか。succeeded(exitcode.txt が 0 で outcome.txt が無い)/ failed(exitcode.txt がそれ以外)/ aborted(aborted.txt がある)/ skipped(skipped.txt がある)/ running(started-at.txt か waiting.txt がある)/ not-started(どれも無いまま、role のディレクトリの更新から FOREGROUND_START_LIMIT_SEC + 300 秒を過ぎた。それまでは running)。rerun-run-id.txt があれば最後のリランまでたどり、最後のリランが running なら running、元の実行かリランのどれかが succeeded なら succeeded とする"
-    wait: "running の相手がある間、1 秒ごとに確かめて待つ。上限は job-runtime.env の BACKGROUND_WAIT_LIMIT_SEC(既定 3600。仮置き)で、待ち始めてから数える。上限を過ぎても running の相手は timeout とする"
+    wait: "running の相手がある間、1 秒ごとに確かめて待つ。上限は job-runtime.env の BACKGROUND_WAIT_LIMIT_SEC(既定 604800 = 7 日)で、待ち始めてから数える。上限を過ぎても running の相手は timeout とする"
     not_succeeded: "前の background がどの結果でも(timeout を含む)起動し、成功しなかった相手を predecessors.txt に残す。前の失敗を理由に起動をやめることはない"
     records: "waiting.txt: 待ち始めたときに書く。1 行目 `limit_sec=<秒>`、2 行目から待っている相手を 1 行ずつ `run_id=<run_id>`。待ち終えても消さない。predecessors.txt: 待ち終えたときに、成功しなかった相手だけを 1 行ずつ `run_id=<run_id> result=<failed|aborted|skipped|not-started|timeout>`(run_id の昇順)で書く。全員が成功していれば書かない。実行ログは、待ち始めに INFO `background waiting role=<role> predecessors=<件数> limit_sec=<秒>`、成功しなかった相手がいて起動するときに WARN `background starts although predecessors are not succeeded role=<role> predecessors=<件数>`"
     rerun: "background-rerun.sh で作った run は待たない。前の background の失敗でやり直すときは、前のジョブから順に 1 つずつ終わりを待ってリランする(順番は運用者が決める)"
@@ -221,7 +221,7 @@ shared_rules:
       - exit_code: 3
         request_status: "FAILED"
         final_runner_relay: 3
-        rapid_notification: "hang-detector が alert 行(kind=rapid-crosscheck-error、level=warning)を出し、異常の一覧に残す(終了コードは既定 0)"
+        rapid_notification: "hang-detector が alert 行(kind=rapid-crosscheck-error、level=warning)を出し、異常の一覧に残す(終了コードは既定 3)"
       - exit_code: 6
         request_status: "FAILED"
         final_runner_relay: 6
@@ -249,7 +249,7 @@ shared_rules:
       FINAL_LEASE_MINUTES: 10
       FINAL_WORKER_POLL_INTERVAL_SEC: 30
       FINAL_POLL_INTERVAL_SEC: 60
-      FINAL_POLL_LIMIT_SEC: 28800
+      FINAL_POLL_LIMIT_SEC: 604800
     claim_rule: "status=REQUESTED を requested_at 昇順で 1 件、条件付き UPDATE(更新件数 1 のみ成功)で CLAIMED(worker_id, lease_until=now+lease)にする。lease 失効かつ未開始(started_at NULL)の CLAIMED は REQUESTED に戻す。RUNNING は戻さない"
     confidence: "low(既定値 600 / 30 秒は仮採用。出所(速報クロスチェック設定)は RDRA 確定)"
   artifact_root_entries:
@@ -290,7 +290,7 @@ shared_rules:
     order: "alert 行は run_id 昇順 → role(blue, green, rapid-crosscheck)の順に 1 件 1 行。対象ごとに出す行(通知済みの印の不正の error 行、alert 行、--verbose の info: alert skipped 行、保存失敗の error 行)はすべてこの対象の順に出し(監視記録の保存失敗の warn 行だけは、管理 DB の遅れで知らせるのを遅らせないように、すべての対象を知らせて通知コマンドを起動し終えたあとで、同じ順に出す)、1 つの対象の中では『`error: notified mark invalid ...` → `alert: ...` または `info: alert skipped ...` → `error: notified mark save failed ...` / `warn: monitor record save failed ...`』の順とする。run_id の昇順はバイト順(LC_ALL=C の比較)。走査中の warn 行(execution-spec missing / invalid、started-at is invalid)と --verbose の info: judged 行は、対象ごとの行より前に出す。`error: artifact root is not readable path: ...`(成果物ルートの facade/ を列挙できない)は走査の最初に出し、対象ごとの行より前になる。走査した回の stderr 全体の順は『hang-detector.env の未知キーの warn 行(unknown_key_warn。走査を始めるときに出す)→ `error: artifact root is not readable ...` → 走査中の warn 行 → --verbose の info: judged 行 → 対象ごとの行』とする(未知キーの warn 行はどの alert 行・対象ごとの行よりも前)"
     unknown_key_warn: "hang-detector.env のキー表(HANG_DB_CONN_REF / RAPID_HANG_DETECT_LIMIT_MINUTES / HANG_SCAN_WINDOW_HOURS / NOTIFY_COMMAND / BACKGROUND_ALERT_EXIT_CODE)に無いキーは、`warn: unknown key key=<KEY> path: <hang-detector.env のパス>` を出して続ける(終了コードに影響しない)。出す時点は走査を始めるとき: RAPID_CROSSCHECK_MODE が off 以外は管理 DB への接続と SELECT を試したあと(成否によらない)、off は印の置き場の検査(notified_mark.directory_unreadable)が通ったあと(facade/ を列挙する前)。キー表に無いキーごとに 1 行、ファイル内の出現順(物理行番号の昇順)に出す(同じキーの重複は config_input_rules.env_files で設定エラーになるため、1 つのキーは 1 行だけ)。stderr のどの行より前かは order のとおり。次の回は出さない: 走査前の入力・設定エラー(終了コード 2。commands の hang-detector.sh の走査前の検査の (a)〜(e) のどこで止まっても)、印の置き場を読めない回(notified_mark.directory_unreadable。error 1 行だけ)。こうして、どの入力・状態の組み合わせでも標準エラーの行数と内容を 1 つに決める(2026-11-05 利用者承認)"
     scope: "その回の見回りで新たに知らせる異常だけを出す。通知済みの異常は出さない(renotification)"
-    exit_code: "alert 行 0 件 = 0、すべて level=warning = BACKGROUND_ALERT_EXIT_CODE(既定 0。3 も選べる)、level=error が 1 件以上 = 6(失敗)。hang-detector 自身の実行エラー(成果物ルートを読めない、印の保存失敗、通知済みの印の不正)も 6。管理 DB に接続・SELECT できないこと、監視記録の保存失敗は検証側の異常(warning)として扱う。優先順位 6 > 3 > 0(commands の hang-detector.sh)"
+    exit_code: "alert 行 0 件 = 0、すべて level=warning = BACKGROUND_ALERT_EXIT_CODE(既定 3。0 も選べる)、level=error が 1 件以上 = 6(失敗)。hang-detector 自身の実行エラー(成果物ルートを読めない、印の保存失敗、通知済みの印の不正)も 6。管理 DB に接続・SELECT できないこと、監視記録の保存失敗は検証側の異常(warning)として扱う。優先順位 6 > 3 > 0(commands の hang-detector.sh)"
     renotification: "判定結果を state_codes.hang_judgement_to_monitor_status で写した値 S と現在の通知済み状態 C を比べ、S が HANG_SUSPECTED_NOTIFIED / EXEC_ERROR_NOTIFIED / COMPARE_ERROR_NOTIFIED のいずれかで、S ≠ C かつ C が終端(EXEC_ERROR_NOTIFIED / COMPARE_ERROR_NOTIFIED / COMPLETED / NOT_MONITORED)でないときだけ alert 行を出す。C は RAPID_CROSSCHECK_MODE によらず通知済みの印の内容(印が無ければ MONITORING。印が不正・読めないときの扱いは notified_mark.invalid)。この規則は経過時間と終了状態の判定(kind が hang-suspected / background-exec-error / rapid-crosscheck-error)に使う。ほかの kind は notified_mark.kind_marks に従い、印が無いときだけ知らせる。alert 行を出したあとで印と監視記録を保存し、印の保存に失敗した異常は通知済みにならないため次回も知らせる(知らせ漏れより重複を選ぶ)。管理 DB に接続できない回の扱いは db_unavailable"
     db_unavailable: "RAPID_CROSSCHECK_MODE が off 以外のとき、hang-detector.sh は走査前の設定の検査を通ったあと、成果物ルートを走査する前に管理 DB に接続し、走査に使う行((a) monitor_records、(b) 未終端・未判定の rapid_crosscheck_requests、(c) 比較の抜けを調べる run_id について、状態によらず rapid_crosscheck_requests の行があるか)を SELECT する。接続に失敗した回は `error: management db connection failed conn_ref=...`、SELECT に失敗した回は `error: management db query failed conn_ref=...` の 1 行を実行ログに残し(この確認の上限は 30 秒)、kind=management-db-unavailable の alert 行を障害ごとに 1 回だけ出して、成果物の走査・判定・alert 行の出力・印の保存を続ける。現在の通知済み状態 C は印から読むので、障害が続いても通知済みの異常を繰り返し知らせない(方針資料『通知済みの異常は、次回以降の監視で再び通知しません』)。速報比較依頼と比較の抜けはその回は判定せず、監視記録の保存は次に接続できた回に行う。走査の途中(SELECT のあと)の監視記録の UPSERT 失敗は、対象ごとの `warn: monitor record save failed ...` とし、終了コードに影響させず、次に接続できた回に保存する。RAPID_CROSSCHECK_MODE=off では管理 DB に接続しないためこの規則は無い"
     notified_mark:
@@ -900,7 +900,7 @@ commands:
       - code: 6
         meaning: "実行エラー(中継に至る前、または中継不能)"
         condition: "管理 DB 接続・INSERT・SELECT 失敗、polling 上限 FINAL_POLL_LIMIT_SEC 超過(依頼は変更しない)、exit_code が NULL(ABORTED で比較未完了)、exit_code が 0〜255 の範囲外"
-    background_wait: "依頼を登録する前に、動いている検証側(background)が終わるのを待つ。対象は、起動した時点で foreground の started-at.txt があり、run_id の時刻部が過去 24 時間以内で、検証側の role のディレクトリがある run(BACKGROUND_ORDER によらない)。結果の読み方は shared_rules.background_order.results と同じ(始まらないと判断するまでの時間は 600 秒の固定値)。上限は final-crosscheck.env の FINAL_WAIT_BACKGROUND_LIMIT_SEC(既定 3600。仮置き)。0 なら待たず、調べもしない。上限を過ぎても依頼を登録して比較し、成功していない検証側を 1 件 1 行で、比較ツールの stderr を中継する直前に標準エラーへ出す: `warn: background is not succeeded run_id=<run_id> role=<blue|green> result=<running|failed|aborted|skipped|not-started>`(run_id の昇順。実行ログにも WARN)。比較ツールの終了コードは変えない。成果物の置き場 $RELAY_GATE_ARTIFACT_ROOT/facade を読めない構成では待たず、`warn: background is not checked; artifact dir is not readable path: ...` を同じ場所に出して比較する"
+    background_wait: "依頼を登録する前に、動いている検証側(background)が終わるのを待つ。対象は、起動した時点で foreground の started-at.txt があり、run_id の時刻部が過去 7 日以内で、検証側の role のディレクトリがある run(BACKGROUND_ORDER によらない)。結果の読み方は shared_rules.background_order.results と同じ(始まらないと判断するまでの時間は 600 秒の固定値)。上限は final-crosscheck.env の FINAL_WAIT_BACKGROUND_LIMIT_SEC(既定 604800 = 7 日)。0 なら待たず、調べもしない。上限を過ぎても依頼を登録して比較し、成功していない検証側を 1 件 1 行で、比較ツールの stderr を中継する直前に標準エラーへ出す: `warn: background is not succeeded run_id=<run_id> role=<blue|green> result=<running|failed|aborted|skipped|not-started>`(run_id の昇順。実行ログにも WARN)。比較ツールの終了コードは変えない。成果物の置き場 $RELAY_GATE_ARTIFACT_ROOT/facade を読めない構成では待たず、`warn: background is not checked; artifact dir is not readable path: ...` を同じ場所に出して比較する"
     idempotency: "起動のたびに新しい final_crosscheck_id で依頼を 1 件登録する(引数なしで起動され、複数回起動すれば依頼は複数件)。polling 中は状態を UPDATE しない。再実行はジョブスケジューラの正規ジョブで行う"
 
   - name: "final-crosscheck-worker.sh"
@@ -996,14 +996,14 @@ commands:
       対象ごとの error 行(印の不正・保存失敗)は 1 対象 1 行で複数出してよい(conventions.output_format.stderr の例外)。行の並び順は shared_rules.hang_alert.order(未知キーの warn 行 → `error: artifact root is not readable` → 走査の warn 行 → --verbose の info: judged 行 → 対象ごとの行を run_id 昇順 → role の blue, green, rapid-crosscheck 順。1 対象の中は 印の不正 → alert / info: alert skipped → 保存失敗)
     exit_codes:
       - code: 0
-        meaning: "その回の見回りで新たに知らせる異常が無く、走査・判定・記録がすべて成功した(通知済みの異常だけが残っている場合も 0)"
-        condition: "alert 行 0 件かつ実行エラー 0 件"
+        meaning: "その回の見回りで新たに知らせる異常が無く、走査・判定・記録がすべて成功した(通知済みの異常だけが残っている場合も 0。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは、検証側(level=warning)だけの回も 0)"
+        condition: "alert 行 0 件(BACKGROUND_ALERT_EXIT_CODE=0 のときは、level=warning だけも)かつ実行エラー 0 件"
       - code: 2
         meaning: "入力・設定検証エラー(走査前に検出。何も走査しない)"
         condition: "未知のオプション・余分な引数、hang-detector.env 不在・読み取り不可、読んだ設定ファイルの入力の守備範囲の違反、feature-flag.env が無い・読めない・RAPID_CROSSCHECK_MODE が無い・空・列挙外、RAPID_CROSSCHECK_MODE が off 以外で HANG_DB_CONN_REF 欠落・空、RAPID_HANG_DETECT_LIMIT_MINUTES / HANG_SCAN_WINDOW_HOURS の値が正の整数でない、RELAY_GATE_ARTIFACT_ROOT が無い(存在確認の失敗・ディレクトリでないを含む)"
       - code: 3
-        meaning: "警告終了。BACKGROUND_ALERT_EXIT_CODE=3 を設定したときだけ返す。新たに知らせる異常が検証側(level=warning)だけ(確報の比較 NG=3 と同じく、ジョブステータスが警告終了になる値)"
-        condition: "BACKGROUND_ALERT_EXIT_CODE=3 で、alert 行が 1 件以上ですべて level=warning、かつ実行エラー 0 件"
+        meaning: "警告終了(既定)。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは返さず 0 になる。新たに知らせる異常が検証側(level=warning)だけ(確報の比較 NG=3 と同じく、ジョブステータスが警告終了になる値)"
+        condition: "BACKGROUND_ALERT_EXIT_CODE が 3(既定)で、alert 行が 1 件以上ですべて level=warning、かつ実行エラー 0 件"
       - code: 6
         meaning: "失敗。本番に関わる異常(level=error)を新たに 1 件以上知らせた、または hang-detector 自身の実行エラーがあった(他の対象の判定・通知は続けたうえで 6)"
         condition: "level=error の alert 行が 1 件以上、または成果物ルート読み取り失敗、最後に見回った日時を書けない(`error: last run save failed path: ...`)、通知済みの印の不正(規定の値でない・読めない)1 件以上、印の置き場を読めない(error 1 行だけで終える)、通知済みの印の保存失敗 1 件以上。ハング疑いとエラーを同じ回に見つけた場合も 6(優先順位 6 > 3 > 0)"
@@ -1747,7 +1747,7 @@ config_files:
       - name: "BACKGROUND_WAIT_LIMIT_SEC"
         type: "integer"
         required: false
-        description: "background が前の実行の検証側を待つ上限の秒数。既定 3600(仮置き)"
+        description: "background が前の実行の検証側を待つ上限の秒数。既定 604800(7 日)"
   - file: "feature-flag.env"
     path: "$RELAY_GATE_CONFIG_DIR/feature-flag.env"
     format: "env(KEY=VALUE、1 行 1 キー。コメント行可(前後の空白を除いて `#` で始まる行。定義は config_input_rules(env_files))。入力の守備範囲は config_input_rules(env_files))"
@@ -1957,7 +1957,7 @@ config_files:
     owner: "基盤適用設計者(設定所有区分: ハング検知定期ジョブ設定。RDRA 情報「ハング検知定期ジョブ設定」)"
     defined_in_uc: "実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する / ハング疑い・実行エラー・比較異常を通知する"
     readers: ["hang-detector.sh"]
-    note: "異常はハング検知ジョブ自身の終了コードと標準エラーの alert 行で知らせる。任意の NOTIFY_COMMAND(1 行の起動コマンド)と BACKGROUND_ALERT_EXIT_CODE(0 または 3。既定 0)を持つ。通知の宛先・件名の項目は持たない(SPEC-008-06)。中身の検査(キーの許可・必須の判定・値の形・行の形)は hang-detector.sh が起動時の走査前の検査で行う(commands の hang-detector.sh。validate-config.sh に hang-detector.env の検証種別は無い)。構築手順の配置時の検査はファイルがあることの確認だけで、中身の検査はこの契約に任せる(インフラ設計)。未知のキーは `warn: unknown key key=<KEY> path: ...`(継続。出す時点・順・出さない回は shared_rules.hang_alert.unknown_key_warn)"
+    note: "異常はハング検知ジョブ自身の終了コードと標準エラーの alert 行で知らせる。任意の NOTIFY_COMMAND(1 行の起動コマンド)と BACKGROUND_ALERT_EXIT_CODE(0 または 3。既定 3)を持つ。通知の宛先・件名の項目は持たない(SPEC-008-06)。中身の検査(キーの許可・必須の判定・値の形・行の形)は hang-detector.sh が起動時の走査前の検査で行う(commands の hang-detector.sh。validate-config.sh に hang-detector.env の検証種別は無い)。構築手順の配置時の検査はファイルがあることの確認だけで、中身の検査はこの契約に任せる(インフラ設計)。未知のキーは `warn: unknown key key=<KEY> path: ...`(継続。出す時点・順・出さない回は shared_rules.hang_alert.unknown_key_warn)"
     keys:
       - name: "HANG_DB_CONN_REF"
         type: "string"
@@ -1971,8 +1971,8 @@ config_files:
       - name: "HANG_SCAN_WINDOW_HOURS"
         type: "integer(>=1)"
         required: false
-        default: 72
-        description: "started-at.txt がこの時間より古い run は走査しない(通知済みの印の中身が HANG_SUSPECTED_NOTIFIED の run と、途中で消えた・結果不明・停止未確認を一度知らせて追いかけ終えていない run は、窓外でも走査する(shared_rules.hang_alert.notified_mark.scan_window)。運用チューニング値)。キーがあれば値は正の整数 `^[1-9][0-9]{0,8}$`。違反は hang-detector.sh の走査前の設定エラー `error: invalid value key=HANG_SCAN_WINDOW_HOURS value=... path: ...` + `hint: use a positive integer`(2)"
+        default: 192
+        description: "started-at.txt がこの時間より古い run は走査しない。既定の 192(8 日)は、background が前の実行を待つ上限(job-runtime.env の BACKGROUND_WAIT_LIMIT_SEC。既定 7 日)に余裕を足した値で、上限まで待つ background が途中で消えても verification-not-started を知らせられるようにする。BACKGROUND_WAIT_LIMIT_SEC を延ばすときは、この値も延ばす(通知済みの印の中身が HANG_SUSPECTED_NOTIFIED の run と、途中で消えた・結果不明・停止未確認を一度知らせて追いかけ終えていない run は、窓外でも走査する(shared_rules.hang_alert.notified_mark.scan_window)。運用チューニング値)。キーがあれば値は正の整数 `^[1-9][0-9]{0,8}$`。違反は hang-detector.sh の走査前の設定エラー `error: invalid value key=HANG_SCAN_WINDOW_HOURS value=... path: ...` + `hint: use a positive integer`(2)"
       - name: "NOTIFY_COMMAND"
         type: "string"
         required: false
@@ -2013,13 +2013,13 @@ config_files:
       - name: "FINAL_POLL_LIMIT_SEC"
         type: "integer(>=1)"
         required: false
-        default: 28800
-        description: "runner の polling 上限(秒。超過で終了コード 6、依頼は変更しない)。NFR B.2.2.1。キーがあれば値は正の整数 `^[1-9][0-9]{0,8}$`。違反はこのキーを使う読み手の起動時の設定エラー `error: invalid value key=FINAL_POLL_LIMIT_SEC value=... path: ...` + `hint: use a positive integer`(2)。このキーを使わない読み手は値を検査しない(config_files.final-crosscheck.env readers)"
+        default: 604800
+        description: "runner の polling 上限(秒。超過で終了コード 6、依頼は変更しない)。長時間の比較を途中で打ち切らないための値(7 日)で、NFR B.2.2.1 の目標時間とは別に決める。キーがあれば値は正の整数 `^[1-9][0-9]{0,8}$`。違反はこのキーを使う読み手の起動時の設定エラー `error: invalid value key=FINAL_POLL_LIMIT_SEC value=... path: ...` + `hint: use a positive integer`(2)。このキーを使わない読み手は値を検査しない(config_files.final-crosscheck.env readers)"
       - name: "FINAL_WAIT_BACKGROUND_LIMIT_SEC"
         type: "integer(>=0)"
         required: false
-        default: 3600
-        description: "runner が依頼を登録する前に、動いている検証側を待つ上限(秒。仮置き)。0 なら待たない。それ以外の値の違反は、FINAL_POLL_LIMIT_SEC と同じ文言の設定エラー(2)。FINAL_POLL_LIMIT_SEC には含めない(commands の final-crosscheck-runner.sh の background_wait)"
+        default: 604800
+        description: "runner が依頼を登録する前に、動いている検証側を待つ上限(秒。7 日)。0 なら待たない。それ以外の値の違反は、FINAL_POLL_LIMIT_SEC と同じ文言の設定エラー(2)。FINAL_POLL_LIMIT_SEC には含めない(commands の final-crosscheck-runner.sh の background_wait)"
       - name: "FINAL_LEASE_MINUTES"
         type: "integer(>=1)"
         required: false

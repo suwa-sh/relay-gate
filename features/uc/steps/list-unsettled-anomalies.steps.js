@@ -95,7 +95,7 @@ Then(literal('3 日後は exit_code が 0 の行があり、8 日後には無い
   assert.deepEqual(this.results.map((result) => result.rows.map((row) => [row.run_id, row.exit_code])), [[[RUN, '0']], [], [[RUN, '0']]]);
 });
 
-Given(literal('ハング検知ジョブが、ハング疑いだけを見つけて終了コード 0 で終わった'), function () {
+Given(literal('ハング検知ジョブが、ハング疑いだけを見つけて終了コード 3 で終わった'), function () {
   const scene = sceneOf(this);
   s.addRun(scene, RUN, { role: 'green', mode: 'background' });
   s.addMark(scene, `${RUN}.green`, 'HANG_SUSPECTED_NOTIFIED\n');

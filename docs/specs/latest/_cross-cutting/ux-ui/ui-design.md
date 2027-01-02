@@ -269,7 +269,7 @@ $ echo $?
 ```mermaid
 flowchart LR
   J[hang-detector.sh<br/>5 分ごとの定期ジョブ] -->|新たな異常なし| E0[終了コード 0]
-  J -->|検証側の異常だけ| E3[終了コード 0<br/>設定で 3 も選べる]
+  J -->|検証側の異常だけ| E3[終了コード 3<br/>設定で 0 も選べる]
   J -->|本番に関わる異常あり<br/>または自身の実行エラー| E6[終了コード 6<br/>失敗]
   J -->|1 件 1 行| ST[標準エラーの alert 行]
   E3 --> L[異常の一覧<br/>list-anomalies.sh]
@@ -284,7 +284,7 @@ flowchart LR
 | 終了コード | ジョブステータス | 条件 |
 |---|---|---|
 | `0` | 正常終了 | 新たに知らせる異常が無い(通知済みの異常だけが残っている場合も 0)、または検証側の異常(`level=warning`)だけ(既定) |
-| `3` | 警告終了 | 新たに知らせる異常が検証側(`level=warning`)だけで、`BACKGROUND_ALERT_EXIT_CODE=3`。確報の比較 NG=3 と同じ読み方 |
+| `3` | 警告終了 | 新たに知らせる異常が検証側(`level=warning`)だけで、`BACKGROUND_ALERT_EXIT_CODE` が 3(既定)。確報の比較 NG=3 と同じ読み方 |
 | `6` | 失敗 | 本番に関わる異常(`level=error`)を新たに 1 件以上知らせた、または hang-detector 自身の実行エラー(印の置き場を読めない、成果物ルート読み取り失敗、通知済みの印の保存失敗、通知済みの印の不正) |
 | `2` | 失敗 | 走査前の入力・設定エラー(何も走査しない) |
 
@@ -378,4 +378,4 @@ flowchart LR
 - ログ・監査との整合: stdout に出した状態値と実行ログ・管理レコードの状態値は同じ英字コードを使う。中止・リランは指示者と応答を実行ログに残す(NFR E.7.1.1)。監査の正本はジョブスケジューラであり、relay-gate のログは 3 ヶ月保管(NFR C.6.1.1)の障害調査・警告傾向確認用
 - 出力は `grep` / `cut -f` / `awk -F'\t'` で処理できる。JSON・YAML パーサや jq を要求しない(エアーギャップ・bash 単独)
 - 大量出力(worker の常駐ログなど)は stdout ではなく実行ログファイルへ出す。stdout は 1 回の起動で人が読める分量(数十行)に収める
-- 長時間処理(final runner の polling 最大 8 時間)は進捗を stdout / stderr に出さず、実行ログに `INFO polling final_crosscheck_id=... status=RUNNING elapsed_minutes=...` を poll 間隔ごとに残す(キー名は `cli-command-contract.yaml` `final-crosscheck-runner.sh.stderr` と同じ)
+- 長時間処理(final runner の polling 最大 7 日)は進捗を stdout / stderr に出さず、実行ログに `INFO polling final_crosscheck_id=... status=RUNNING elapsed_minutes=...` を poll 間隔ごとに残す(キー名は `cli-command-contract.yaml` `final-crosscheck-runner.sh.stderr` と同じ)

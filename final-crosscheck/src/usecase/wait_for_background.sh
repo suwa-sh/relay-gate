@@ -6,8 +6,8 @@
 # 待っているあいだは標準出力・標準エラーに何も出さない。管理 DB は使わない。
 # 依存: domain(visible_text / relay_gate_clock)、repository(background_progress / env_file)、gateway(execution_log)、usecase(command_config / final_config)
 
-WAIT_FOR_BACKGROUND_LIMIT_SEC=3600
-WAIT_FOR_BACKGROUND_WINDOW_SEC=86400
+WAIT_FOR_BACKGROUND_LIMIT_SEC=604800
+WAIT_FOR_BACKGROUND_WINDOW_SEC=604800
 # role のディレクトリができてから、何も始まらないと判断するまでの秒数(仮置き)
 WAIT_FOR_BACKGROUND_START_LIMIT_SEC=600
 WAIT_FOR_BACKGROUND_INTERVAL_SEC=1

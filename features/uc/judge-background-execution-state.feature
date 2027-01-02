@@ -10,7 +10,7 @@ Feature: background 実行の経過時間と終了状態を判定する
     When ジョブスケジューラが hang-detector.sh を起動する
     Then run_id=20260830T113000-JOB001-3f9a1c2e role=green の判定は HANG_SUSPECTED、elapsed_minutes=74、hang_detect_limit_minutes=60 である
     And 実行ログに "INFO judged run_id=20260830T113000-JOB001-3f9a1c2e role=green judgement=HANG_SUSPECTED elapsed_minutes=74 limit_minutes=60" が残る
-    And stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が 1 行出て、終了コード 0 で終了する
+    And stderr に "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が 1 行出て、終了コード 3 で終了する
 
   Scenario: 上限内は継続監視と判定する(SPEC-008-01)
     Given 同じ run の green/exitcode.txt が無く、monitor_records に該当行が無く、RELAY_GATE_NOW=2026-08-30T12:00:00Z である
@@ -21,7 +21,7 @@ Feature: background 実行の経過時間と終了状態を判定する
     Given 同じ run の green/exitcode.txt の中身が 1 で、monitor_records に該当行が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When hang-detector.sh を起動する
     Then 判定は EXEC_ERROR である
-    And stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が 1 行出て、終了コード 0 で終了する
+    And stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が 1 行出て、終了コード 3 で終了する
 
   Scenario: 0 終了は通知対象外(SPEC-008-01)
     Given 同じ run の green/exitcode.txt の中身が 0 で、monitor_records に該当行が無い
@@ -99,7 +99,7 @@ Feature: background 実行の経過時間と終了状態を判定する
     And RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When hang-detector.sh を起動する
     Then slot 実行の状態は FAILED と導出され、判定は EXEC_ERROR である
-    And stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、終了コード 0 で終了する
+    And stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、終了コード 3 で終了する
 
   Scenario: execution-spec.json が無い run は判定対象外にする
     Given facade/20260830T113000-JOB002-9a8b7c6d/green/started-at.txt があり execution-spec.json が無い
@@ -113,14 +113,14 @@ Feature: background 実行の経過時間と終了状態を判定する
     And RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When hang-detector.sh を起動する
     Then run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck の判定は COMPARE_ERROR である
-    And stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck job_id=JOB001 elapsed_minutes=65" が出て、終了コード 0 で終了する
+    And stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck job_id=JOB001 elapsed_minutes=65" が出て、終了コード 3 で終了する
 
   Scenario: ハング疑い通知後の速報比較依頼も再判定する(SPEC-008-02)
     Given RAPID_CROSSCHECK_MODE=background で monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck monitor_status=HANG_SUSPECTED_NOTIFIED の行がある
     And rapid_crosscheck_requests の該当行が status=FAILED exit_code=3 になっている
     When hang-detector.sh を起動する
     Then 該当依頼は走査対象に含まれ、role=rapid-crosscheck の判定は COMPARE_ERROR である
-    And 監視状態は比較異常通知済み(COMPARE_ERROR_NOTIFIED)へ遷移し、stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck" で始まる行が 1 行出て、終了コード 0 で終了する
+    And 監視状態は比較異常通知済み(COMPARE_ERROR_NOTIFIED)へ遷移し、stderr に "alert: level=warning kind=rapid-crosscheck-error run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck" で始まる行が 1 行出て、終了コード 3 で終了する
 
   Scenario: ハング疑い通知後に中止された速報比較依頼を終端する
     Given RAPID_CROSSCHECK_MODE=background で monitor_records に run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck monitor_status=HANG_SUSPECTED_NOTIFIED の行がある
@@ -152,7 +152,7 @@ Feature: background 実行の経過時間と終了状態を判定する
     And RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh --verbose` を起動する
     Then stderr の "alert:" で始まる行は、kind=management-db-unavailable と、JOB001 の green の kind=hang-suspected の 2 行で、どちらも level=warning である
-    And BACKGROUND_ALERT_EXIT_CODE が無いので終了コード 0 で終了する
+    And BACKGROUND_ALERT_EXIT_CODE が無いので終了コード 3 で終了する
     And 5 分後にもう一度起動すると、管理 DB が停止したままでも "alert:" で始まる行は出ない
 
   Scenario: 管理 DB に接続できない間に見つけた異常も一度だけ知らせる
@@ -160,7 +160,7 @@ Feature: background 実行の経過時間と終了状態を判定する
     And 20260830T113000-JOB001-3f9a1c2e の green と、20260830T114000-JOB002-5e6f7a8b の blue(started-at.txt が 2026-08-30T11:40:05Z、execution-spec.json に job_id=JOB002 slots.blue.mode=background slots.blue.hang_detect_limit_minutes=60)に exitcode.txt も aborted.txt も無い
     And RELAY_GATE_NOW=2026-08-30T12:45:00Z で、管理 DB に接続できない
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then stderr の "alert:" で始まる行は kind=management-db-unavailable と、JOB002 の blue の kind=hang-suspected の 2 行で(通知済みの green は知らせない)、終了コード 0 で終了する
+    Then stderr の "alert:" で始まる行は kind=management-db-unavailable と、JOB002 の blue の kind=hang-suspected の 2 行で(通知済みの green は知らせない)、終了コード 3 で終了する
     When 管理 DB が回復し、RELAY_GATE_NOW=2026-08-30T12:50:00Z で次の見回りの hang-detector.sh を起動する
     Then stderr に "alert:" で始まる行は出ず、終了コード 0 で終了する
     And monitor_records に JOB002 の blue の monitor_status=HANG_SUSPECTED_NOTIFIED の行が保存される
@@ -168,7 +168,7 @@ Feature: background 実行の経過時間と終了状態を判定する
   Scenario: 監視記録を読む SELECT に失敗した回も管理 DB の停止として知らせる
     Given RAPID_CROSSCHECK_MODE=background で管理 DB には接続できるが、monitor_records の SELECT が管理 DB のエラーで失敗する
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then stderr に kind=management-db-unavailable の "alert:" 行が 1 行出て、ファイルで分かる異常の判定は続き、終了コード 0 で終了する
+    Then stderr に kind=management-db-unavailable の "alert:" 行が 1 行出て、ファイルで分かる異常の判定は続き、終了コード 3 で終了する
 
   Scenario: started-at.txt の形式が不正
     Given green/started-at.txt の中身が "yesterday" である
@@ -180,7 +180,7 @@ Feature: background 実行の経過時間と終了状態を判定する
     And green/started-at.txt の中身が 2026-08-30T11:30:05Z、green/exitcode.txt の中身が "abc" で、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When hang-detector.sh を起動する
     Then 判定は EXEC_ERROR で、実行ログに "WARN invalid exitcode run_id=20260830T113000-JOB001-3f9a1c2e role=green value=abc" が残る
-    And stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、終了コード 0 で終了する
+    And stderr に "alert: level=warning kind=background-exec-error run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出て、終了コード 3 で終了する
 
   Scenario: 前の実行を待っている検証側は知らせない(SPEC-018-03)
     Given 次のジョブの検証側が、前の検証側の終わりを待っている

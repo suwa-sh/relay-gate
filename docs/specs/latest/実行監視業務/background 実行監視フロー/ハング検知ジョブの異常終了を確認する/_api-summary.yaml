@@ -15,9 +15,9 @@ x_cli_commands:
     stderr: "alert: level=<warning|error> kind=<receiver-lost|run-vanished|result-unknown|stop-unconfirmed|hang-suspected|background-exec-error|rapid-crosscheck-error|compare-missing|verification-not-started|management-db-unavailable> run_id=<run_id|-> role=<blue|green|rapid-crosscheck|-> job_id=<job_id|-> elapsed_minutes=<n|->(1 件 1 行)と error: 行。運用者は alert 行の run_id と role を対処コマンドの引数に使う"
     exit_codes:
       - code: 0
-        meaning: "新たな異常なし、または検証側の異常だけ(既定。検証側の異常は異常の一覧で確かめる)"
+        meaning: "新たな異常なし(BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは検証側の異常だけも)"
       - code: 3
-        meaning: "警告終了。BACKGROUND_ALERT_EXIT_CODE=3 を設定したときの検証側の異常だけ"
+        meaning: "警告終了。検証側の異常だけ(既定。異常の一覧で確かめる)"
       - code: 6
         meaning: "失敗。本番に関わる異常(error)、またはハング検知ジョブ自身の実行エラー"
       - code: 2

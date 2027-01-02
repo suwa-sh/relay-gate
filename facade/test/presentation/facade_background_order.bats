@@ -93,13 +93,13 @@ wait_file() {
 	[ ! -e "$GREEN/predecessors.txt" ]
 }
 
-@test "検証側の順番_本番が重なっていた実行と切り替え前の実行と24時間より前の実行の場合_待たないこと" {
+@test "検証側の順番_本番が重なっていた実行と切り替え前の実行と7日より前の実行の場合_待たないこと" {
 	local run
 	background "$PREV" 0
 	foreground 20260830T114500-OVERLAP-00000002 11:45 11:55 0
 	foreground 20260830T114600-RUNNING-00000003 11:46 ""
-	foreground 20260829T115959-OLD-00000004 11:30 11:40 0
-	for run in 20260830T114500-OVERLAP-00000002 20260830T114600-RUNNING-00000003 20260829T115959-OLD-00000004; do
+	foreground 20260823T115959-OLD-00000004 11:30 11:40 0
+	for run in 20260830T114500-OVERLAP-00000002 20260830T114600-RUNNING-00000003 20260823T115959-OLD-00000004; do
 		background "$run" ""
 	done
 	mkdir -p "$ROOT/20260830T113100-SWITCHED-00000005/blue"
@@ -109,6 +109,13 @@ wait_file() {
 	verify
 	[ "$(cat "$INVOKED")" = "$OWN" ]
 	[ ! -e "$GREEN/waiting.txt" ]
+}
+
+@test "検証側の順番_前の実行が7日前に始まっていた場合_待つこと" {
+	background "$PREV" 0
+	foreground 20260823T120000-LONG-00000002 11:30 11:40 0
+	background 20260823T120000-LONG-00000002 ""
+	start_waiting
 }
 
 @test "検証側の順番_記録の時刻が同じ場合_run_idが小さいほうだけを前とすること" {

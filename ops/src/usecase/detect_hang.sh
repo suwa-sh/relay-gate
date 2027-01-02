@@ -703,7 +703,7 @@ detect_hang_finish_scan() {
 }
 
 # 引数: artifact_root verbose(true|false)
-# 戻り値: 0 … 新たな異常が無い、または検証側だけ(BACKGROUND_ALERT_EXIT_CODE)/ 6 … 本番に関わる異常・見回り自身の失敗
+# 戻り値: 0 … 新たな異常が無い / BACKGROUND_ALERT_EXIT_CODE(既定 3)… 検証側の異常だけ / 6 … 本番に関わる異常・見回り自身の失敗
 detect_hang_run() {
   local LC_ALL=C root="$1" line index scanned=true
   DETECT_HANG_VERBOSE="$2"

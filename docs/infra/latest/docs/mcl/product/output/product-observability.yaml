@@ -91,7 +91,7 @@ dashboards:
 alerting:
   rules:
     - id: "alert-health-check"
-      condition: "hang-detector が長時間未完了run(exitcode.txt も aborted.txt も無く経過時間が hang_detect_limit_minutes 超過)を新たに検知(検証側の異常だけなら hang-detector は既定で正常終了し、異常の一覧に残す)。aborted.txt がある対象は中止済みとして終端し通知しない。通知済みの異常は再通知しない(RAPID_CROSSCHECK_MODE=off では成果物ルート配下の通知済みの印で判定)"
+      condition: "hang-detector が長時間未完了run(exitcode.txt も aborted.txt も無く経過時間が hang_detect_limit_minutes 超過)を新たに検知(検証側の異常だけなら hang-detector は既定で警告終了し、異常の一覧に残す)。aborted.txt がある対象は中止済みとして終端し通知しない。通知済みの異常は再通知しない(RAPID_CROSSCHECK_MODE=off では成果物ルート配下の通知済みの印で判定)"
       severity: "warning"
       channel: "異常の一覧(list-anomalies.sh)と標準エラーの 1 件 1 行。設定で、任意の通知コマンドと警告終了も選べる"
     - id: "alert-error-rate"

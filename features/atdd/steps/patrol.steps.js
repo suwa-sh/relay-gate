@@ -164,12 +164,12 @@ Given(literal('新たに見つけた異常がハング疑いだけである'), f
 
 function assertWarningsAreListed(world, kinds) {
   assertAlerts(world.scene, kinds);
-  assert.equal(world.scene.patrol.status, 0);
+  assert.equal(world.scene.patrol.status, 3);
   assert.ok(world.scene.patrol.alerts.every((line) => line.startsWith('alert: level=warning ')));
   assert.deepEqual(s.list(world.scene).rows.map((row) => row.kind).sort(), [...kinds].sort());
 }
 
-Then(literal('終了コード 0 で終わり、異常の一覧に残り、標準エラーにハング疑いの対象ごとに warning の行が 1 行ずつ出る'), function () {
+Then(literal('警告終了(終了コード 3)で終わり、異常の一覧に残り、標準エラーにハング疑いの対象ごとに warning の行が 1 行ずつ出る'), function () {
   assertWarningsAreListed(this, ['hang-suspected', 'hang-suspected']);
 });
 
@@ -178,7 +178,7 @@ Given(literal('background 実行エラーまたは速報クロスチェック異
   exitCode(this.scene, RUN2, 'blue', '2');
 });
 
-Then(literal('終了コード 0 で終わり、異常の一覧に残り、標準エラーに異常の対象ごとに warning の行が 1 行ずつ出る'), function () {
+Then(literal('警告終了(終了コード 3)で終わり、異常の一覧に残り、標準エラーに異常の対象ごとに warning の行が 1 行ずつ出る'), function () {
   assertWarningsAreListed(this, ['background-exec-error', 'background-exec-error']);
 });
 
@@ -256,7 +256,7 @@ Given(literal('異常を通知したが、その回の通知済みの印の保�
 
 Then(literal('同じ異常の行が再び標準エラーに出て、その段階に応じた終了コードで終わる'), function () {
   assertAlerts(this.scene, ['hang-suspected']);
-  assert.equal(this.scene.patrol.status, 0);
+  assert.equal(this.scene.patrol.status, 3);
 });
 
 Given(literal('background 異常を検知'), function () {

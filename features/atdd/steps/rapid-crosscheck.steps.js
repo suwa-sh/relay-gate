@@ -681,11 +681,11 @@ Given(literal('ハング疑いを通知した速報比較依頼がその後 FAIL
   p.putRequest(this.scene, RUN, 'FAILED', { exitCode: 3 });
 });
 
-Then(literal('監視状態は比較異常通知済みへ遷移し、その依頼の warning の行が標準エラーに出て、検証側の異常だけなら検知ジョブは終了コード 0 で終わる'), function () {
+Then(literal('監視状態は比較異常通知済みへ遷移し、その依頼の warning の行が標準エラーに出て、検証側の異常だけなら検知ジョブは警告終了(終了コード 3)で終わる'), function () {
   assert.equal(statusOf(this, 'rapid-crosscheck'), 'COMPARE_ERROR_NOTIFIED');
   assertAlerts(this.scene, ['rapid-crosscheck-error']);
   assert.match(this.scene.patrol.alerts[0], /^alert: level=warning /);
-  assert.equal(this.scene.patrol.status, 0);
+  assert.equal(this.scene.patrol.status, 3);
 });
 
 Given(literal('ハング疑いを通知した background slot がその後 ABORTED になった'), T, function () {

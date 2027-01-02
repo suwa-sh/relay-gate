@@ -2,7 +2,7 @@
 # presentation: hang-detector.sh [--verbose] [--help]。
 # 仕様: docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md、
 #       _cross-cutting/api/cli-command-contract.yaml commands[hang-detector.sh]
-# 終了コード: 0 新たな異常が無い(検証側だけの回は BACKGROUND_ALERT_EXIT_CODE)/ 2 入力・設定エラー / 6 本番に関わる異常・見回り自身の失敗
+# 終了コード: 0 新たな異常が無い / 2 入力・設定エラー / 3 検証側の異常だけ(BACKGROUND_ALERT_EXIT_CODE=0 なら 0)/ 6 本番に関わる異常・見回り自身の失敗
 # 標準出力には何も出さない。
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -66,9 +66,9 @@ options:
   --help       print this usage and exit 0
 
 exit codes:
-  0  no new anomaly (or only verification-side anomalies; see BACKGROUND_ALERT_EXIT_CODE)
+  0  no new anomaly (or only verification-side anomalies, when BACKGROUND_ALERT_EXIT_CODE=0)
   2  invalid arguments or configuration (nothing is scanned)
-  3  only verification-side anomalies, when BACKGROUND_ALERT_EXIT_CODE=3
+  3  only verification-side anomalies
   6  a new anomaly affects production, or the patrol itself failed
 USAGE
 }

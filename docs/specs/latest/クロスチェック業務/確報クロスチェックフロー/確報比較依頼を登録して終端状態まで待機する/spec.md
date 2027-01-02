@@ -81,7 +81,7 @@ sequenceDiagram
     P-->>Sched: stderr error: management db connection failed ... / error: management db query failed ..., 終了コード 6
   end
   U->>LOG: INFO request registered final_crosscheck_id=... status=REQUESTED
-  loop 60 秒ごと(FINAL_POLL_INTERVAL_SEC)、上限 8 時間(FINAL_POLL_LIMIT_SEC)
+  loop 60 秒ごと(FINAL_POLL_INTERVAL_SEC)、上限 7 日(FINAL_POLL_LIMIT_SEC)
     U->>R: 依頼の status を取得
     R->>G: SELECT status(polling 中は status のみ。保存済み 3 値の SELECT は終端到達後に中継 UC が 1 回だけ行う)
     G->>DB: SQL
@@ -117,7 +117,7 @@ sequenceDiagram
 | 速報と確報のモデル分離 | `final_crosscheck_requests` のみを読み書きし、`rapid_runs` / `rapid_crosscheck_requests` / `parallel_runs` に SELECT / INSERT / UPDATE を発行しない | tier-final-crosscheck | `FinalCrosscheckRequestRepository` | 速報側テーブルを変更しない |
 | 確報クロスチェック非起動 | feature flag(`BLUE_MODE` / `GREEN_MODE` / `RAPID_CROSSCHECK_MODE`)を読まない。facade からは起動されない | tier-final-crosscheck | `final-crosscheck-runner.sh`(feature flag ファイルを open しない) | feature flag を読まずに起動する |
 | 依頼状態遷移規則 | runner は REQUESTED で作成するだけで、以降の遷移(CLAIMED / RUNNING / 終端)は worker と abort-final-crosscheck が行う。polling 中に status を UPDATE しない | tier-final-crosscheck | `wait_until_terminal` | polling 上限超過で終了コード 6 になり依頼は変更されない |
-| 動いている検証側の待機 | 依頼を登録する前に、起動した時点で動いている検証側が終わるのを FINAL_WAIT_BACKGROUND_LIMIT_SEC(既定 3600)まで待つ。0 なら待たない。対象・上限後の扱い・warn の文言は CLI 契約 commands の final-crosscheck-runner.sh の `background_wait` が正本 | tier-final-crosscheck | usecase `wait_for_background` | 動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04) / 成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04) |
+| 動いている検証側の待機 | 依頼を登録する前に、起動した時点で動いている検証側が終わるのを FINAL_WAIT_BACKGROUND_LIMIT_SEC(既定 604800)まで待つ。0 なら待たない。対象・上限後の扱い・warn の文言は CLI 契約 commands の final-crosscheck-runner.sh の `background_wait` が正本 | tier-final-crosscheck | usecase `wait_for_background` | 動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04) / 成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04) |
 
 ## 計算ルール一覧
 
@@ -125,7 +125,7 @@ sequenceDiagram
 |--------|---------|---------------|---------|----------|
 | final_crosscheck_id 発行 | 起動時刻(ホストのローカルタイムゾーン)、8 桁 hex 乱数 | `{ローカル yyyymmddThhmmss}-final-{8 桁 hex}`(例 `20260830T210000-final-7b2c9e1f`。run_id と同じ規則で、時刻部はプロセスの `TZ` に従うローカル時刻でタイムゾーン指示子を付けない。管理 DB のシーケンスに依存しない。BDD の例示値は `TZ=UTC` を前提にし、RELAY_GATE_NOW 設定時はその値をローカルタイムゾーンへ変換した時刻部になる) | 確報比較依頼.final_crosscheck_id | tier-final-crosscheck |
 | 終端判定 | 確報比較依頼.status | status ∈ {SUCCEEDED, FAILED, ABORTED} なら true | 待機終了フラグ | tier-final-crosscheck |
-| polling 上限判定 | 登録時刻、現在時刻、FINAL_POLL_LIMIT_SEC(既定 28800) | now - requested_at > FINAL_POLL_LIMIT_SEC なら上限超過 | 終了コード 6 | tier-final-crosscheck |
+| polling 上限判定 | 登録時刻、現在時刻、FINAL_POLL_LIMIT_SEC(既定 604800) | now - requested_at > FINAL_POLL_LIMIT_SEC なら上限超過 | 終了コード 6 | tier-final-crosscheck |
 | polling 経過時間 | requested_at、現在時刻 | floor((now - requested_at) / 60) を `elapsed_minutes` として実行ログに残す | 実行ログ | tier-final-crosscheck |
 
 ## 状態遷移一覧
@@ -173,7 +173,7 @@ sequenceDiagram
 Feature: 確報比較依頼を登録して終端状態まで待機する
 
   Scenario: 引数なしで確報依頼を登録して SUCCEEDED まで待機する(SPEC-006-01)
-    Given final-crosscheck.env に FINAL_POLL_INTERVAL_SEC=1 FINAL_POLL_LIMIT_SEC=30 が設定されている(既定は 60 秒 / 28800 秒。テストは間隔を 1 秒に落として所要時間を抑える)
+    Given final-crosscheck.env に FINAL_POLL_INTERVAL_SEC=1 FINAL_POLL_LIMIT_SEC=30 が設定されている(既定は 60 秒 / 604800 秒。テストは間隔を 1 秒に落として所要時間を抑える)
     And 別プロセスが 3 秒後に、runner が登録した最新の依頼(final_crosscheck_requests で requested_at が最大の行)を status=SUCCEEDED exit_code=0 stdout="all 42 targets matched\n" stderr="" に更新する(worker の代替)
     When ジョブスケジューラが final-crosscheck-runner.sh を業務上の引数なしで起動する
     Then final_crosscheck_requests に status=REQUESTED の行が 1 件登録され、その行には business_date 列・catalog_version 列が存在しない

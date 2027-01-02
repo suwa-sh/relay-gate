@@ -88,7 +88,7 @@ assert_patrol() {
 	drop green/started-at.txt
 	echo 2 >"$RUN_DIR/green/exitcode.txt"
 	printf '{"slots":{"blue":{"mode":"foreground","host":null}}}' >"$RUN_DIR/execution-spec.json"
-	assert_patrol 0 "alert: level=warning kind=background-exec-error run_id=$RUN role=green job_id=JOB001 elapsed_minutes=74"
+	assert_patrol 3 "alert: level=warning kind=background-exec-error run_id=$RUN role=green job_id=JOB001 elapsed_minutes=74"
 }
 
 @test "hang-detector_execution-spec.jsonの値を使えない場合_warnを出して本番の異常は判定を続けること" {
@@ -108,7 +108,7 @@ assert_patrol() {
 
 @test "hang-detector_比較を行えなかった印がある場合_比較の抜けを1回だけ知らせること" {
 	echo reason=management-db >"$RUN_DIR/comparison-skipped.txt"
-	assert_patrol 0 "alert: level=warning kind=compare-missing run_id=$RUN role=- job_id=JOB001 elapsed_minutes=74"
+	assert_patrol 3 "alert: level=warning kind=compare-missing run_id=$RUN role=- job_id=JOB001 elapsed_minutes=74"
 	assert_patrol 0 ""
 }
 
@@ -116,7 +116,7 @@ assert_patrol() {
 	drop green/{started-at,exitcode}.txt
 	echo FOREGROUND_START_LIMIT_SEC=600 >"$RELAY_GATE_CONFIG_DIR/job-runtime.env"
 	RELAY_GATE_NOW=2026-08-30T11:45:05Z assert_patrol 0 ""
-	RELAY_GATE_NOW=2026-08-30T11:45:06Z assert_patrol 0 "alert: level=warning kind=verification-not-started run_id=$RUN role=green job_id=JOB001 elapsed_minutes=15"
+	RELAY_GATE_NOW=2026-08-30T11:45:06Z assert_patrol 3 "alert: level=warning kind=verification-not-started run_id=$RUN role=green job_id=JOB001 elapsed_minutes=15"
 }
 
 @test "hang-detector_走査の窓より古い場合_追いかけている異常だけを見ること" {
@@ -141,7 +141,7 @@ assert_patrol() {
 	chmod +x "$BATS_TEST_TMPDIR/notify"
 	echo "NOTIFY_COMMAND=$BATS_TEST_TMPDIR/notify" >"$RELAY_GATE_CONFIG_DIR/hang-detector.env"
 	echo 1 >"$RUN_DIR/green/exitcode.txt"
-	assert_patrol 0 "alert: level=warning kind=background-exec-error run_id=$RUN role=green job_id=JOB001 elapsed_minutes=74" \
+	assert_patrol 3 "alert: level=warning kind=background-exec-error run_id=$RUN role=green job_id=JOB001 elapsed_minutes=74" \
 		"warn: notify command failed exit_code=124"
 }
 
@@ -153,5 +153,12 @@ assert_patrol() {
 	drop green/{started-at,exitcode}.txt
 	printf 'limit_sec=3000\nrun_id=x\n' >"$RUN_DIR/green/waiting.txt"
 	RELAY_GATE_NOW=2026-08-30T12:30:05Z assert_patrol 0 ""
-	RELAY_GATE_NOW=2026-08-30T12:30:06Z assert_patrol 0 "alert: level=warning kind=verification-not-started run_id=$RUN role=green job_id=JOB001 elapsed_minutes=60"
+	RELAY_GATE_NOW=2026-08-30T12:30:06Z assert_patrol 3 "alert: level=warning kind=verification-not-started run_id=$RUN role=green job_id=JOB001 elapsed_minutes=60"
+}
+
+@test "hang-detector_7日の上限まで待つ検証側が消えた場合_既定の走査の窓で知らせること" {
+	drop green/{started-at,exitcode}.txt
+	printf 'limit_sec=604800\nrun_id=x\n' >"$RUN_DIR/green/waiting.txt"
+	RELAY_GATE_NOW=2026-09-06T11:40:05Z assert_patrol 0 ""
+	RELAY_GATE_NOW=2026-09-06T11:40:06Z assert_patrol 3 "alert: level=warning kind=verification-not-started run_id=$RUN role=green job_id=JOB001 elapsed_minutes=10090"
 }

@@ -26,10 +26,10 @@
 | キー | 型 | 必須 | 既定値 | 検証ルール |
 |------|---|------|-------|-----------|
 | `RAPID_HANG_DETECT_LIMIT_MINUTES` | integer | No | 60 | 正の整数(`^[1-9][0-9]{0,8}$`。違反は `error: invalid value key=RAPID_HANG_DETECT_LIMIT_MINUTES value=... path: ...` + `hint: use a positive integer` で終了コード 2)。速報比較依頼(role=rapid-crosscheck)のハング疑い上限(運用チューニング値。仮採用: 依頼は run の execution-spec.json ではなく hang-detector.env のクロスチェック側の値を使う。ui-design.md「依頼の場合はクロスチェック側の値」) |
-| `HANG_SCAN_WINDOW_HOURS` | integer | No | 72 | 正の整数(`^[1-9][0-9]{0,8}$`。違反は `error: invalid value key=HANG_SCAN_WINDOW_HOURS value=... path: ...` + `hint: use a positive integer` で終了コード 2)。started-at.txt がこの時間より古い run は走査しない(運用チューニング値。仮採用: 成果物の蓄積で走査が肥大しないための上限。監視記録が未終端の run は窓外でも走査する。通知済みの印の中身が HANG_SUSPECTED_NOTIFIED の run と、知らせた本番の異常が片付いていない run も窓外でも走査する(契約 shared_rules.hang_alert.notified_mark.scan_window)) |
+| `HANG_SCAN_WINDOW_HOURS` | integer | No | 192 | 正の整数(`^[1-9][0-9]{0,8}$`。違反は `error: invalid value key=HANG_SCAN_WINDOW_HOURS value=... path: ...` + `hint: use a positive integer` で終了コード 2)。started-at.txt がこの時間より古い run は走査しない(運用チューニング値。仮採用: 成果物の蓄積で走査が肥大しないための上限。監視記録が未終端の run は窓外でも走査する。通知済みの印の中身が HANG_SUSPECTED_NOTIFIED の run と、知らせた本番の異常が片付いていない run も窓外でも走査する(契約 shared_rules.hang_alert.notified_mark.scan_window)) |
 | `HANG_DB_CONN_REF` | string | RAPID_CROSSCHECK_MODE が off でないとき Yes | — | 管理 DB 接続情報の参照名(値は置かない。認証情報の値を設定に含めない)。解決先は他の管理 DB 接続参照名と同じ 1 つの管理 DB(参照名の文字列は違ってよい。解決先が同じことは導入する側が確かめ、relay-gate は検査しない。CLI 契約 `conventions.credentials`) |
 | `NOTIFY_COMMAND` | string | No | — | 任意の通知コマンドの絶対パス。新たに知らせる異常があった回に、alert 行を標準入力に渡して 1 回起動する(上限 30 秒)。失敗・時間切れは `warn: notify command failed exit_code=...` を出し、終了コードを変えない |
-| `BACKGROUND_ALERT_EXIT_CODE` | integer | No | 0 | 検証側の異常(warning)だけの回の終了コード。0 または 3。ほかの値は `error: invalid value key=BACKGROUND_ALERT_EXIT_CODE value=... path: ...` + `hint: use 0 or 3` で終了コード 2 |
+| `BACKGROUND_ALERT_EXIT_CODE` | integer | No | 3 | 検証側の異常(warning)だけの回の終了コード。0 または 3。ほかの値は `error: invalid value key=BACKGROUND_ALERT_EXIT_CODE value=... path: ...` + `hint: use 0 or 3` で終了コード 2 |
 
 - hang-detector.env のキーは上の 5 つとする。通知の宛先・件名・認証情報などの項目は持たない。未知のキーは `warn: unknown key key=<KEY> path: ...` を出して続ける(行の形・重複の扱いは CLI 契約 `config_input_rules.env_files`。出す時点・順・出さない回は下の「未知キーの warn を出す時点」)
 - 中身の検査(キーの許可・必須の判定・値の形・行の形)は `hang-detector.sh` が走査前に行う。`validate-config.sh` に hang-detector.env の検証種別は無く、構築手順の配置時の検査はファイルがあることの確認だけ(CLI 契約 `config_files` の hang-detector.env)
@@ -66,8 +66,8 @@
 - **終了コード**:
   | コード | 意味 | 条件 |
   |-------|------|------|
-  | 0 | 新たな異常なし、または検証側の異常だけ | その回の見回りで新たに知らせる異常が無い(通知済みの異常が続いていても 0)。または検証側の異常(warning)だけで、`BACKGROUND_ALERT_EXIT_CODE` が 0(既定) |
-  | 3 | 警告終了 | 新たに知らせる異常が検証側の異常(warning)だけで、`BACKGROUND_ALERT_EXIT_CODE=3`。確報の比較 NG(3)と同じく、ジョブスケジューラのジョブステータスが警告終了になる値 |
+  | 0 | 新たな異常なし(設定により検証側の異常だけの回も) | その回の見回りで新たに知らせる異常が無い(通知済みの異常が続いていても 0)。または検証側の異常(warning)だけで、`BACKGROUND_ALERT_EXIT_CODE=0` |
+  | 3 | 警告終了 | 新たに知らせる異常が検証側の異常(warning)だけで、`BACKGROUND_ALERT_EXIT_CODE` が 3(既定)。確報の比較 NG(3)と同じく、ジョブスケジューラのジョブステータスが警告終了になる値 |
   | 6 | 失敗 | 本番に関わる異常(error)を新たに 1 件以上知らせた。または `hang-detector.sh` 自身の実行エラー(印の置き場を読めない(error 1 行だけ。走査しない)、成果物ルートの読み取り失敗、通知済みの印の不正、通知済みの印の保存失敗) |
   | 2 | 入力・設定エラー | 走査前に検出: 未知のオプション、オプション以外の引数、`hang-detector.env` 不在・読み取り不可、読んだ設定ファイルの入力の守備範囲の違反、feature-flag.env が無い・読めない・`RAPID_CROSSCHECK_MODE` が無い・空・列挙外、RAPID_CROSSCHECK_MODE が off 以外で `HANG_DB_CONN_REF` 欠落・空、`RAPID_HANG_DETECT_LIMIT_MINUTES` / `HANG_SCAN_WINDOW_HOURS` が正の整数でない、`RELAY_GATE_ARTIFACT_ROOT` が存在しない(存在確認の失敗・ディレクトリでないを含む) |
 
@@ -201,7 +201,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json に job_id=JOB001 slots.green.mode=background slots.green.hang_detect_limit_minutes=60 がある
     And green/started-at.txt が 2026-08-30T11:30:05Z、exitcode.txt が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh --verbose` を実行する
-    Then 終了コード 0 で stdout は 0 行、stderr に "info: judged run_id=20260830T113000-JOB001-3f9a1c2e role=green judgement=HANG_SUSPECTED elapsed_minutes=74 limit_minutes=60" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出る
+    Then 終了コード 3 で stdout は 0 行、stderr に "info: judged run_id=20260830T113000-JOB001-3f9a1c2e role=green judgement=HANG_SUSPECTED elapsed_minutes=74 limit_minutes=60" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" が出る
 
   Scenario: 継続監視は通知しない
     Given 同じ run で RELAY_GATE_NOW=2026-08-30T12:00:00Z である
@@ -294,7 +294,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
   Scenario: 管理 DB に接続できない回も未知のキーの warn を先に出す
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=background があり、hang-detector.env の内容が "HANG_DB_CONN_REF=relaygate-db"、"ALERT_MAIL_TO=ops@example.com" の 2 行で、relaygate-db の接続先に接続できない
     When `hang-detector.sh` を実行する
-    Then 終了コード 0 で stderr は "warn: unknown key key=ALERT_MAIL_TO" で始まる行と、"alert: level=warning kind=management-db-unavailable" で始まる行がこの順に出る
+    Then 終了コード 3 で stderr は "warn: unknown key key=ALERT_MAIL_TO" で始まる行と、"alert: level=warning kind=management-db-unavailable" で始まる行がこの順に出る
 
   Scenario: 未知のキーがあっても off で印の置き場を読めない回は error 1 行だけを出す
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=off があり、hang-detector.env の内容が "ALERT_MAIL_TO=ops@example.com" の 1 行で、$RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/ が hang-detector.sh のプロセスユーザーから読めない
@@ -305,7 +305,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=background があり、RELAY_GATE_CONFIG_DIR=/etc/relay-gate の hang-detector.env の内容が "HANG_DB_CONN_REF=relaygate-db"、"ALERT_MAIL_TO=ops@example.com" の 2 行で、relaygate-db に接続でき、monitor_records に該当の行が無い
     And facade/20260830T113000-JOB001-3f9a1c2e/execution-spec.json に job_id=JOB001 slots.green.mode=background slots.green.hang_detect_limit_minutes=60 があり、green/started-at.txt が 2026-08-30T11:30:05Z で exitcode.txt が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh` を実行する
-    Then 終了コード 0 で stderr は "warn: unknown key key=ALERT_MAIL_TO path: /etc/relay-gate/hang-detector.env" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" の 2 行がこの順に出る
+    Then 終了コード 3 で stderr は "warn: unknown key key=ALERT_MAIL_TO path: /etc/relay-gate/hang-detector.env" と "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" の 2 行がこの順に出る
 
   Scenario: 未知のキーの warn は成果物ルートの読み取り失敗の error 行より前に出す
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=background があり、RELAY_GATE_CONFIG_DIR=/etc/relay-gate の hang-detector.env の内容が "HANG_DB_CONN_REF=relaygate-db"、"ALERT_MAIL_TO=ops@example.com" の 2 行で、relaygate-db に接続でき、走査する速報比較依頼が無い
@@ -337,7 +337,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=foreground があり、HANG_DB_CONN_REF=relaygate-db の接続先に接続できない
     And facade/20260830T113000-JOB001-3f9a1c2e/green/started-at.txt が 2026-08-30T11:30:05Z で exitcode.txt が無く、facade/20260830T113000-JOB002-9a8b7c6d/ には green/started-at.txt があり execution-spec.json が無く、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh --verbose` を実行する
-    Then 終了コード 0 で stdout は 0 行、stderr に "warn: execution-spec missing" と "info: judged" で始まる行、kind=management-db-unavailable と kind=hang-suspected の "alert:" 行が出る
+    Then 終了コード 3 で stdout は 0 行、stderr に "warn: execution-spec missing" と "info: judged" で始まる行、kind=management-db-unavailable と kind=hang-suspected の "alert:" 行が出る
     And 実行ログに "management db connection failed conn_ref=relaygate-db" を含む行が残る
 
   Scenario: off で印の置き場を読めない回は走査しない

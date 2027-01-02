@@ -59,7 +59,7 @@ flowchart LR
 | 比較依頼の作成 | `rapid-crosscheck-runner.sh` | 両系成功時に速報比較依頼を作成する | ニュートラル(自動) | 完了順にかかわらず 1 run_id に 1 件。重複作成しない |
 | 比較の実行 | `rapid-crosscheck-worker.sh [--once]` | 速報比較依頼を claim する / 比較ツールでジョブ単位比較を実行して結果を登録する | ニュートラル(自動) | 比較ツールの stdout / stderr / exit_code を依頼レコードの列へ保存する。比較 NG / FAILED は hang-detector の alert 行(level=warning kind=rapid-crosscheck-error)と異常の一覧で運用者が分かる |
 | 速報結果の参照 | `rapid-crosscheck-result.sh --run-id` | 速報比較結果を参照する | ネガティブ(差分あり)〜ポジティブ | 依頼状態・両系の完了結果・exit_code を 1 行 1 事実で出し、比較ツールの本文は `--show-output` で末尾に出す。速報は原因調査用であり、リリース判断に使わないことを stderr の info で明示 |
-| 確報の起動 | ジョブスケジューラ → `final-crosscheck-runner.sh`(引数なし) | 確報比較依頼を登録して終端状態まで待機する | ニュートラル | polling 上限(既定 8 時間)超過は終了コード 6 で終了し、依頼は変更しない |
+| 確報の起動 | ジョブスケジューラ → `final-crosscheck-runner.sh`(引数なし) | 確報比較依頼を登録して終端状態まで待機する | ニュートラル | polling 上限(既定 7 日)超過は終了コード 6 で終了し、依頼は変更しない |
 | 確報結果の確認 | ジョブスケジューラ応答(保存済み 3 値の無加工中継) | 確報クロスチェック結果を確認する / 保存済みの確報結果をジョブスケジューラへ返す | ポジティブ | 比較ツールの終了コード 0 / 3 / 6 がそのままジョブスケジューラの判定に使える。依頼の状態名は返さない |
 
 ### 適用構成業務: 適用構成の定義から切り替え後の運用まで
@@ -95,7 +95,7 @@ flowchart LR
 ```mermaid
 flowchart LR
   A["ジョブスケジューラ: 定期ジョブ 5 分ごと\nhang-detector.sh"] --> B["判定\nexitcode.txt / aborted.txt の有無・値 × 経過時間と上限"]
-  B --> C["ハング検知ジョブの終了結果\n検証側の異常だけ=正常終了 0(設定で 3)/ 本番に関わる異常=失敗 6\nalert 行 1 件 1 行(通知済み・中止済みは出さない)"]
+  B --> C["ハング検知ジョブの終了結果\n検証側の異常だけ=警告終了 3(設定で 0)/ 本番に関わる異常=失敗 6\nalert 行 1 件 1 行(通知済み・中止済みは出さない)"]
   B --> D["監視記録\nmonitor_status (6 値) / hang_suspected_at / alerted_at"]
   C --> E["運用者: 静観 or 対処"]
   D --> F["hang-detect-trend.sh\n警告傾向を参照"]
@@ -217,7 +217,7 @@ graph LR
 | **認知負荷 (Cognitive Load)** | すべてのコマンドの stdout、hang-detector の alert 行 | 1 行 1 事実(`key=value`)で出す。1 コマンドの既定出力は 5〜8 行程度に収め、詳細(stdout / stderr 本文)は成果物ディレクトリのパスやレポート URI への参照に留める |
 | **視覚的階層 (Visual Hierarchy)** | hang-detector の alert 行、stderr のメッセージ | alert 行は `alert: level=... kind=... run_id=... role=... job_id=... elapsed_minutes=...` の固定順で、重要度 → 種別 → 識別子 → 判断材料の順に読める。stderr は `error:` / `warn:` / `info:` の接頭辞で重要度を先頭に置く |
 | **フレーミング効果 (Framing)** | 通知レベルの表現 | 検証側の異常は「warning(本番に影響しない)」、本番に関わる異常は「error(対処要)」として、終了コード・異常の一覧と `ui-design.md` の通知種別ごとの推奨対処で静観・対処の判断材料を渡す。同じ「異常」でも運用者の行動が変わるように表現を分ける |
-| **デフォルト効果 (Default Bias)** | `hang_detect_limit_minutes` の導入時既定値、worker の `--once`、lease / poll の既定値 | 導入時は全ジョブ 60 分をジョブマップの既定にし、警告傾向が出そろってからジョブごとに調整する。lease 10 分 / poll 30 秒 / polling 60 秒 / 上限 8 時間は設定で上書きできるが、未指定でも安全側で動く |
+| **デフォルト効果 (Default Bias)** | `hang_detect_limit_minutes` の導入時既定値、worker の `--once`、lease / poll の既定値 | 導入時は全ジョブ 60 分をジョブマップの既定にし、警告傾向が出そろってからジョブごとに調整する。lease 10 分 / poll 30 秒 / polling 60 秒 / 上限 7 日は設定で上書きできるが、未指定でも安全側で動く |
 | **ピーク・エンドの法則 (Peak-End Rule)** | 異常終了時の stderr、`background-rerun.sh` の成功時 stdout | 異常終了の最後の行を `error: {原因}` + 次の行に `hint: {次にやること}` で終え、運用者が次の一手を迷わない。リラン成功時は最後の行に `run_id={新 run_id}` と `parent_run_id={元 run_id}` を出し、追跡の起点を渡す |
 | **段階的開示 (Progressive Disclosure)** | `rapid-crosscheck-result.sh`(`--show-output`)/ `hang-detect-trend.sh`(`--all`)/ `run-lineage.sh`(`--verbose`) | 既定は要約(依頼状態・両系の完了結果・exit_code)だけを出す。`rapid-crosscheck-result.sh` は比較ツールの stdout / stderr 本文を `--show-output` 指定時だけ末尾に出す。`hang-detect-trend.sh` は既定で `hang_suspected_count > 0` の行だけを出し `--all` で全行、`run-lineage.sh` は `--verbose` で各 run の成果物ディレクトリを stderr の `info:` に出す |
 | **系列位置効果 (Serial Position Effect)** | alert 行、TSV 出力の列順 | alert 行の先頭に重要度と通知種別、続けて識別子、末尾に経過時間を置く。TSV は左端に識別子(run_id / job_id)、右端に判断材料(status / 警告回数 / 警告時経過時間)を置く |

@@ -77,7 +77,7 @@ channels:
         条件付き UPDATE で CLAIMED(worker_id, lease_until=now+FINAL_LEASE_MINUTES(既定 10 分))にする
       - lease 失効かつ未開始の CLAIMED は REQUESTED に戻す。RUNNING(started_at あり)は戻さない
       - 全量比較後に SUCCEEDED / FAILED で終端(exit_code / stdout / stderr を保存)。runner は FINAL_POLL_INTERVAL_SEC(既定 60 秒)で終端を待ち、
-        FINAL_POLL_LIMIT_SEC(既定 28800 秒)超過で依頼を変更せず終了コード 6
+        FINAL_POLL_LIMIT_SEC(既定 604800 秒)超過で依頼を変更せず終了コード 6
     servers:
       - $ref: "#/servers/management_db"
     messages:

@@ -3,7 +3,7 @@
 ## 概要
 
 運用者が、本番に関わる異常によるハング検知ジョブ(`hang-detector.sh`)の失敗を、ジョブスケジューラの既存のジョブ監視・障害通知で受け取る。
-検証側の異常(ハング疑い、background 実行エラー、速報クロスチェック異常、比較の抜け、検証が始まらない、管理 DB の停止)は、既定ではハング検知ジョブを失敗にせず、異常の一覧(`list-anomalies.sh`)に残る。設定で警告終了や通知コマンドも選べる。
+検証側の異常(ハング疑い、background 実行エラー、速報クロスチェック異常、比較の抜け、検証が始まらない、管理 DB の停止)だけのときは、既定ではハング検知ジョブを警告終了(3)にし、異常の一覧(`list-anomalies.sh`)に残る。設定で正常終了(0)や通知コマンドも選べる。
 運用者は、標準エラーの alert 行(1 件 1 行)と異常の一覧で内容を確認し、静観するか、業務ジョブの再実行・実行中止(`abort-*`)・リラン(`background-rerun.sh`)で対処するかを判断する。
 業務ジョブのジョブステータスに現れない異常を見落とさないための別経路の通知であり、この UC は運用者が読んで判断する UC である。
 alert 行の出し方は UC「ハング疑い・実行エラー・比較異常を通知する」、終了コードの定義は UC「background 実行の経過時間と終了状態を判定する」の tier 仕様が正本である。
@@ -44,7 +44,7 @@ graph LR
 
 | 入力元 | 受取先 | 内容 | 使い方 |
 |---|---|---|---|
-| hang-detector.sh の終了コード | ジョブスケジューラのジョブステータス | 0 = 正常(検証側の異常だけの回を含む) / 6 = 失敗 / 3 = 警告終了(設定で選んだときだけ) / 2 = 設定エラー | 障害通知の有無と重要度 |
+| hang-detector.sh の終了コード | ジョブスケジューラのジョブステータス | 0 = 正常 / 3 = 警告終了(検証側の異常だけ。設定で 0 にできる) / 6 = 失敗 / 2 = 設定エラー | 障害通知の有無と重要度 |
 | hang-detector.sh の標準エラー | ジョブスケジューラの実行履歴 | `alert: level=... kind=... run_id=... role=... job_id=... elapsed_minutes=...` | 対象と段階を特定し、対処コマンドの引数に run_id と role をそのまま使う |
 | 監視記録 | 運用者 | 実行ログ `hang-detector.sh.log` の `INFO monitor record` 行(off 以外は管理 DB の monitor_records にも同じ内容) | 経過時間・警告時経過時間・監視状態の確認 |
 
@@ -66,10 +66,10 @@ sequenceDiagram
     Sched-->>Ops: 障害通知(失敗)
   else 終了コード 2(設定エラー)
     Sched-->>Ops: 障害通知(失敗)。標準エラーの error 行で設定を直す
-  else 終了コード 3(BACKGROUND_ALERT_EXIT_CODE=3 のときだけ)
+  else 終了コード 3(検証側の異常だけ)
     Sched-->>Ops: 障害通知(警告終了)
   else 終了コード 0
-    Note over Sched,Ops: 通知なし(新たな異常なし、または検証側の異常だけ。後者は異常の一覧に残る)
+    Note over Sched,Ops: 通知なし(新たな異常なし。BACKGROUND_ALERT_EXIT_CODE=0 のときは検証側の異常だけも)
   end
   Ops->>Sched: 実行履歴で標準エラーを読む(検証側の異常は list-anomalies.sh で定期的に見る)
   alt alert 行がある
@@ -108,7 +108,7 @@ sequenceDiagram
 
 | バリエーション名 | 値 | 処理内容 | 適用 tier | 適用箇所 |
 |----------------|---|---------|----------|---------|
-| 通知レベル | warning | alert 行の `level=warning`。検証側の異常。warning だけの回は既定で終了コード 0(設定で 3)。本番の結果には影響しない | tier-ops | 標準エラーの alert 行 |
+| 通知レベル | warning | alert 行の `level=warning`。検証側の異常。warning だけの回は既定で終了コード 3(設定で 0)。本番の結果には影響しない | tier-ops | 標準エラーの alert 行 |
 | 通知レベル | error | alert 行の `level=error`。本番に関わる異常。1 行でもあれば終了コード 6(失敗)。対処要(結果を確かめ、再実行するかを決める) | tier-ops | 標準エラーの alert 行 |
 | ハング検知判定結果 | ハング疑い | kind=hang-suspected。プロセス確認 → 静観、または `abort-{role}.sh`(停止も行う) | tier-ops | 運用手順 |
 | ハング検知判定結果 | 実行エラー | kind=background-exec-error。stderr.log 確認 → `background-rerun.sh --role {role}` | tier-ops | 運用手順 |

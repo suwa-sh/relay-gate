@@ -23,9 +23,9 @@ x_cli_commands:
     stderr: "alert: level=<warning|error> kind=<receiver-lost|run-vanished|result-unknown|stop-unconfirmed|hang-suspected|background-exec-error|rapid-crosscheck-error|compare-missing|verification-not-started|management-db-unavailable> run_id=<run_id|-> role=<blue|green|rapid-crosscheck|-> job_id=<job_id|-> elapsed_minutes=<n|->(その回に新たに知らせる異常 1 件につき 1 行。run_id 昇順 → role 順。出す条件は UC「ハング疑い・実行エラー・比較異常を通知する」)/ 走査前の設定エラー(2。検査の順と文言は CLI 契約の hang-detector.sh)/ error: notified mark dir is not readable path: ...(6。この 1 行だけを出し、走査しない)/ error: artifact root is not readable path: ...(6)/ error: notified mark invalid run_id=... role=... path: ...(6)/ error: notified mark save failed run_id=... role=... path: ...(6)/ warn: monitor record save failed run_id=... role=...(終了コードに影響しない)/ warn: unknown key key=... path: ...(継続)。管理 DB に接続・SELECT できない回は、実行ログに error を残し、kind=management-db-unavailable の alert 行を障害ごとに 1 回出して、ファイルで分かる異常の判定を続ける"
     exit_codes:
       - code: 0
-        meaning: "新たに知らせる異常が無い、または検証側の異常(warning)だけ(既定。通知済みの異常が続いていても 0)"
+        meaning: "新たに知らせる異常が無い(通知済みの異常が続いていても 0。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは検証側の異常(warning)だけの回も 0)"
       - code: 3
-        meaning: "警告終了。BACKGROUND_ALERT_EXIT_CODE=3 を設定したときだけ返す。新たに知らせる異常が検証側(warning)だけ"
+        meaning: "警告終了(既定)。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは返さず 0 になる。新たに知らせる異常が検証側(warning)だけ"
       - code: 6
         meaning: "失敗。本番に関わる異常(error。receiver-lost / run-vanished / result-unknown / stop-unconfirmed)を新たに 1 件以上知らせた、または自身の実行エラー(成果物ルート読み取り失敗、通知済みの印の不正・保存失敗、印の置き場を読めない)。優先順位は 6 > 3 > 0"
       - code: 2
