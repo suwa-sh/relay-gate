@@ -46,7 +46,7 @@
   |-------|------|------|
   | 0 | 成功 | `--once` で 1 サイクル完了(claim できた / 依頼が無かった、のどちらも 0)。常駐は SIGTERM で 0 |
   | 2 | 入力・設定検証エラー | 未知のオプション、`--worker-id` の文字種不正、`final-crosscheck.env` 不在・読み取り不可・入力の守備範囲の違反、`FINAL_DB_CONN_REF` / `FINAL_COMPARE_COMMAND` の欠落・空、`FINAL_LEASE_MINUTES` / `FINAL_WORKER_POLL_INTERVAL_SEC` が正の整数でない(`FINAL_POLL_INTERVAL_SEC` / `FINAL_POLL_LIMIT_SEC` は runner だけが使うため検査しない) |
-  | 6 | 実行エラー | 管理 DB 接続・SQL 失敗(lease 回収・claim の UPDATE)、比較ツール起動失敗(次 UC)、内部エラー |
+  | 6 | 実行エラー | 管理 DB 接続・SQL 失敗(lease 回収・claim の UPDATE)、比較ツール起動失敗(次 UC)、一時ファイルを作れない、内部エラー。常駐時は管理 DB の失敗と起動失敗では終了しない |
 
 - 実行ログ(`RELAY_GATE_LOG_DIR/final-crosscheck-worker.sh.log`、run_id 欄は final_crosscheck_id。claim 前は `-`):
   - ログ行の形式は `_cross-cutting/ux-ui/ui-design.md` のログ行形式(`{script} {run_id} {ローカル出力日時} {LEVEL} {message}`)に従う。情報「実行ログ」の属性「出力日時」はこの ローカル出力日時の列に対応する
@@ -61,8 +61,8 @@
 - **バリデーション**: `--worker-id` は `^[A-Za-z0-9_-]{1,64}$`(契約どおり `.` は含めない。既定値 `{hostname}-{pid}` はホスト名の `.` を `-` に置換して生成する。仮採用)。`--once` と常駐は排他ではない(`--once` 省略で常駐)
 - **確認プロンプト**: なし
 - **冪等性**: claim は条件付き UPDATE(`WHERE status='REQUESTED'`)で更新件数 1 のときだけ成功するため、同時に複数 worker が動いても 1 依頼は 1 worker だけが取る。lease 回収も `WHERE status='CLAIMED' AND lease_until < now AND started_at IS NULL` で冪等
-- **poll サイクル**: (1) lease 失効回収 → (2) REQUESTED を requested_at 昇順で 1 件 claim → (3) claim できたら次 UC(RUNNING → 比較 → 保存)→ (4) `--once` なら終了、常駐なら `FINAL_WORKER_POLL_INTERVAL_SEC` 待って (1) へ
-- **エラーハンドリング**: DB 失敗は `error: management db connection failed worker_id=... conn_ref=...` 終了コード 6(常駐時も終了する。再起動はジョブスケジューラ / 監視側の責務)。1 サイクルで claim に失敗(更新件数 0)はエラーではない
+- **poll サイクル**: (1) lease 失効回収 → (2) REQUESTED を requested_at 昇順で 1 件 claim → (3) claim できたら次 UC(RUNNING → 比較 → 保存)→ (4) `--once` なら終了、常駐なら (1) へ。間隔をあけるのは、依頼が無かったときと失敗したときだけ(1 件処理できたら、続けて次の依頼を見る)。待っているあいだに SIGTERM を受けたら、すぐに終了コード 0 で終わる
+- **エラーハンドリング**: DB 失敗は `error: management db connection failed worker_id=... conn_ref=...` 、取り出す SQL の失敗は `error: management db query failed worker_id=...`。`--once` は終了コード 6 で終わる。常駐時は終了せず、`FINAL_WORKER_POLL_INTERVAL_SEC` 待って次の poll で続ける(速報の worker と同じ。DB の一時的な停止のたびに worker の起動し直しを要らなくするため)。比較結果を受ける一時ファイルを作れないときは、依頼を取り出す前に `error: temporary directory is not writable path: ...`、終了コード 6。1 サイクルで claim に失敗(更新件数 0)はエラーではない
 - **クラッシュ耐性**: claim 直後(RUNNING 前)に worker が落ちると依頼は CLAIMED のまま残り、lease_until(10 分)経過後に別 worker の poll で REQUESTED に戻る。RUNNING に進んだ後(started_at あり)は戻さない(比較が動いている可能性があるため。中止は運用者の `abort-final-crosscheck.sh`)
 - **速報と確報のモデル分離**: SQL の対象は `final_crosscheck_requests` のみ
 
@@ -85,7 +85,7 @@
 
 | エラー種別 | リトライ | DLQ | 説明 |
 |-----------|---------|-----|------|
-| DB 接続・SQL 失敗 | No(プロセス終了) | No | 終了コード 6。次回の定期起動 / 再起動で再開。依頼は変更されない |
+| DB 接続・SQL 失敗 | `--once` は No(終了コード 6。次回の定期起動で再開)、常駐は Yes(次の poll) | No | 依頼は変更されない |
 | claim 競合(更新件数 0) | Yes(次サイクル) | No | エラーではない。`no request to claim` |
 | lease 失効(worker クラッシュ) | Yes(別 worker が再取得) | No | REQUESTED へ戻す。DLQ は持たない(FAILED / ABORTED が終端。再実行はジョブスケジューラの正規ジョブ) |
 

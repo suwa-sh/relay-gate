@@ -17,7 +17,7 @@
 // Given が要点だけを書いている Scenario は、書かれていない列・ジョブマップを仕様のほかの例示の値で補う(書かれた値は変えない)。
 // 鍵ファイルの Given(/home/batch/.ssh/id_green)は、テストから実在の /home に書けないため、Scenario の一時ディレクトリの下の
 // home/batch/.ssh/id_green に置いて読み替える(credential_ref の値は仕様の文字列のまま)。
-// 残留 lock の経過秒数は、現在時刻を RELAY_GATE_NOW で固定し、lock の mtime をその 120 秒前にして作る(sleep しない)。
+// 落ちた runner が残した lock は、誰も持っていない空のファイルを置いて作る。
 // この機能は管理 DB に触らない(RAPID_CROSSCHECK_MODE=off)。リポジトリの中にはファイルを書かない。
 'use strict';
 const { Given, When, Then } = require('@cucumber/cucumber');
@@ -148,13 +148,10 @@ function slotEnv(world, role, impl) {
   if (impl !== null) {
     env[`${role.toUpperCase()}_IMPL`] = impl;
   }
-  if (world.clockNow) {
-    env.RELAY_GATE_NOW = world.clockNow;
-  }
   if (process.env.TMPDIR) {
     env.TMPDIR = process.env.TMPDIR;
   }
-  return env;
+  return { ...env, ...(world.slotEnvOverrides || {}) };
 }
 
 // ---- 起動 ----
@@ -271,6 +268,11 @@ function runSavePhaseConcurrently(world, roles) {
 
 // ---- 確かめる ----
 
+// lock のファイルを誰も持っていない(無いときも、持たれていないとみなす)
+function lockIsReleased(file) {
+  return !fs.existsSync(file) || spawnSync('flock', ['-n', file, 'true']).status === 0;
+}
+
 function readLog(world) {
   const file = path.join(logDir(world), `${RUNNER_SCRIPT_NAME}.log`);
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
@@ -370,12 +372,9 @@ Given(literal('execution-spec.json が 2026-08-30T11:30:01(TZ=UTC 前提)の更�
   this.restoreSpecMtimeMs = fs.statSync(file).mtimeMs;
 });
 
-Given(literal('run ディレクトリに mtime が 120 秒前の execution-spec.lock がある'), function () {
-  this.clockNow = '2026-08-30T11:30:00Z';
-  const lock = path.join(runDir(this), 'execution-spec.lock');
-  fs.mkdirSync(lock, { recursive: true });
-  const mtime = new Date(Date.parse(this.clockNow) - 120 * 1000);
-  fs.utimesSync(lock, mtime, mtime);
+Given(literal('run ディレクトリに、誰も持っていない execution-spec.lock が残っている'), function () {
+  fs.mkdirSync(runDir(this), { recursive: true });
+  fs.writeFileSync(path.join(runDir(this), 'execution-spec.lock'), '');
 });
 
 Given(literal('facade/<run_id>/ が読み取り専用である'), function () {
@@ -441,10 +440,10 @@ When(
 
 // ---- Then ----
 
-Then(literal('execution-spec.json が存在し、.tmp と .lock は存在しない'), function () {
+Then(literal('execution-spec.json が存在し、.tmp は存在せず、lock は外れている'), function () {
   assert.ok(fs.statSync(specFile(this)).isFile(), `execution-spec.json should be a file\n${dump(this)}`);
   assert.equal(fs.existsSync(`${specFile(this)}.tmp`), false, 'execution-spec.json.tmp should not remain');
-  assert.equal(fs.existsSync(path.join(runDir(this), 'execution-spec.lock')), false, 'execution-spec.lock should not remain');
+  assert.ok(lockIsReleased(path.join(runDir(this), 'execution-spec.lock')), 'execution-spec.lock should be released');
 });
 
 Then(
@@ -522,7 +521,7 @@ Then(literal('実行ログに "INFO execution-spec slot already exists run_id=20
   assertLogLine(this, 'INFO', 'execution-spec slot already exists run_id=20260830T113000-JOB001-3f9a1c2e role=green');
 });
 
-Then(literal('両方が終了コード 0 で終了し、execution-spec.json に slots.blue と slots.green が両方あり lock は残っていない'), function () {
+Then(literal('両方が終了コード 0 で終了し、execution-spec.json に slots.blue と slots.green が両方あり lock は外れている'), function () {
   assert.equal(this.saves.length, 2);
   this.saves.forEach((save) => assertSaved(save));
   const spec = readSpec(this);
@@ -530,7 +529,7 @@ Then(literal('両方が終了コード 0 で終了し、execution-spec.json に 
   assert.equal(spec.slots.green.mode, 'background');
   assert.equal(slotCount(this, 'blue'), 1);
   assert.equal(slotCount(this, 'green'), 1);
-  assert.equal(fs.existsSync(path.join(runDir(this), 'execution-spec.lock')), false, 'execution-spec.lock should not remain');
+  assert.ok(lockIsReleased(path.join(runDir(this), 'execution-spec.lock')), 'execution-spec.lock should be released');
 });
 
 Then(literal('slots.green.credential_ref は "ssh-key-green" であり、ファイル全体に "/home/" や "BEGIN" を含む文字列は無い'), function () {
@@ -555,11 +554,11 @@ Then(literal('execution-spec.json の更新日時は変わらない'), function 
   assert.equal(fs.statSync(specFile(this, RESTORE_RUN_ID)).mtimeMs, this.restoreSpecMtimeMs, `mtime\n${dump(this)}`);
 });
 
-Then(literal('終了コード 0 で保存が完了し、実行ログに "WARN stale execution-spec lock reclaimed run_id=<run_id> age_seconds=120" が出る'), function () {
+Then(literal('終了コード 0 で保存が完了し、実行ログに WARN は出ない'), function () {
   assertSaved(this.save);
   assert.ok(readSpec(this).slots.green, 'slots.green should be saved');
-  assert.equal(fs.existsSync(path.join(runDir(this), 'execution-spec.lock')), false, 'execution-spec.lock should not remain');
-  assertLogLine(this, 'WARN', `stale execution-spec lock reclaimed run_id=${RUN_ID} age_seconds=120`);
+  assert.ok(lockIsReleased(path.join(runDir(this), 'execution-spec.lock')), 'execution-spec.lock should be released');
+  assert.equal(readLog(this).includes(' WARN '), false, `no WARN expected\n${dump(this)}`);
 });
 
 Then(literal('終了コード 6 で終了し、実行ログに "ERROR execution-spec write failed" が出る'), function () {
@@ -877,4 +876,19 @@ Then(literal('戻り値は 0 以外で、RUNNER_SPEC_EXIT_CODE は 2 である')
 Then(literal('green/exitcode.txt は "2" の 1 行で(関数が Runner Result を揃え済み)、execution-spec.json は存在しない'), function () {
   assert.equal(fs.readFileSync(greenFile(this, 'exitcode.txt'), 'utf8'), '2\n');
   assertNoSpec(this);
+});
+
+// ---- foreground の runner は実際の速報クロスチェックのモードを保存する ----
+
+Given(literal('環境変数 RAPID_CROSSCHECK_MODE=off と RELAY_GATE_RECORD_CROSSCHECK_MODE=background が渡されている'), function () {
+  this.slotEnvOverrides = { RAPID_CROSSCHECK_MODE: 'off', RELAY_GATE_RECORD_CROSSCHECK_MODE: 'background' };
+});
+
+When(literal('foreground の runner が execution-spec.json を新しく作る'), function () {
+  ensureSlotMap(this, 'blue');
+  runRunner(this, `\`<runner> --run-id ${RUN_ID} --job-id JOB001 --role blue --mode foreground\``, 'v1');
+});
+
+Then(literal('rapid_crosscheck_mode は "background" である'), function () {
+  assert.equal(readSpec(this).rapid_crosscheck_mode, 'background', dump(this));
 });

@@ -69,11 +69,11 @@ sequenceDiagram
       G->>DB: INSERT ... ON CONFLICT (run_id, role) DO UPDATE
       alt UPSERT 失敗
         G-->>U: 技術例外
-        U->>LOG: ERROR monitor record save failed run_id=... role=...
-        U-->>U: stderr error: monitor record save failed、終了コード 6 を予約(他の対象は継続。monitor_status が変わらないため、alert 行を出した対象は次回再び知らせる)
+        U->>LOG: WARN monitor record save failed run_id=... role=...
+        U-->>U: stderr warn: monitor record save failed(終了コードは変えない。他の対象は継続。通知済みかどうかは印で判定するため、再び知らせることはない)
       end
     else off
-      Note over R: 管理 DB に接続しない(判定結果は実行ログ。通知済み状態は UC 通知が書く通知済みの印)
+      Note over R: 管理 DB に接続しない(判定結果は実行ログ)
     end
   end
 ```
@@ -197,8 +197,8 @@ Feature: 監視記録を保存する
   Scenario: UPSERT に失敗しても他の対象の記録は継続する
     Given RAPID_CROSSCHECK_MODE=background で監視対象が 2 件あり、1 件目の UPSERT 中に管理 DB がエラーを返す
     When hang-detector.sh が記録処理を実行する
-    Then 2 件目の記録は行われ、hang-detector.sh は終了コード 6 で終了し stderr に "error: monitor record save failed run_id=20260830T113000-JOB001-3f9a1c2e role=green" が出る
-    And 1 件目の行の monitor_status は変わらない(alert 行を出した対象なら次の見回りで同じ異常を再び知らせる)
+    Then 2 件目の記録は行われ、hang-detector.sh の終了コードは保存の失敗では変わらず、stderr に "warn: monitor record save failed run_id=20260830T113000-JOB001-3f9a1c2e role=green" が出る
+    And 1 件目の行の monitor_status は変わらないが、通知済みの印は書かれているため、次の見回りで同じ異常を再び知らせない。監視記録は次に接続できた回に保存する
 ```
 
 ## ティア別仕様

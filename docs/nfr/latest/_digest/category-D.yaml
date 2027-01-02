@@ -1,4 +1,4 @@
-# digest of nfr/latest/nfr-grade.yaml section categories[id=D] (L602-719); source_sha256: 02bb857be42015520e925f0386818e1515b6015abfe2e0df0bd34bbaaafbef2d
+# digest of nfr/latest/nfr-grade.yaml section categories[id=D] (L602-719); source_sha256: 97627a6f95d212b00d7ef7b8d4d961f32710bcf49ed011e28c394530bbf05106
 # 派生物。正本は nfr-grade.yaml。編集しない
   - id: "D"
     name: "移行性"
@@ -30,7 +30,7 @@
                 important: true
                 grade: 1
                 grade_description: "一括移行(ビッグバン方式)。ただし基盤が実現する現行→新実装の切替は feature flag による並行運用+段階移行"
-                reason: "relay-gate 自体はジョブ定義を facade 呼び出しへ置き換えて導入する。業務実装の切替は本基盤の目的そのものであり、運用モードの段階切替で行う"
+                reason: "relay-gate 自体はジョブ定義を relay-gate.sh の呼び出しへ置き換えて導入する。業務実装の切替は本基盤の目的そのものであり、運用モードの段階切替で行う"
                 source_model: "バリエーション: 運用モード / 情報: ジョブ起動要求"
                 confidence: "medium"
       - id: "D.3"

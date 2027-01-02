@@ -8,8 +8,8 @@
 
 ### facade.sh(運用モード別の振る舞い)
 
-- **書式**: `facade.sh JOB_ID [PARAM...]`(運用モードによらず同一)
-- **アクセス権**: ジョブスケジューラの業務ジョブ定義(運用モードによらず同一の定義)
+- **書式**: `facade.sh [--run-id <run_id>] [--only foreground|background] JOB_ID [PARAM...]`(運用モードによらず同一)
+- **アクセス権**: 入口の relay-gate.sh、またはコンテナの番人。ジョブスケジューラの業務ジョブ定義(運用モードによらず同一)と運用者の手作業は、relay-gate.sh を起動する
 
 #### 引数・オプション
 
@@ -22,14 +22,16 @@
 
 #### 運用モード別の振る舞い
 
-| 運用モード | feature flag | 起動順 | 待機 | 応答元 | 管理 DB | 完了通知 / 速報 | ハング検知ジョブが知らせる対象(alert 行) |
+| 運用モード | feature flag | 起動順 | 待機 | 応答元 | 管理 DB | 完了通知 / 速報 | ハング検知ジョブが知らせる検証側の異常(alert 行) |
 |---|---|---|---|---|---|---|---|
-| 並行稼働 | blue=foreground / green=background / rapid=background | green(bg)→ blue(fg) | blue | blue | parallel_runs / slot_executions / rapid_runs を作成 | 両 runner が RAPID_CROSSCHECK_RUNNER へ送信。両系成功で速報比較依頼 | green の実行エラー・ハング疑い、速報の異常 |
-| 新実装の単独本番 | blue=off / green=foreground / rapid=off | green(fg) | green | green | 接続しない | 送信しない | なし(hang-detector は成果物走査のみで対象無し) |
-| 次世代実装との並行稼働 | blue=background / green=foreground / rapid=background | blue(bg)→ green(fg) | green | green | 作成 | 両 runner が送信 | blue の実行エラー・ハング疑い、速報の異常 |
-| custom(表に無い有効な組合せ。例: blue=foreground / green=background / rapid=off) | — | background → foreground | foreground | foreground | rapid が off 以外(foreground / background)なら作成、off なら接続しない | rapid が off 以外なら送信 | background slot(hang-detector は off でも成果物を走査) |
+| 並行稼働 | blue=foreground / green=background / rapid=background | blue(fg)→ green(bg) | blue | blue | parallel_runs / slot_executions / rapid_runs を作成 | green の runner と検証の受け持ち(blue の分)が RAPID_CROSSCHECK_RUNNER へ送信。両系成功で速報比較依頼 | green の実行エラー・ハング疑い、速報の異常 |
+| 新実装の単独本番 | blue=off / green=foreground / rapid=off | green(fg) | green | green | 接続しない | 送信しない | なし |
+| 次世代実装との並行稼働 | blue=background / green=foreground / rapid=background | green(fg)→ blue(bg) | green | green | 作成 | blue の runner と検証の受け持ち(green の分)が送信 | blue の実行エラー・ハング疑い、速報の異常 |
+| custom(表に無い有効な組合せ。例: blue=foreground / green=background / rapid=off) | — | foreground → background | foreground | foreground | rapid が off 以外(foreground / background)なら作成、off なら接続しない | rapid が off 以外なら送信 | background slot(hang-detector は off でも成果物を走査) |
 
 - 管理 DB(ジョブキュー兼管理 DB)は relay-gate 内部のデータストアで、外部システムではない。rapid の foreground と background は完了通知・管理 DB 書き込みの範囲で同じ挙動(判定は「off か off 以外か」)
+- background の起動、管理 DB への書き込み、完了通知は、foreground の起動後に切り離した検証の受け持ちが行う。失敗しても foreground の結果に影響しない
+- 本番に関わる異常(受け取り手が消えた、途中で消えた、結果不明、停止未確認)は、どの運用モードでも知らせる
 - 世代交代(並行稼働 → 単独本番 → 次世代並行稼働)の切り替え単位は feature flag の変更のみ。次世代並行稼働への移行時は `BLUE_RUNNER` / `BLUE_IMPL` に旧 green の runner と実装版、`GREEN_RUNNER` / `GREEN_IMPL` に次世代の runner と実装版を割り当て(両 slot とも標準の slot runner なら、runner の割当は同じファイルのまま変えない)、blue の slot ジョブマップ(既定は `blue-job-map.csv`。feature flag の `BLUE_JOB_MAP_CSV` で場所を変えられる)を旧 green のジョブマップから作る(UC「slot runner の実体スクリプトを割り当てる」「slot ごとのジョブマップを定義する」)
 
 ## 出力契約
@@ -42,8 +44,9 @@
 | コード | 意味 | 条件 |
 |-------|------|------|
 | foreground の exitcode.txt の値 | 業務結果 | 運用モードによらず |
-| 2 | 設定検証エラー | 誤った運用モード設定(両 foreground / foreground 無し等)。runner は起動しない |
-| 6 | 実行エラー | 管理 DB(並行稼働系のみ)・runner 起動失敗・foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない) |
+| 2 | 設定検証エラー | 本番に必要な設定の違反(両 foreground / foreground 無し等)。runner は起動しない。検証に必要な設定の違反は foreground を止めない |
+| 6 | 実行エラー | foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)場合、または foreground の runner 起動失敗。管理 DB の停止と background の起動失敗は終了コードに反映しない |
+| 6(状態行あり) | 結果不明 / 停止未確認 / 中断(どれかは標準エラーの最後の状態行の status で区別) | 運用モードによらず同じ。stderr の最後に状態の 1 行を出す |
 
 ## UC ロジック
 
@@ -51,6 +54,7 @@
 - **確認プロンプト**: なし
 - **冪等性**: 該当なし(読む UC)
 - **エラーハンドリング**: 誤設定は業務ジョブを起動せずに終了コード 2。運用者はジョブスケジューラの実行結果で relay-gate 側の異常と判別できる(標準エラーが `error:` で始まる)
+- **起動スクリプト**(契約 `commands` の relay-gate.sh。業務ジョブの唯一の入口で、正式な提供物。環境の差は契約 `config_files` の relay-gate.env で合わせ、スクリプトは直さない): run_id を発行して receiver.lock を持ち、本番を `--only foreground` で起動し、終了を待たずに検証を同じ run_id の `--only background` で別に起動する。検証の起動の失敗は本番の結果に影響しない。本番が終わったら received.txt を書いて、本番の終了コードで終わる。facade だけが先に消えたときも、running.lock が外れるまで待ち、記録にある本番の本当の終了コードで終わる
 - **切り替えタイミング**: feature flag の変更は次回の facade 起動から有効。実行中の run(background slot を含む)は変更前の execution-spec.json で継続する。切り替え前に background slot の完了を待つかどうかは運用者の判断(hang-detector が監視を継続する)
 - **クラッシュ耐性**: 該当なし
 
@@ -98,4 +102,31 @@ Feature: 切り替えた運用モードで業務ジョブを実行する - facad
     Given feature-flag.env が BLUE_MODE=foreground GREEN_MODE=foreground である
     When `facade.sh JOB001` を実行する
     Then 終了コード 2 で、blue / green のスタブはどちらも起動されない
+
+  Scenario: relay-gate_sh は本番と検証を同じ run_id で別々に起動し、本番の終了コードをすぐに返す
+    Given relay-gate.env に VERIFICATION=on があり、green のスタブは終わらない
+    When `relay-gate.sh JOB001 20260830` を実行し、blue のスタブが 5 で終わる
+    Then 終了コード 5 で 10 秒以内に終わり、blue と green の起動記録の --run-id は同じ値で、received.txt がある
+
+  Scenario: relay-gate_sh は facade が強制終了されても本番の終わりを待つ
+    Given relay-gate.env に LAUNCH_WITH=host があり、blue の実装は 30 秒後に 5 で終わる
+    When `relay-gate.sh JOB001` を実行し、実装の実行中に facade.sh だけへ KILL を送る
+    Then relay-gate.sh は実装が終わるまで待ち、終了コード 5 で終わる
+    And 標準エラーに "error: relay interrupted; output is kept" を含む 1 行があり、received.txt がある
+
+  Scenario: relay-gate_sh は待っても終了コードが分からなければ 6 で終わる
+    Given relay-gate.env に LAUNCH_WITH=host があり、blue の実装が実行中である
+    When facade.sh と runner と実装のすべてへ KILL を送る
+    Then relay-gate.sh は終了コード 6 で終わり、標準エラーの最後の行は "relay-gate: status=error" で始まる
+
+  Scenario: relay-gate_sh は LAUNCH_WITH が変わっても同じ引数で本体を呼ぶ
+    Given relay-gate.env の LAUNCH_WITH を podman にし、podman をコンテナの引数を記録するスタブに置き換えた
+    When `relay-gate.sh JOB001 20260830` を実行する
+    Then コンテナの最初のプロセスは entrypoint.sh で、その引数の JOB_ID と PARAM は、LAUNCH_WITH=host のときに facade.sh へ渡る値と同一である
+    And CONTAINER_ARGS_FILE の各行は、コンテナを作るコマンドの引数に 1 つずつ入っている
+
+  Scenario: relay-gate_sh は検証を起動できなくても本番の結果を返す
+    Given 検証の起動(コンテナでは、検証用のコンテナを作るコマンド)が失敗する
+    When `relay-gate.sh JOB001` を実行し、blue のスタブが 0 で終わる
+    Then 終了コード 0 で終わり、標準出力は blue のスタブの出力と同一である
 ```

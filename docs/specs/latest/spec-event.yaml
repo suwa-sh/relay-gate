@@ -1,14 +1,25 @@
 version: "1.0"
-event_id: "20270101_170000_feedback_impl_feedback_f0147a84"
-created_at: "2027-01-01T17:00:00Z"
-source: "Spec 差分更新(design 無しモード。2026-12-19 の利用者決定 2 件の反映。文面だけを直し、実装の動きは変えない)。(1) foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは、標準エラーへ error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6、という中継の機能の仕様に、CLI 契約(facade.sh の stderr・終了コード 6・共通規則 runner_result_incomplete・終了コードの共通規約・エラーの書式)、出力規約、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md、中継の機能の _api-summary.yaml、UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md をそろえた。3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない(spec-decision-049)。(2) UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に RUNNING を期待しない書き方(遷移で書く、または状態を条件から外す)に直した(spec-decision-050)。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md は変えない。元の方針資料(しくみ・利用イメージ)との照合: 2 件とも方針に記載の無い場面で、食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location"
+event_id: "20270101_050000_feedback_execution_spec_flock"
+created_at: "2027-01-01T05:00:00Z"
+source: "Spec 差分更新(design 無しモード。execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変える)"
 design_available: false
-previous_event_ref: "20261216_032000_feedback_restart_same_run_execution_target"
-feedback_request:
-  feedback_request_id: "20261219_162815_impl_feedback_f0147a84"
-  input_sha256: "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b"
-  request_ids: ["CR-f0147a84-001","CR-f0147a84-002"]
-  work_unit_ids: ["CR-f0147a84-001#1","CR-f0147a84-002#1"]
+previous_event_ref: "20261230_140000_feedback_container_environment"
+related_events:
+  - event_id: "20270101_170000_feedback_impl_feedback_f0147a84"
+    created_at: "2027-01-01T17:00:00Z"
+    source: "Spec 差分更新(design 無しモード。2026-12-19 の利用者決定 2 件の反映。文面だけを直し、実装の動きは変えない)。(1) foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは、標準エラーへ error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6、という中継の機能の仕様に、CLI 契約(facade.sh の stderr・終了コード 6・共通規則 runner_result_incomplete・終了コードの共通規約・エラーの書式)、出力規約、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md、中継の機能の _api-summary.yaml、UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md をそろえた。3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない(spec-decision-049)。(2) UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に RUNNING を期待しない書き方(遷移で書く、または状態を条件から外す)に直した(spec-decision-050)。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md は変えない。元の方針資料(しくみ・利用イメージ)との照合: 2 件とも方針に記載の無い場面で、食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location"
+    design_available: false
+    previous_event_ref: "20261216_032000_feedback_restart_same_run_execution_target"
+    feedback_request:
+      feedback_request_id: "20261219_162815_impl_feedback_f0147a84"
+      input_sha256: "bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b"
+      request_ids: ["CR-f0147a84-001","CR-f0147a84-002"]
+      work_unit_ids: ["CR-f0147a84-001#1","CR-f0147a84-002#1"]
+    review:
+      method: "差分更新(2026-12-19 の利用者決定 2 件: 結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 の条件を中継の機能の仕様にそろえる、起動の機能のシナリオ 5 件で facade.sh の終了後に RUNNING を期待しない)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・完了条件・既存の規則・元の方針資料を照合した。修正はオーケストレータが行い、機械検証を再実行した"
+      rounds: 2
+      converged: true
+      final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: minor 1(CLI 契約の終了コードの共通規約への反映漏れ。fixed)。round 2: round 1 の指摘の解消を確認、新規 minor 1(中継の機能の _api-summary.yaml の標準エラーの説明の時点の限定。fixed)"
 
 use_cases:
   - business: "クロスチェック業務"
@@ -82,6 +93,11 @@ use_cases:
         spec_id: "SPEC-011-03"
         scenarios:
           - "確報依頼の列は識別子・状態・時刻・結果だけである(SPEC-011-03)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-04"
+        scenarios:
+          - "動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04)"
+          - "成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04)"
   - business: "クロスチェック業務"
     buc: "確報クロスチェックフロー"
     uc: "比較ツールで日次全量比較を実行して結果を保存する"
@@ -159,7 +175,7 @@ use_cases:
           - "aborted.txt がある slot でも完了通知は通常どおり送る(SPEC-005-01)"
           - "通知先が終了コード 6 でも Runner Result は変わらない(SPEC-005-01)"
           - "通知失敗を運用者が同じ引数の再実行で復旧する(SPEC-005-01)"
-          - "通知失敗はハング検知で自動検知されない(SPEC-005-01)"
+          - "通知失敗は見回りが比較の抜けとして知らせる(SPEC-005-01)"
       - req_id: "REQ-005"
         spec_id: "SPEC-005-06"
         scenarios:
@@ -213,6 +229,10 @@ use_cases:
         spec_id: "SPEC-011-02"
         scenarios:
           - "比較 OK の依頼を参照する(SPEC-011-02)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-05"
+        scenarios:
+          - "前の検証側が成功しないまま動いた検証側の結果を参照する(SPEC-018-05)"
   - business: "クロスチェック業務"
     buc: "速報クロスチェックフロー"
     uc: "比較ツールでジョブ単位比較を実行して結果を登録する"
@@ -293,25 +313,25 @@ use_cases:
         spec_id: "SPEC-012-01"
         scenarios:
           - "スクリプトの結果を標準出力・標準エラー・終了コードで判定できる(SPEC-012-01)"
-          - "ジョブスケジューラで警告終了・失敗と warning・error の行から異常を判定できる(SPEC-012-01)"
-          - "設定ファイル一式に CLI の出力以外で知らせる設定項目は無い(SPEC-012-01)"
+          - "本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01)"
+          - "知らせるための設定項目は任意の通知コマンドだけである(SPEC-012-01)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-07"
         scenarios:
-          - "ジョブスケジューラで警告終了・失敗と warning・error の行から異常を判定できる(SPEC-012-01)"
-          - "ハング疑いの警告終了を受け取って静観する(SPEC-008-04)"
+          - "本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01)"
+          - "ハング疑いを一覧で確認して静観する(SPEC-008-04)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-04"
         scenarios:
-          - "ハング疑いの警告終了を受け取って静観する(SPEC-008-04)"
+          - "ハング疑いを一覧で確認して静観する(SPEC-008-04)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-01"
         scenarios:
-          - "実行エラーの失敗を受け取ってリランする(SPEC-008-01)"
+          - "実行エラーを一覧で確認してリランする(SPEC-008-01)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-02"
         scenarios:
-          - "速報クロスチェック異常の失敗を受け取って原因調査する(SPEC-008-02)"
+          - "速報クロスチェック異常を一覧で確認して原因調査する(SPEC-008-02)"
   - business: "実行監視業務"
     buc: "background 実行監視フロー"
     uc: "background 実行の経過時間と終了状態を判定する"
@@ -328,6 +348,11 @@ use_cases:
           - "上限内は継続監視と判定する(SPEC-008-01)"
           - "非 0 終了を実行エラーと判定する(SPEC-008-01)"
           - "0 終了は通知対象外(SPEC-008-01)"
+          - "受け取り手が消えた foreground の実行を見つける(SPEC-008-01)"
+          - "途中で消えた foreground の実行を見つける(SPEC-008-01)"
+          - "中止した結果不明を追いかけない(SPEC-008-01)"
+          - "結果不明の結果が分かったら続報を 1 回だけ出す(SPEC-008-01)"
+          - "RAPID_CROSSCHECK_MODE=background で管理 DB に接続できない回もファイルで分かる異常を知らせる"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-02"
         scenarios:
@@ -348,6 +373,10 @@ use_cases:
         spec_id: "SPEC-003-04"
         scenarios:
           - "上限超過をハング疑いと判定する(SPEC-008-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-03"
+        scenarios:
+          - "前の実行を待っている検証側は知らせない(SPEC-018-03)"
   - business: "実行監視業務"
     buc: "background 実行監視フロー"
     uc: "hang_detect_limit_minutes をジョブごとに調整する"
@@ -379,16 +408,16 @@ use_cases:
       - req_id: "REQ-008"
         spec_id: "SPEC-008-01"
         scenarios:
-          - "ハング疑いだけなら対象ごとに warning の行を出して警告終了する(SPEC-008-07)"
-          - "実行エラーや比較異常を新たに見つけたら error の行を出して失敗で終わる(SPEC-008-07)"
+          - "ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07)"
+          - "検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-02"
         scenarios:
-          - "速報比較依頼の FAILED を error の行で知らせる(SPEC-008-02)"
+          - "速報比較依頼の FAILED を warning の行で知らせる(SPEC-008-02)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-03"
         scenarios:
-          - "ハング疑い通知後に比較異常になった速報比較依頼を error の行で知らせる(SPEC-008-03)"
+          - "ハング疑い通知後に比較異常になった速報比較依頼を warning の行で知らせる(SPEC-008-03)"
           - "off ではハング疑い通知後に正常終了した対象の印が COMPLETED になる(SPEC-008-03)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-04"
@@ -397,23 +426,24 @@ use_cases:
       - req_id: "REQ-008"
         spec_id: "SPEC-008-06"
         scenarios:
-          - "ハング検知定期ジョブ設定は管理 DB 接続参照名と監視の調整値だけを持つ(SPEC-008-06)"
+          - "ハング検知定期ジョブ設定は通知の宛先を持たない(SPEC-008-06)"
       - req_id: "REQ-008"
         spec_id: "SPEC-008-07"
         scenarios:
           - "新たな異常が無ければ終了コード 0 で alert 行を出さない(SPEC-008-07)"
-          - "ハング疑いだけなら対象ごとに warning の行を出して警告終了する(SPEC-008-07)"
-          - "実行エラーや比較異常を新たに見つけたら error の行を出して失敗で終わる(SPEC-008-07)"
-          - "ハング疑いと実行エラーを同じ回に見つけたら失敗で終わる(SPEC-008-07)"
+          - "ハング疑いだけなら対象ごとに warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07)"
+          - "検証側の実行エラーや比較異常は warning の行を出し、既定では終了コード 0 で終わる(SPEC-008-07)"
+          - "ハング疑いと実行エラーを同じ回に見つけても既定では終了コード 0 で終わる(SPEC-008-07)"
           - "alert 行に対象・段階・経過時間が含まれる(SPEC-008-07)"
           - "管理 DB を使う設定では通知済みの異常を 2 回目に知らせない(SPEC-008-07)"
           - "off では通知済みの異常を 2 回目に知らせない(SPEC-008-07)"
           - "off では通知済みの印を残し Runner Result の契約ファイルを変えない(SPEC-008-07)"
-          - "監視記録の保存に失敗した異常は次の見回りで再び知らせる(SPEC-008-07)"
+          - "監視記録の保存に失敗しても異常は一度だけ知らせ、記録は次の見回りで保存する(SPEC-008-07)"
           - "通知済みの印の保存に失敗した異常は次の見回りで再び知らせる(SPEC-008-07)"
           - "管理 DB に接続できない回は通知済みの異常を再び知らせない(SPEC-008-07)"
           - "off で通知済みの印が不正・読めない対象は error 行を出して監視中として判定し印を書き直す(SPEC-008-07)"
           - "off で印の不正と保存失敗が同じ対象に重なったときは 1 対象の中で決まった順に出す(SPEC-008-07)"
+          - "本番に関わる異常があれば失敗で終わり、通知コマンドが失敗しても判定は変わらない(SPEC-008-07)"
       - req_id: "REQ-012"
         spec_id: "SPEC-012-01"
         scenarios:
@@ -472,6 +502,7 @@ use_cases:
         scenarios:
           - "foreground の blue は拒否する(SPEC-009-03 / SPEC-009-04)"
           - "RUNNING の green は中止を促して拒否する(SPEC-009-03)"
+          - "結果不明の green は中止を促して拒否する"
           - "ABORTED の速報比較依頼は検証を通過する(SPEC-009-03)"
       - req_id: "REQ-009"
         spec_id: "SPEC-009-04"
@@ -503,6 +534,14 @@ use_cases:
         spec_id: "SPEC-010-01"
         scenarios:
           - "off で abort-blue により中止した run を成果物だけでリランできる(SPEC-010-01)"
+      - req_id: "REQ-015"
+        spec_id: "SPEC-015-01"
+        scenarios:
+          - "コンテナを使う設定では検証用のコンテナの中で runner を起動する(SPEC-015-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-03"
+        scenarios:
+          - "前の検証側が失敗したときは前から順にリランする(SPEC-018-03)"
   - business: "実行復旧業務"
     buc: "background 側リランフロー"
     uc: "速報比較依頼だけを新規作成する"
@@ -558,7 +597,7 @@ use_cases:
         spec_id: "SPEC-010-01"
         scenarios:
           - "background かつ RUNNING の green を中止する(SPEC-010-01 / SPEC-010-03)"
-          - "foreground の blue は中止できない(SPEC-010-01)"
+          - "foreground の blue を中止すると background の green も止まる(SPEC-010-01)"
           - "RAPID_CROSSCHECK_MODE=off でも aborted.txt を書いて中止が成立する(SPEC-010-01)"
           - "既に ABORTED の slot への再実行は中止不可として拒否する(SPEC-010-01)"
           - "REQUESTED の速報比較依頼がある run を中止すると依頼も ABORTED になる(SPEC-010-01)"
@@ -575,6 +614,7 @@ use_cases:
         spec_id: "SPEC-010-03"
         scenarios:
           - "background かつ RUNNING の green を中止する(SPEC-010-01 / SPEC-010-03)"
+          - "SSH 先の停止を確かめられなければ停止未確認にする(SPEC-010-03)"
       - req_id: "REQ-011"
         spec_id: "SPEC-011-06"
         scenarios:
@@ -667,7 +707,9 @@ use_cases:
       - req_id: "REQ-002"
         spec_id: "SPEC-002-01"
         scenarios:
-          - "background を先に起動し foreground だけを待機する(SPEC-002-01)"
+          - "foreground を先に起動し、その終了だけを待機する(SPEC-002-01)"
+          - "background の runner の実体が無くても foreground は動く(SPEC-002-01)"
+          - "成果物の置き場に書けなくても本番は動く"
       - req_id: "REQ-002"
         spec_id: "SPEC-002-03"
         scenarios:
@@ -677,6 +719,10 @@ use_cases:
         scenarios:
           - "feature flag に書いたジョブマップの場所を自 slot の runner へ渡し、書いていない slot の runner へは既定の場所を渡す"
           - "値が空のジョブマップの場所のキーがある slot の runner は固定の名前のジョブマップで実行先を解決する(SPEC-004-01)"
+      - req_id: "REQ-004"
+        spec_id: "SPEC-004-04"
+        scenarios:
+          - "管理 DB が応答しないまま止まっていても本番の結果を返す"
       - req_id: "REQ-005"
         spec_id: "SPEC-005-04"
         scenarios:
@@ -697,6 +743,27 @@ use_cases:
         scenarios:
           - "run_id はローカルタイムゾーンの時刻と job_id と 8 桁 hex で発行され成果物と管理 DB で同値である(SPEC-011-04)"
           - "RAPID_CROSSCHECK_MODE=off では管理 DB に触れない(SPEC-005-04)"
+          - "渡された run_id で本番と検証を別々に動かす(SPEC-011-04)"
+      - req_id: "REQ-010"
+        spec_id: "SPEC-010-03"
+        scenarios:
+          - "TERM を受けた facade は処理を止める(SPEC-010-03)"
+          - "INT を受けた facade も処理を止めて 6 で終わる"
+      - req_id: "REQ-017"
+        spec_id: "SPEC-017-01"
+        scenarios:
+          - "同じジョブが実行中でも起動する(SPEC-017-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-01"
+        scenarios:
+          - "前のジョブの検証側が終わってから次の検証側を動かす(SPEC-018-01)"
+          - "本番が重なっていた実行の検証側は待たない(SPEC-018-01)"
+          - "順番の制御を切れば検証側は待たない(SPEC-018-01)"
+      - req_id: "REQ-018"
+        spec_id: "SPEC-018-02"
+        scenarios:
+          - "前の検証側が失敗しても次の検証側を動かす(SPEC-018-02)"
+          - "前の検証側が上限まで終わらなくても次の検証側を動かす(SPEC-018-02)"
   - business: "実装切替業務"
     buc: "実装切替ジョブ実行フロー"
     uc: "ジョブマップで JOB_ID から実行先を解決する"
@@ -757,6 +824,7 @@ use_cases:
         spec_id: "SPEC-012-01"
         scenarios:
           - "終了コードだけで成否を判定できる(SPEC-012-01)"
+          - "relay-gate の都合で終わったときは状態の 1 行で次の操作が分かる(SPEC-012-01)"
       - req_id: "REQ-012"
         spec_id: "SPEC-012-02"
         scenarios:
@@ -776,10 +844,14 @@ use_cases:
           - "実行終了後に 3 ファイルが揃う(SPEC-003-01)"
           - "runner の終了コードは exitcode.txt と一致する(SPEC-003-01)"
           - "起動時に started-at.txt を出力する(SPEC-003-01)"
+          - "置き場に書けないときは出力をそのまま流す(SPEC-003-01)"
+          - "実行中に置き場へ書けなくなっても本番の終了コードを返す(SPEC-003-01)"
       - req_id: "REQ-003"
         spec_id: "SPEC-003-02"
         scenarios:
           - "SSH 失敗でも 3 ファイルを揃える(SPEC-003-02)"
+          - "実行中に SSH が切れたら結果不明で終える(SPEC-003-02)"
+          - "通信が黙って途切れても気づいて結果不明で終える"
       - req_id: "REQ-003"
         spec_id: "SPEC-003-03"
         scenarios:
@@ -806,6 +878,7 @@ use_cases:
         scenarios:
           - "中止後に実装が終了した場合は exitcode.txt を優先して状態を導出する(SPEC-010-01)"
           - "中止済み slot で runner が再起動されても実装を再実行しない(SPEC-010-01)"
+          - "SSH 先の実装を止めて停止を確かめる"
       - req_id: "REQ-011"
         spec_id: "SPEC-011-06"
         scenarios:
@@ -814,6 +887,11 @@ use_cases:
         spec_id: "SPEC-001-04"
         scenarios:
           - "標準の slot runner を割り当てた slot でローカル実行の行と SSH 実行の行をそれぞれ実行し 3 ファイルを揃える"
+      - req_id: "REQ-017"
+        spec_id: "SPEC-017-01"
+        scenarios:
+          - "同じジョブが重なればどちらも動く(SPEC-017-01)"
+          - "結果不明の後の起動を止めない(SPEC-017-01)"
   - business: "適用構成業務"
     buc: "適用構成定義フロー"
     uc: "feature flag を設定する"
@@ -983,6 +1061,14 @@ use_cases:
         spec_id: "SPEC-013-01"
         scenarios:
           - "ジョブ定義を変えずに並行稼働から単独本番へ切り替える(SPEC-001-03)"
+      - req_id: "REQ-015"
+        spec_id: "SPEC-015-01"
+        scenarios:
+          - "起動スクリプトは facade が強制終了されても本番の本当の終了コードを返す(SPEC-015-01)"
+      - req_id: "REQ-015"
+        spec_id: "SPEC-015-01"
+        scenarios:
+          - "設定を変えるだけでコンテナの起動に移り、ジョブ定義は変わらない(SPEC-015-01)"
   - business: "ハウスキープ業務"
     buc: "ハウスキープフロー"
     uc: "保持日数を過ぎた終了済みの実行と確報比較依頼を判定する"
@@ -1066,17 +1152,74 @@ use_cases:
           - "ハウスキープ専用 DB ロールは対象 6 テーブルの SELECT と DELETE だけを持つ(SPEC-014-07)"
           - "業務用と参照用の DB ロールは DELETE 権限を持たない(SPEC-014-07)"
           - "ハウスキープ設定は認証情報の値を含まず接続参照名だけを持つ(SPEC-014-07)"
+  - business: "実装切替業務"
+    buc: "実装切替ジョブ実行フロー"
+    uc: "コンテナで業務ジョブを見届ける"
+    files:
+      - spec.md
+      - tier-facade.md
+    api_count: 0
+    async_event_count: 0
+    usdm:
+      - req_id: "REQ-015"
+        spec_id: "SPEC-015-02"
+        scenarios:
+          - "facade が異常終了しても本番の終了コードを返す(SPEC-015-02)"
+          - "実装から見える PATH は元の値である(SPEC-015-02)"
+          - "停止の要求で処理を止める"
+      - req_id: "REQ-004"
+        spec_id: "SPEC-004-04"
+        scenarios:
+          - "検証が止まらなくても本番の結果をすぐに返す"
+      - req_id: "REQ-015"
+        spec_id: "SPEC-015-01"
+        scenarios:
+          - "コンテナでもコンテナなしと同じ形の成果物が残る(SPEC-015-01)"
+          - "コンテナを使わないときは番人なしで動く(SPEC-015-01)"
+      - req_id: "REQ-015"
+        spec_id: "SPEC-015-03"
+        scenarios:
+          - "コマンドが足りなければイメージの作成が失敗する(SPEC-015-03)"
+          - "コンテナを使わないサーバーでも足りないコマンドが分かる(SPEC-015-03)"
+      - req_id: "REQ-010"
+        spec_id: "SPEC-010-03"
+        scenarios:
+          - "停止の要求で処理を止める"
+          - "端末の切断では実行を続ける"
+          - "INT でも処理を止めて 6 で終わる"
+  - business: "実行監視業務"
+    buc: "background 実行監視フロー"
+    uc: "片付いていない異常を一覧で見る"
+    files:
+      - spec.md
+      - tier-ops.md
+    api_count: 0
+    async_event_count: 0
+    usdm:
+      - req_id: "REQ-012"
+        spec_id: "SPEC-012-01"
+        scenarios:
+          - "本番と検証の異常を 1 つの一覧で見る(SPEC-012-01)"
+          - "業務処理が動いているかを一覧で見る(SPEC-012-01)"
+          - "本当の終了コードを一覧で見る(SPEC-012-01)"
+          - "終了コードが分かった異常も 7 日は一覧に残る(SPEC-012-01)"
+          - "SSH 先につながらなくても一覧を出す(SPEC-012-01)"
+      - req_id: "REQ-008"
+        spec_id: "SPEC-008-07"
+        scenarios:
+          - "検証側の異常だけの見回りのあとも一覧に残る(SPEC-008-07)"
+          - "管理 DB が止まっていても一覧を出す"
 
 cross_cutting:
   ux_design:
     user_flows: 5
-    ia_pages: 18
+    ia_pages: 20
     psychology_principles: 8
   ui_design:
     layout_patterns: 0
     responsive_breakpoints: 0
     component_guidelines: 0
-    output_conventions: "cli(stdout/stderr の key=value・TSV、終了コード 0/2/3/6、実行ログ行形式、ハング検知の通知出力(alert 行と終了コード 0/3/6)、ハウスキープの出力)"
+    output_conventions: "cli(stdout/stderr の key=value・TSV、終了コード 0/2/3/6、状態の 1 行、実行ログ行形式、ハング検知の通知出力(alert 行と終了コード 0/6、設定で 3)、ハウスキープの出力)"
   data_visualization:
     target_screens: 3
     chart_types: 0
@@ -1097,17 +1240,17 @@ cross_cutting:
     - "_cross-cutting/rdra-feedback.md"
 
 stats:
-  total_ucs: 34
+  total_ucs: 36
   total_apis: 0
   total_async_events: 3
   businesses: 6
   bucs: 8
 
 review:
-  method: "差分更新(2026-12-19 の利用者決定 2 件: 結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 の条件を中継の機能の仕様にそろえる、起動の機能のシナリオ 5 件で facade.sh の終了後に RUNNING を期待しない)の Step6.5 反証レビュー: 生成とは別コンテキストのサブエージェント(修正禁止)が、前イベントとの差分・完了条件・既存の規則・元の方針資料を照合した。修正はオーケストレータが行い、機械検証を再実行した"
-  rounds: 2
+  method: "差分更新(本番の実行を最優先にする大方針 CR-PF-001〜009)の Step6.5 レビュー: 生成した本人が、旧い動きの語(background が先の起動順、background だけの中止、自動検知しない、警告終了、検証側の異常の終了コード 6)を仕様全体と上流で検索し、CLI 契約・USDM・各 UC・図・対応表を突き合わせて読み直した。続けて、別コンテキストのサブエージェントが独立に反証レビューを行い、直したあとに同じレビュアーが読み直した。元の方針資料(tmp/ 配下)はリポジトリに無いため照合していない"
+  rounds: 5
   converged: true
-  final_state: "blocker 0 / 未解決 major 0(2 ラウンドで収束)。round 1: minor 1(CLI 契約の終了コードの共通規約への反映漏れ。fixed)。round 2: round 1 の指摘の解消を確認、新規 minor 1(中継の機能の _api-summary.yaml の標準エラーの説明の時点の限定。fixed)"
+  final_state: "未解決の指摘なし。最後の 8 件の直しは独立した読み直しをしていない。その後の終了コードの変更(spec-decision-054)も独立した読み直しをしていない。実際の SSH 接続・コンテナでの動作は実装時に確かめる"
   history:
     - round: 1
       event: "20270101_170000_feedback_impl_feedback_f0147a84"
@@ -1117,6 +1260,26 @@ review:
       event: "20270101_170000_feedback_impl_feedback_f0147a84"
       findings: "minor 1(R-2。fixed)"
       resolution: "_review/round-2.yaml の resolved(blocker 0 / 未解決 major 0 で収束)"
+    - round: 1
+      event: "20261229_130141_feedback_production_first_policy"
+      findings: "major 4 / minor 2(R-1〜R-6。すべて fixed)"
+      resolution: "_review/round-1.yaml の resolved"
+    - round: 2
+      event: "20261229_130141_feedback_production_first_policy"
+      findings: "major 2 / minor 3(R-7〜R-11。すべて fixed)。修正後に同じ検索をやり直し、残りが無いことを確認した"
+      resolution: "_review/round-2.yaml の resolved"
+    - round: 3
+      event: "20261229_130141_feedback_production_first_policy"
+      findings: "独立したレビュー: blocker 3 / major 21 / minor 7(RV-001〜RV-031。すべて fixed)"
+      resolution: "_review/round-3.yaml の resolved"
+    - round: 4
+      event: "20261229_130141_feedback_production_first_policy"
+      findings: "独立した読み直し: 31 件のうち 26 件は解消。残りを含む新しい指摘 17 件(blocker 1 / major 11 / minor 5。RV-101〜RV-117。すべて fixed)"
+      resolution: "_review/round-4.yaml の resolved"
+    - round: 5
+      event: "20261229_130141_feedback_production_first_policy"
+      findings: "独立した確認: 新しい指摘 8 件(blocker 0 / major 3 / minor 5。RV-201〜RV-208。すべて fixed)"
+      resolution: "_review/round-5.yaml の resolved(この回の直しは独立した読み直しをしていない)"
     - round: 1
       event: "20261216_032000_feedback_restart_same_run_execution_target"
       findings: "major 1 / minor 2(R-1〜R-3。すべて fixed)"

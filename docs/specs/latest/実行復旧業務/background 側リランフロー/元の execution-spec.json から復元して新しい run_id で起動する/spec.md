@@ -129,10 +129,12 @@ sequenceDiagram
 | 条件名 | 判定ルール | 適用 tier | 適用箇所 | BDD Scenario |
 |--------|----------|----------|---------|-------------|
 | リランの実行設定復元 | 最新ジョブマップを再解決せず、元の execution-spec.json から host / user / script / work_dir / fixed_params / params を復元する。runner は `--execution-spec` 指定時にジョブマップを読まない | tier-ops / tier-facade | usecase `restore_execution_spec`(LP-018)/ runner presentation の入力モード判定 | ジョブマップ変更後でも元の設定で起動する |
+| runner の起動先 | relay-gate.env の LAUNCH_WITH が host(既定。relay-gate.env が無いときも同じ)なら runner を手元で起動する。podman / docker なら、relay-gate.sh の検証側と同じ作りのコンテナを作り、その中で runner を起動する。検査・復元・管理 DB の記録はどちらもホストで行う(契約 `background-rerun.sh` の `container_launch`) | tier-ops | gateway `launch_runner` | コンテナを使う設定では検証用のコンテナの中で runner を起動する(SPEC-015-01) |
 | リラン系譜の追跡 | 新 run の `parent_run_id` に `--source-run-id` の値(直前のリラン元)を設定する | tier-ops | parallel_runs INSERT | 完了済みの green をリランして新 run_id を得る |
 | Runner Result 完備条件 | 新しい成果物ディレクトリに started-at.txt / stdout.log / stderr.log / exitcode.txt を揃える。runner が起動できず 3 ファイルを書けない場合は background-rerun の gateway が started-at.txt / 空の stdout.log / 失敗理由の stderr.log / exitcode.txt=6 を書く(起動の前に runner の実体を検査しないため、実体が無い・実行権限が無い設定もこの扱いになる。契約 `background-rerun.sh` の `feature_flag_reading.launch_failure`) | tier-facade / tier-ops | slot runner gateway(LP-007)/ background-rerun の runner 起動アダプタ | runner 起動失敗時も成果物を残す / runner の実体が無い設定は起動の前に止めず起動失敗として終了コード 6 で成果物を残す |
 | 成果物公開判定 | execution-spec.json は `.tmp` へ書いて `mv` で確定名にする。確定名が既に存在する run_id は使わない(発行し直す) | tier-ops | repository `save_execution_spec_once` | 完了済みの green をリランして新 run_id を得る |
 | 速報クロスチェック有効判定 | RAPID_CROSSCHECK_MODE が off 以外(foreground / background)のときだけ parallel_runs / slot_executions を作成し、runner へ `RAPID_CROSSCHECK_RUNNER` を渡す。off は管理 DB に接続しない | tier-ops | usecase | RAPID_CROSSCHECK_MODE=off では成果物だけで起動する |
+| 前の検証側が失敗したときのやり直し | 前のジョブから順に、1 つずつ終わりを待ってリランする。リランはほかの検証側を待たず、順番は運用者が決める(CLI 契約 `shared_rules.background_order.rerun`) | tier-ops | usecase `rerun_slot` | 前の検証側が失敗したときは前から順にリランする(SPEC-018-03) |
 
 ## 計算ルール一覧
 
@@ -187,6 +189,8 @@ sequenceDiagram
 | REQ-009 | SPEC-009-01 | 完了済みの green をリランして新 run_id を得る(SPEC-009-01) |
 | REQ-009 | SPEC-009-02 | ジョブマップ変更後でも元の設定で起動する(SPEC-009-02) |
 | REQ-010 | SPEC-010-01 | off で abort-blue により中止した run を成果物だけでリランできる(SPEC-010-01) |
+| REQ-015 | SPEC-015-01 | コンテナを使う設定では検証用のコンテナの中で runner を起動する(SPEC-015-01) |
+| REQ-018 | SPEC-018-03 | 前の検証側が失敗したときは前から順にリランする(SPEC-018-03) |
 
 > 機械可読の正本は `spec-event.yaml` の `use_cases[].usdm`(本表と同内容)。「対応 BDD Scenario」列は本 UC の `Scenario:` 名(接尾の SPEC ID を含む完全名)を「 / 」で区切って列挙し、Scenario 名以外の補足は「※」以降に置く。区切りは人が読む用で、Scenario 名自体に「 / 」を含むものがあるため機械分割には使わず、機械照合は `spec-event.yaml` の `scenarios[]` を使う。
 
@@ -208,6 +212,12 @@ Feature: 元の execution-spec.json から復元して新しい run_id で起動
     And green runner が `--execution-spec /var/relay-gate/facade/{新 run_id}/execution-spec.json --mode background` 付きで、環境変数 RAPID_CROSSCHECK_MODE=background と RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh を受け取って起動され(GREEN_IMPL は渡されない)、background-rerun.sh はその完了を待たずに終了している
     And その後 green runner が exitcode.txt を公開すると parallel_runs の run_id={新 run_id} の status が COMPLETED になる(他 UC「実装スクリプトを実行して Runner Result を出力する」)
 
+  Scenario: リランした green が成功すると blue の成功と合わせて速報比較依頼が作られる(SPEC-005-02)
+    Given RAPID_CROSSCHECK_MODE=background で、R1 の blue は成功(rapid_runs の blue_status が SUCCEEDED)、green は失敗(exitcode.txt が 1)で終わっている
+    When R1 の green をリランし、新しい run の green が成功する
+    Then 新しい run の rapid_runs は、リランした時点で blue_status が SUCCEEDED、completion_status が ONE_COMPLETED である
+    And 新しい run_id の速報比較依頼が REQUESTED で 1 件作られ、R1 の依頼は作られない
+
   Scenario: ジョブマップ変更後でも元の設定で起動する(SPEC-009-02)
     Given R1 の execution-spec.json の green の script が /opt/app/v1/batch.sh、map_version が v1 である
     And R1 の実行後に green slot ジョブマップの JOB001 行の script を /opt/app/v2/batch.sh、map_version を v2 に変更した
@@ -227,6 +237,18 @@ Feature: 元の execution-spec.json から復元して新しい run_id で起動
     When `background-rerun.sh --source-run-id 20260830T113000-JOB001-3f9a1c2e --role blue` を起動する
     Then 終了コード 0 で stdout の最終 2 行が `run_id={新 run_id}` と `parent_run_id=20260830T113000-JOB001-3f9a1c2e` であり、blue runner が新 run の execution-spec.json で起動する
     And 管理 DB への接続は行われず、facade/{新 run_id}/blue/ に aborted.txt は無い
+
+  Scenario: コンテナを使う設定では検証用のコンテナの中で runner を起動する(SPEC-015-01)
+    Given background-rerun.sh と同じディレクトリの relay-gate.env が LAUNCH_WITH=podman、RELAY_GATE_IMAGE=registry.example/relay-gate:1.0、JOB_IMAGE=registry.example/job:1.0 で、RAPID_CROSSCHECK_MODE=off、R1 の green は exitcode.txt が 1 で終わっている
+    When ホストで `background-rerun.sh --source-run-id 20260830T113000-JOB001-3f9a1c2e --role green` を起動する
+    Then 終了コード 0 で stdout の最終 2 行が `run_id={新 run_id}` と `parent_run_id=20260830T113000-JOB001-3f9a1c2e` である
+    And green runner は、業務処理のイメージに relay-gate のイメージを /opt/relay-gate へ読み取り専用で重ねたコンテナの中で、新 run の execution-spec.json を `--execution-spec` に受けて起動している
+    And ホストの facade/{新 run_id}/green/ に started-at.txt / stdout.log / stderr.log / exitcode.txt が残り、runner が終わるとコンテナは消えている
+
+  Scenario: 前の検証側が失敗したときは前から順にリランする(SPEC-018-03)
+    Given 前のジョブの検証側が失敗し、次のジョブの検証側がそのまま動いた
+    When 前のジョブから順に検証側をリランする
+    Then どちらの検証側も正常に終わる
 ```
 
 ### 異常系

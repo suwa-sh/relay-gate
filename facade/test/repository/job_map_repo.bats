@@ -1062,3 +1062,35 @@ setup() {
 	# Assert
 	[ "$(trap -p EXIT INT TERM HUP)" = "$before" ]
 }
+
+@test "job_map_repo_restore_traps_控えにtrapがある場合_そのシグナルを一度も既定に戻さないこと" {
+	# Arrange: `trap -` の呼び出しを記録する
+	local -a resets=()
+	trap() {
+		if [ "$1" = - ]; then resets+=("$2"); fi
+		builtin trap "$@"
+	}
+	builtin trap 'job_map_repo_on_signal TERM' TERM
+	builtin trap 'job_map_repo_on_signal INT' INT
+	# Act
+	job_map_repo_restore_traps "trap -- 'caller=1' SIGTERM"
+	# Assert
+	[[ " ${resets[*]} " != *" TERM "* ]]
+	[ "$(builtin trap -p TERM)" = "trap -- 'caller=1' SIGTERM" ]
+	[ -z "$(builtin trap -p INT)" ]
+	unset -f trap
+}
+
+@test "job_map_repo_on_signal_後に回す設定の場合_読み込みの後に呼び出し元のtrapへ渡すこと" {
+	# Arrange
+	local got=""
+	JOB_MAP_REPO_DEFERS_SIGNALS=true
+	builtin trap 'got=term' TERM
+	# Act
+	job_map_repo_on_signal TERM
+	[ -z "$got" ]
+	job_map_repo_raise_deferred_signals
+	# Assert
+	[ "$got" = term ]
+	builtin trap - TERM
+}

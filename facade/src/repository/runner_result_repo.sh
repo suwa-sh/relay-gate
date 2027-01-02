@@ -72,11 +72,11 @@ runner_result_repo_publish_rejection() {
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1
 }
 
-# 条件「slot 実行の状態導出規則」: 成果物ディレクトリのファイル正本(exitcode.txt / aborted.txt)から状態を導出する。
+# 条件「slot 実行の状態導出規則」: 成果物ディレクトリのファイル正本(exitcode.txt / aborted.txt / outcome.txt)から状態を導出する。
 # 結果は SLOT_EXECUTION_STATUS(domain の judge_slot_status)
 # 引数: role_dir
 runner_result_repo_slot_status() {
-  local role_dir="$1" exitcode_present=false aborted_present=false exit_code=""
+  local role_dir="$1" exitcode_present=false aborted_present=false exit_code="" outcome=""
   if [ -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
     exitcode_present=true
     if filesystem_adapter_read_exit_code "$role_dir"; then
@@ -86,7 +86,8 @@ runner_result_repo_slot_status() {
   if [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
     aborted_present=true
   fi
-  judge_slot_status "$exitcode_present" "$exit_code" "$aborted_present"
+  { IFS= read -r outcome <"$role_dir/$FILESYSTEM_ADAPTER_OUTCOME_FILE"; } 2>/dev/null || true
+  judge_slot_status "$exitcode_present" "$exit_code" "$aborted_present" "$outcome"
 }
 
 # runner_result_repo_load_foreground の結果(3 ファイルのパス、exitcode.txt の値、stdout.log / stderr.log のバイト数)
@@ -103,31 +104,9 @@ RUNNER_RESULT_REPO_FOREGROUND_STDERR_BYTES=""
 # 戻り値: 0 … 載せた / 1 … 無い・読めない・数値 1 行でない
 # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
 runner_result_repo_read_single_exit_code() {
-  local file="$1" value="" size
   RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE=""
-  if [ ! -f "$file" ] || ! IFS= read -r value 2>/dev/null <"$file"; then
-    if [ -z "$value" ]; then
-      return 1
-    fi
-  fi
-  if [ "${LC_ALL:-}" != C ]; then
-    local LC_ALL=C
-  fi
-  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
-    return 1
-  fi
-  # 1 行だけであること(2 行目・NUL などの余りが無い)を、ファイルのバイト数で確かめる
-  size="$(wc -c <"$file" 2>/dev/null)" || return 1
-  size=$((size))
-  if [ "$size" -ne "${#value}" ] && [ "$size" -ne $((${#value} + 1)) ]; then
-    return 1
-  fi
-  # 先頭の 0 を外してから範囲を見る(8 進数と解釈させない。桁の多い値で演算を溢れさせない)
-  value="${value#"${value%%[!0]*}"}"
-  if [ "${#value}" -gt 3 ] || [ "$((10#${value:-0}))" -gt 255 ]; then
-    return 1
-  fi
-  RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE="$((10#${value:-0}))"
+  filesystem_adapter_read_single_exit_code "$1" || return 1
+  RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE="$FILESYSTEM_ADAPTER_EXIT_CODE"
 }
 
 # 条件「Runner Result 完備条件」: foreground の 3 ファイルが中継できる形で揃っているかを確かめ、パスと exitcode.txt の値を返す。

@@ -61,7 +61,7 @@
 - **確認プロンプト**: なし
 - **冪等性**: 起動のたびに新しい final_crosscheck_id で依頼を 1 件登録する(複数回起動すれば依頼は複数件になる。再実行はジョブスケジューラの正規ジョブで行う前提)。polling 中は状態を UPDATE しない
 - **polling**: `FINAL_POLL_INTERVAL_SEC` ごとに `SELECT status FROM final_crosscheck_requests WHERE final_crosscheck_id = ?`(status のみ。保存済み exit_code / stdout / stderr は終端到達後に UC「保存済みの確報結果をジョブスケジューラへ返す」が 1 回だけ 4 列 SELECT する)。status ∈ {SUCCEEDED, FAILED, ABORTED} で抜ける。requested_at から `FINAL_POLL_LIMIT_SEC` を超過したら終了コード 6(依頼は変更しない)。poll ごとに実行ログへ `INFO polling final_crosscheck_id=... status=... elapsed_minutes=...`
-- **エラーハンドリング**: polling 中の一時的な SELECT 失敗は同じ間隔で最大 3 回連続まで再試行し(仮採用: DB の短時間断に対する保守値)、4 回連続失敗で終了コード 6。INSERT 失敗は再試行せず終了コード 6
+- **エラーハンドリング**: polling 中の一時的な SELECT 失敗は同じ間隔で最大 3 回連続まで再試行し(仮採用: DB の短時間断に対する保守値)、4 回連続失敗で終了コード 6。INSERT 失敗は再試行せず終了コード 6。最初の SELECT は、登録から `FINAL_POLL_INTERVAL_SEC` 後に行う(間隔より早く終わる比較でも、応答は最短で 1 間隔ぶん後になる)。上限までの経過は、ホストの時刻合わせの影響を受けないように runner の経過秒で測る
 - **クラッシュ耐性**: INSERT 前に落ちた場合は何も残らない。INSERT 後に runner プロセスが落ちても依頼は REQUESTED のまま残り、worker が通常どおり処理する。ジョブスケジューラ側の再実行は新しい依頼を作る(残った依頼は運用者が `abort-final-crosscheck.sh` で整理する。RUNNING 以外は abort-final-crosscheck では中止できない(条件「依頼中止可否判定」)。runner が落ちて polling が無い REQUESTED / CLAIMED の残骸は worker が通常どおり処理して終端させる(polling 中の未着手依頼は runner 側の polling 上限 FINAL_POLL_LIMIT_SEC で扱う))
 - **速報と確報のモデル分離**: 本コマンドが発行する SQL の対象は `final_crosscheck_requests` のみ
 - **実行ログ**: `RELAY_GATE_LOG_DIR/final-crosscheck-runner.sh.log`。run_id 欄には final_crosscheck_id を置く(CLP-006)。`INFO request registered final_crosscheck_id=... status=REQUESTED`
@@ -102,6 +102,7 @@
 - 確報クロスチェック非起動: feature flag を読まず、facade からは起動されない
 - 依頼状態遷移規則: runner は REQUESTED の作成のみ。CLAIMED / RUNNING / 終端は worker、ABORTED は abort-final-crosscheck が行う
 - polling 上限超過は終了コード 6 で終了し、依頼の状態を変更しない(_inference.md #6)
+- 動いている検証側の待機: 設定の検査のあと、依頼を登録する前に、動いている検証側(background)が終わるのを `FINAL_WAIT_BACKGROUND_LIMIT_SEC` まで待つ。成功していない検証側は、比較ツールの標準エラーを中継する直前に warn 行で出し、終了コードは変えない(契約 commands の final-crosscheck-runner.sh の `background_wait`)
 
 ## ティア完了条件(BDD)
 

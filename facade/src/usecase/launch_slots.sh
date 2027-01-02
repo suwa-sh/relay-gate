@@ -1,35 +1,40 @@
 #!/usr/bin/env bash
-# usecase: LaunchSlotsCommand(facade.sh の本体。slot 実行モードを選択して runner を起動する)。
+# usecase: LaunchSlotsCommand(facade.sh の本体。本番の slot を起動し、検証の受け持ちを切り離して起動する)。
 # 仕様: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/
 #       spec.md「処理フロー」「分岐条件一覧」「状態遷移一覧」/ tier-facade.md「UC ロジック」「出力契約」/
-#       _cross-cutting/api/cli-command-contract.yaml commands の facade.sh(config_violation_report / exit_codes / execution_log / notes)
-# 流れ: feature-flag.env の検査(検証コマンドと同じ関数。最初の違反の 1 行だけを出す)→(off 以外)rapid-crosscheck.env の検査
-#   → run_id の発行 → 成果物ディレクトリの作成 →(off 以外)parallel_runs + rapid_runs の INSERT(同一トランザクション)
-#   → background の slot をすべて起動(blue → green)→ foreground の slot を起動(off 以外は slot ごとに起動前 INSERT・起動後 pid UPDATE)
-#   →(off 以外)parallel_runs を STARTED → RUNNING → foreground の PID だけを待つ。
-# foreground の 3 ファイルの完備確認・中継・中継後の COMPLETED への遷移は UC「foreground slot の結果をジョブスケジューラへ中継する」の担当
-# (usecase/relay_foreground_result.sh。presentation が launch_slots に続けて呼ぶ)。
+#       _cross-cutting/api/cli-command-contract.yaml commands の facade.sh(config_violation_report / exit_codes / execution_log / notes)、
+#       shared_rules(running_lock / stop_processing / unwritable_artifact_root / verification_worker)
+# 流れ(本番): feature-flag.env の検査(検証コマンドと同じ関数。本番に必要なものの違反だけで止める)→ run_id(渡された値、または発行)
+#   → 成果物ディレクトリの作成と書き込みの確認(書けなければ記録なしで本番だけを動かす)→ ロック → foreground の runner の起動
+#   → 検証の受け持ちを切り離して起動(--only が無いときだけ)→ foreground の PID だけを待つ → 中継(usecase/relay_result.sh)。
+# 管理 DB への書き込み、background の起動は、検証の受け持ち(usecase/run_verification.sh)だけが行う。
 # エラーは usecase で 1 回だけ実行ログに ERROR を出し、stderr の error 行は 1 行だけ出す(CLR-001)。
-# 検証エラー(引数・feature-flag.env・rapid-crosscheck.env・RELAY_GATE_NOW)も、stderr と同じ error 行を run_id 未確定(`-`)の ERROR で残す。
-# 依存: domain/feature_flag.sh, domain/cli_field.sh, domain/slot_launch_plan.sh, domain/relay_gate_clock.sh,
-#       repository/feature_flag_config.sh, repository/rapid_crosscheck_env.sh, repository/parallel_run_repo.sh,
-#       repository/slot_execution_repo.sh, gateway/runner_process_adapter.sh, gateway/rdb_client.sh, gateway/execution_log.sh,
-#       gateway/filesystem_adapter.sh(成果物のファイル名)、repository/runner_result_repo.sh(exitcode.txt の読み取り)、
+# 検証エラー(引数・feature-flag.env・RELAY_GATE_NOW)も、stderr と同じ error 行を run_id 未確定(`-`)の ERROR で残す。
+# 依存: domain/feature_flag.sh, domain/cli_field.sh, domain/slot_launch_plan.sh, domain/relay_gate_clock.sh, domain/slot_execution.sh,
+#       domain/operator_status_line.sh, repository/feature_flag_config.sh, repository/run_state_repo.sh, repository/job_runtime_config.sh,
+#       gateway/runner_process_adapter.sh, gateway/execution_log.sh, gateway/filesystem_adapter.sh, gateway/run_lock.sh, gateway/pause.sh,
 #       usecase/validate_feature_flag.sh(validate_feature_flag_load_input / validate_feature_flag_collect_key_errors)、
-#       usecase/validate_rapid_crosscheck.sh(validate_rapid_crosscheck_load_input)
+#       usecase/run_verification.sh, usecase/relay_result.sh
 
 LAUNCH_SLOTS_SCRIPT_NAME="facade.sh"
 LAUNCH_SLOTS_EXIT_VALIDATION_ERROR=2
 LAUNCH_SLOTS_EXIT_EXECUTION_ERROR=6
 LAUNCH_SLOTS_FEATURE_FLAG_FILE="feature-flag.env"
+# shellcheck disable=SC2034  # ほかの層が読む
 LAUNCH_SLOTS_RAPID_CROSSCHECK_FILE="rapid-crosscheck.env"
+LAUNCH_SLOTS_JOB_RUNTIME_FILE="job-runtime.env"
+# shellcheck disable=SC2034  # usecase/run_verification.sh が使う定数
 LAUNCH_SLOTS_EXECUTION_SPEC_FILE="execution-spec.json"
 
 # 実行中の run の文脈(関数の間で受け渡す)
 LAUNCH_SLOTS_RUN_ID=""
+# shellcheck disable=SC2034  # ほかの層が読む
 LAUNCH_SLOTS_CONN_REF=""
-LAUNCH_SLOTS_RAPID_ACTIVE=false
-LAUNCH_SLOTS_STARTED_PIDS=()
+LAUNCH_SLOTS_RUN_DIR=""
+# 検証側だけの設定の違反(契約 config_violation_report。error 行の本文)。1 つでもあれば検証の受け持ちを動かさない
+LAUNCH_SLOTS_VERIFICATION_ERRORS=()
+# TERM / INT を受けたか(presentation の trap が true にする)
+LAUNCH_SLOTS_STOP_SIGNALED=false
 
 # 値を実行ログ・stderr に出す表記(制御文字を可視表記にする。空なら `-`)。結果は LAUNCH_SLOTS_SHOWN
 LAUNCH_SLOTS_SHOWN=""
@@ -106,10 +111,10 @@ launch_slots_validate_logging_errors() {
 }
 
 # feature-flag.env を検査して読み込む(契約 config_violation_report: (i)(ii) は検証コマンドと同じく全件。(iii) は未知キーの warn 行を
-# すべて出してから、検証コマンドの error 行の順で最初の違反の error 行(と続く hint)だけを出す。対応ジョブマップの所在と
-# runner への --help の問い合わせは行わない)
+# すべて出してから、本番に必要なものの違反のうち、検証コマンドの error 行の順で最初の error 行(と続く hint)だけを出す。
+# 検証側だけの違反は stderr に出さず、LAUNCH_SLOTS_VERIFICATION_ERRORS に載せる。対応ジョブマップの所在と runner への --help の問い合わせは行わない)
 # 引数: path config_dir verbose
-# 戻り値: 0 … 違反なし(BLUE_MODE などのグローバル変数と FEATURE_FLAG_BLUE_JOB_MAP / FEATURE_FLAG_GREEN_JOB_MAP に解決済みの値)/
+# 戻り値: 0 … 本番に必要なものの違反なし(BLUE_MODE などのグローバル変数と FEATURE_FLAG_BLUE_JOB_MAP / FEATURE_FLAG_GREEN_JOB_MAP に解決済みの値)/
 #         2 … 違反あり / 6 … 補助コマンドの失敗
 launch_slots_load_feature_flag() {
   local path="$1" config_dir="$2" verbose="$3" shown_path status=0 collect_status=0 index
@@ -126,13 +131,20 @@ launch_slots_load_feature_flag() {
     validate_feature_flag_report_escape_failure "$shown_path"
     return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
   fi
-  {
-    feature_flag_report_unknown_keys shown_keys
-    if [ "$collect_status" -ne 0 ]; then
-      feature_flag_flush_first_violation
+  LAUNCH_SLOTS_VERIFICATION_ERRORS=()
+  feature_flag_report_unknown_keys shown_keys >&2
+  if [ "$collect_status" -ne 0 ]; then
+    if feature_flag_find_production_violation; then
+      feature_flag_flush_first_violation "$FEATURE_FLAG_PRODUCTION_VIOLATION_INDEX" >&2
       status="$LAUNCH_SLOTS_EXIT_VALIDATION_ERROR"
+    else
+      for index in "${!FEATURE_FLAG_REPORT_LINES[@]}"; do
+        case "${FEATURE_FLAG_REPORT_LINES[index]}" in
+          "error: "*) LAUNCH_SLOTS_VERIFICATION_ERRORS+=("${FEATURE_FLAG_REPORT_LINES[index]#error: }") ;;
+        esac
+      done
     fi
-  } >&2
+  fi
   feature_flag_reset_report_lines
   # --verbose の info は stderr に出さず実行ログにだけ出す(中継経路を汚さない。契約 common_options の --verbose)
   if [ "$verbose" = true ]; then
@@ -141,23 +153,6 @@ launch_slots_load_feature_flag() {
     done
   fi
   return "$status"
-}
-
-# rapid-crosscheck.env の RAPID_DB_CONN_REF(管理 DB 接続の参照名)を読む(RAPID_CROSSCHECK_MODE が off 以外のときだけ呼ぶ)。
-# 検査の順: 存在・読み取り → 入力の守備範囲((i)(ii))→ RAPID_DB_CONN_REF の欠落・空。読むのは参照名だけで、他のキーは検査しない
-# 引数: path
-# 戻り値: 0 … LAUNCH_SLOTS_CONN_REF に参照名 / 2 / 6
-launch_slots_load_conn_ref() {
-  local path="$1" shown_path
-  cli_field_safe_text "$path"
-  shown_path="$CLI_FIELD_SAFE_TEXT"
-  launch_slots_validate_logging_errors validate_rapid_crosscheck_load_input "$path" "$shown_path" || return $?
-  if [ -z "$RAPID_CROSSCHECK_ENV_DB_CONN_REF" ]; then
-    launch_slots_fail "option required option=RAPID_DB_CONN_REF path: $shown_path"
-    return "$LAUNCH_SLOTS_EXIT_VALIDATION_ERROR"
-  fi
-  LAUNCH_SLOTS_CONN_REF="$RAPID_CROSSCHECK_ENV_DB_CONN_REF"
-  return 0
 }
 
 # 計算ルール「run_id 発行」: 起動日時(ローカル)+ job_id + 8 桁 hex 乱数(4 バイトの乱数。/dev/urandom から読む)
@@ -178,17 +173,17 @@ launch_slots_issue_run_id() {
 
 # `INFO feature flag loaded ...` 行(off の slot の <slot>_impl は `-`。operation_mode は検証コマンドと同じ導出関数)
 launch_slots_log_feature_flag_loaded() {
-  local blue_impl="" green_impl="" message
+  local blue_impl="" green_impl="" rapid_mode="${RAPID_CROSSCHECK_MODE:-}" message
   if feature_flag_mode_is_active "$BLUE_MODE"; then
     # shellcheck disable=SC2153  # feature-flag.env のキー(repository/feature_flag_config.sh が載せる)
-    blue_impl="$BLUE_IMPL"
+    blue_impl="${BLUE_IMPL:-}"
   fi
   if feature_flag_mode_is_active "$GREEN_MODE"; then
     # shellcheck disable=SC2153  # feature-flag.env のキー(repository/feature_flag_config.sh が載せる)
-    green_impl="$GREEN_IMPL"
+    green_impl="${GREEN_IMPL:-}"
   fi
-  feature_flag_resolve_operation_mode "$BLUE_MODE" "$GREEN_MODE" "$RAPID_CROSSCHECK_MODE"
-  message="feature flag loaded blue_mode=$BLUE_MODE green_mode=$GREEN_MODE rapid_crosscheck_mode=$RAPID_CROSSCHECK_MODE"
+  feature_flag_resolve_operation_mode "$BLUE_MODE" "$GREEN_MODE" "$rapid_mode"
+  message="feature flag loaded blue_mode=$BLUE_MODE green_mode=$GREEN_MODE rapid_crosscheck_mode=$rapid_mode"
   launch_slots_shown "$blue_impl"
   message+=" blue_impl=$LAUNCH_SLOTS_SHOWN"
   launch_slots_shown "$green_impl"
@@ -197,25 +192,31 @@ launch_slots_log_feature_flag_loaded() {
 }
 
 # runner へ渡す環境変数を組み立てる(契約 commands の facade.sh の notes)。
-# 常に RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR / RAPID_CROSSCHECK_MODE、off 以外は RAPID_CROSSCHECK_RUNNER
-# (解決後のパス)、自 slot の <ROLE>_IMPL と <ROLE>_JOB_MAP_CSV(job_map_location で決めた場所。相手 slot の分は渡さない)。
-# RELAY_GATE_HOME は渡さない。RAPID_DB_CONN_REF も渡さない(runner は off 以外のとき rapid-crosscheck.env を自分で読む)。
-# feature-flag.env のキーのうち runner IF に無いもの(BLUE_MODE / GREEN_MODE / BLUE_RUNNER / GREEN_RUNNER / RAPID_CROSSCHECK_WORKER)も、
-# 親の環境にあっても渡さない(runner は feature-flag.env を読まない。facade が読んだ値が親の export 属性のまま渡るのを防ぐ)。
-# RELAY_GATE_NOW は設定されていれば親の環境からそのまま引き継ぐ。それ以外の環境変数(PATH など)は親の環境のまま
-# 引数: slot
+# 常に RELAY_GATE_CONFIG_DIR / RELAY_GATE_ARTIFACT_ROOT / RELAY_GATE_LOG_DIR / RAPID_CROSSCHECK_MODE と、記録だけに使う実際のモード
+# RELAY_GATE_RECORD_CROSSCHECK_MODE、自 slot の <ROLE>_IMPL と <ROLE>_JOB_MAP_CSV(job_map_location で決めた場所。相手 slot の分は渡さない)。
+# foreground の runner の RAPID_CROSSCHECK_MODE は常に off(管理 DB への書き込みと完了通知は検証の受け持ちが行う)。
+# background の runner には実際のモードと、off 以外なら RAPID_CROSSCHECK_RUNNER(解決後のパス)を渡す。
+# RELAY_GATE_HOME と RAPID_DB_CONN_REF は渡さない。feature-flag.env のキーのうち runner IF に無いものと、facade だけが読む環境変数も、
+# 親の環境にあっても渡さない。RELAY_GATE_NOW とほかの環境変数(PATH など)は親の環境のまま
+# 引数: slot mode crosscheck_mode(この runner に渡す RAPID_CROSSCHECK_MODE)
 launch_slots_build_runner_env() {
-  local slot="$1"
+  local slot="$1" mode="$2" crosscheck_mode="$3" record_mode="${RAPID_CROSSCHECK_MODE:-}"
   # shellcheck disable=SC2034  # gateway/runner_process_adapter.sh が読む
   RUNNER_PROCESS_UNSET=(RELAY_GATE_HOME RAPID_DB_CONN_REF BLUE_MODE GREEN_MODE BLUE_RUNNER GREEN_RUNNER RAPID_CROSSCHECK_WORKER
-    BLUE_IMPL GREEN_IMPL BLUE_JOB_MAP_CSV GREEN_JOB_MAP_CSV RAPID_CROSSCHECK_RUNNER)
+    BLUE_IMPL GREEN_IMPL BLUE_JOB_MAP_CSV GREEN_JOB_MAP_CSV RAPID_CROSSCHECK_RUNNER
+    RELAY_GATE_LAUNCHER RELAY_GATE_VERIFICATION RELAY_GATE_RECORD RELAY_GATE_RUNNING_LOCK_FD)
+  # 値が列挙外の設定では off と記録する(契約 artifact_layout.execution_spec_rules)
+  if ! feature_flag_is_valid_mode "$record_mode"; then
+    record_mode="$FEATURE_FLAG_MODE_OFF"
+  fi
   RUNNER_PROCESS_ENV=(
     "RELAY_GATE_CONFIG_DIR=$RELAY_GATE_CONFIG_DIR"
     "RELAY_GATE_ARTIFACT_ROOT=$RELAY_GATE_ARTIFACT_ROOT"
     "RELAY_GATE_LOG_DIR=$RELAY_GATE_LOG_DIR"
-    "RAPID_CROSSCHECK_MODE=$RAPID_CROSSCHECK_MODE"
+    "RAPID_CROSSCHECK_MODE=$crosscheck_mode"
+    "RELAY_GATE_RECORD_CROSSCHECK_MODE=$record_mode"
   )
-  if [ "$LAUNCH_SLOTS_RAPID_ACTIVE" = true ]; then
+  if [ "$mode" = "$FEATURE_FLAG_MODE_BACKGROUND" ] && feature_flag_mode_is_active "$crosscheck_mode"; then
     RUNNER_PROCESS_ENV+=("RAPID_CROSSCHECK_RUNNER=$RAPID_CROSSCHECK_RUNNER")
   fi
   if [ "$slot" = blue ]; then
@@ -225,114 +226,196 @@ launch_slots_build_runner_env() {
   fi
 }
 
-# 管理 DB の書き込み失敗(runner 起動前)を報告する。接続できないときは接続失敗、それ以外は INSERT の失敗
-# 引数: status(rdb_client_run の戻り値) table
-launch_slots_fail_db_insert() {
-  if [ "$1" -eq "$RDB_CLIENT_STATUS_CONNECTION_FAILED" ]; then
-    launch_slots_shown "$LAUNCH_SLOTS_CONN_REF"
-    launch_slots_fail "management db connection failed run_id=$LAUNCH_SLOTS_RUN_ID conn_ref=$LAUNCH_SLOTS_SHOWN"
-  else
-    launch_slots_fail "management db insert failed table=$2 run_id=$LAUNCH_SLOTS_RUN_ID"
-  fi
-}
-
-# slot を 1 つ起動する(off 以外は起動前に slot_executions を pid=NULL で INSERT し、起動後に pid を UPDATE する)
+# slot の runner を起動する(環境変数は launch_slots_build_runner_env で組み立て済み)
 # 引数: slot mode job_id [PARAM...]
-# 戻り値: 0 … 起動した(LAUNCH_SLOTS_SLOT_PID に PID)/ 6 … 起動前の INSERT の失敗・runner の起動の失敗
+# 戻り値: 0 … 起動した(LAUNCH_SLOTS_SLOT_PID に PID)/ 1 … 起動できない(実行ログに ERROR を残し済み。
+#         LAUNCH_SLOTS_START_ERROR に stderr へ出すときの本文)
 LAUNCH_SLOTS_SLOT_PID=""
-launch_slots_start_slot() {
-  local slot="$1" mode="$2" job_id="$3" artifact_dir runner status=0 pids
+LAUNCH_SLOTS_START_ERROR=""
+launch_slots_start_runner() {
+  local slot="$1" mode="$2" job_id="$3" runner
   shift 3
-  artifact_dir="$(slot_launch_artifact_dir "$RELAY_GATE_ARTIFACT_ROOT" "$LAUNCH_SLOTS_RUN_ID" "$slot")/"
+  LAUNCH_SLOTS_SLOT_PID=""
+  LAUNCH_SLOTS_START_ERROR=""
   if [ "$slot" = blue ]; then
     runner="$BLUE_RUNNER"
   else
     runner="$GREEN_RUNNER"
   fi
-  if [ "$LAUNCH_SLOTS_RAPID_ACTIVE" = true ]; then
-    launch_slots_now_datetime
-    slot_execution_repo_create "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$mode" "$artifact_dir" "$RELAY_GATE_CLOCK_TEXT" || status=$?
-    if [ "$status" -ne 0 ]; then
-      launch_slots_fail_db_insert "$status" slot_executions
-      return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
-    fi
-  fi
-  launch_slots_build_runner_env "$slot"
   if ! runner_process_adapter_launch "$runner" "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$slot" "$mode" "$@"; then
     launch_slots_shown "$runner"
-    printf '%s\n' "error: runner failed to start run_id=$LAUNCH_SLOTS_RUN_ID role=$slot runner=$LAUNCH_SLOTS_SHOWN" >&2
-    # 起動済みの background runner は止めずに続けさせ、実行ログに起動済みの PID を残す
-    pids="${LAUNCH_SLOTS_STARTED_PIDS[*]-}"
-    execution_log_write "$LAUNCH_SLOTS_RUN_ID" ERROR "runner failed to start run_id=$LAUNCH_SLOTS_RUN_ID role=$slot runner=$LAUNCH_SLOTS_SHOWN started_pids=${pids:-$FEATURE_FLAG_EMPTY_VALUE}"
-    if [ "$LAUNCH_SLOTS_RAPID_ACTIVE" = true ]; then
-      launch_slots_now_datetime
-      if ! slot_execution_repo_mark_failed "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$RELAY_GATE_CLOCK_TEXT"; then
-        execution_log_write "$LAUNCH_SLOTS_RUN_ID" ERROR "management db update failed table=slot_executions run_id=$LAUNCH_SLOTS_RUN_ID"
-      fi
-    fi
-    return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
+    LAUNCH_SLOTS_START_ERROR="runner failed to start run_id=$LAUNCH_SLOTS_RUN_ID role=$slot runner=$LAUNCH_SLOTS_SHOWN"
+    execution_log_write "$LAUNCH_SLOTS_RUN_ID" ERROR "$LAUNCH_SLOTS_START_ERROR"
+    return 1
   fi
   LAUNCH_SLOTS_SLOT_PID="$RUNNER_PROCESS_PID"
-  LAUNCH_SLOTS_STARTED_PIDS+=("$LAUNCH_SLOTS_SLOT_PID")
-  if [ "$mode" = "$FEATURE_FLAG_MODE_BACKGROUND" ]; then
-    runner_process_adapter_detach "$LAUNCH_SLOTS_SLOT_PID"
-  fi
   execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "slot started slot=$slot mode=$mode pid=$LAUNCH_SLOTS_SLOT_PID"
-  # 起動後の pid の UPDATE の失敗(0 件を含む)は、runner が起動済みのため実行ログ ERROR だけにする(終了コードは変えない)
-  if [ "$LAUNCH_SLOTS_RAPID_ACTIVE" = true ] \
-    && ! slot_execution_repo_set_pid "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$LAUNCH_SLOTS_SLOT_PID"; then
-    execution_log_write "$LAUNCH_SLOTS_RUN_ID" ERROR "management db update failed table=slot_executions run_id=$LAUNCH_SLOTS_RUN_ID"
+}
+
+# run ディレクトリと foreground の role のディレクトリを作り、書けるかを確かめる(契約 shared_rules.unwritable_artifact_root.at_start)
+# 引数: foreground_slot
+# 戻り値: 0 … 書ける / 1 … 書けない(記録なしで本番だけを動かす)
+launch_slots_prepare_run_dir() {
+  local role_dir="$LAUNCH_SLOTS_RUN_DIR/$1"
+  mkdir -p -- "$role_dir" 2>/dev/null && filesystem_adapter_dir_is_writable "$LAUNCH_SLOTS_RUN_DIR" \
+    && filesystem_adapter_dir_is_writable "$role_dir"
+}
+
+# background の role のディレクトリを用意し、検証を動かさない理由があれば残す
+# 引数: only(空 | foreground)
+# 戻り値: 0 … 検証の受け持ちを起動してよい / 1 … 起動しない
+launch_slots_prepare_verification() {
+  local only="$1" slot message
+  local -a slots=(${SLOT_LAUNCH_PLAN_BACKGROUND[@]+"${SLOT_LAUNCH_PLAN_BACKGROUND[@]}"})
+  if [ "$only" = "$FEATURE_FLAG_MODE_FOREGROUND" ]; then
+    # 検証は、起動スクリプトが別に起動する(separate)か、起動しない(single-container、または印なし)
+    if [ -z "${RELAY_GATE_VERIFICATION:-}" ]; then
+      return 1
+    fi
+    for slot in ${slots[@]+"${slots[@]}"}; do
+      mkdir -p -- "$LAUNCH_SLOTS_RUN_DIR/$slot" 2>/dev/null || true
+      if [ "$RELAY_GATE_VERIFICATION" = single-container ]; then
+        run_state_repo_mark_skipped "$LAUNCH_SLOTS_RUN_DIR/$slot" single-container || true
+      fi
+    done
+    return 1
   fi
-  return 0
+  for slot in ${slots[@]+"${slots[@]}"}; do
+    mkdir -p -- "$LAUNCH_SLOTS_RUN_DIR/$slot" 2>/dev/null || true
+  done
+  if [ "${#LAUNCH_SLOTS_VERIFICATION_ERRORS[@]}" -gt 0 ]; then
+    for message in "${LAUNCH_SLOTS_VERIFICATION_ERRORS[@]}"; do
+      execution_log_write "$LAUNCH_SLOTS_RUN_ID" ERROR "$message"
+    done
+    launch_slots_skip_verification_for_config "$RELAY_GATE_CONFIG_DIR/$LAUNCH_SLOTS_FEATURE_FLAG_FILE"
+    return 1
+  fi
+  # 起動する background も、管理 DB への登録も無ければ、受け持ちの仕事は無い
+  [ "${#slots[@]}" -gt 0 ] || feature_flag_mode_is_active "$RAPID_CROSSCHECK_MODE"
 }
 
-# foreground の exitcode.txt の値(0〜255 の数値 1 行)を LAUNCH_SLOTS_FOREGROUND_EXIT_CODE に載せる
-# 引数: artifact_dir
-# 戻り値: 0 … 読めた / 1 … 無い・数値 1 行でない
-LAUNCH_SLOTS_FOREGROUND_EXIT_CODE=""
-launch_slots_read_exit_code() {
-  LAUNCH_SLOTS_FOREGROUND_EXIT_CODE=""
-  # 判定は中継の段の完備確認と同じ関数(repository/runner_result_repo.sh。読めないときのエラーも stderr に出さない)
-  runner_result_repo_read_single_exit_code "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" || return 1
-  LAUNCH_SLOTS_FOREGROUND_EXIT_CODE="$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE"
+# 検証側の設定の不備で検証を行わないことを残す(実行ログの WARN と、background の role の skipped.txt)
+# 引数: path(不備のあった設定ファイル)
+launch_slots_skip_verification_for_config() {
+  local slot
+  launch_slots_shown "$1"
+  execution_log_write "${LAUNCH_SLOTS_RUN_ID:-$EXECUTION_LOG_NO_RUN_ID}" WARN "verification skipped reason=config path: $LAUNCH_SLOTS_SHOWN"
+  for slot in ${SLOT_LAUNCH_PLAN_BACKGROUND[@]+"${SLOT_LAUNCH_PLAN_BACKGROUND[@]}"}; do
+    if [ -d "$LAUNCH_SLOTS_RUN_DIR/$slot" ]; then
+      run_state_repo_mark_skipped "$LAUNCH_SLOTS_RUN_DIR/$slot" config || true
+    fi
+  done
 }
 
-# foreground の成果物ディレクトリ(launch_slots が 0 を返したとき。中継の段へ渡す)
-LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR=""
+# 検証の受け持ち(--only background の facade)を、別のセッションに切り離して起動する。起動に失敗しても本番の結果を変えない。
+# 渡さないファイル記述子(ロック)は閉じる。標準出力・標準エラーも渡さない(呼び出し元が facade の後に出力の終わりを待たされないため)
+# 引数: verbose job_id [PARAM...]
+launch_slots_detach_verification() {
+  local verbose="$1" fd
+  local -a options=(--run-id "$LAUNCH_SLOTS_RUN_ID" --only "$FEATURE_FLAG_MODE_BACKGROUND")
+  shift
+  if [ "$verbose" = true ]; then
+    options+=(--verbose)
+  fi
+  set -m
+  (
+    for fd in ${RUNNER_PROCESS_CLOSE_FDS[@]+"${RUNNER_PROCESS_CLOSE_FDS[@]}"}; do
+      exec {fd}>&-
+    done
+    unset RELAY_GATE_LAUNCHER RELAY_GATE_VERIFICATION
+    exec setsid "$BASH" "$LAUNCH_SLOTS_SELF" "${options[@]}" "$@"
+  ) </dev/null >/dev/null 2>&1 &
+  disown "$!" 2>/dev/null || true
+  set +m
+}
+
+# 停止の要求(TERM / INT)を foreground と background に伝え、foreground の runner が終わるのを待つ(契約 shared_rules.stop_processing)。
+# 上限(STOP_TIMEOUT_SEC + 30 秒)を過ぎたら runner のプロセスグループを止め、停止未確認とする
+# 引数: pid records(true|false) foreground_slot
+launch_slots_stop_foreground() {
+  local pid="$1" records="$2" slot="$3" deadline=$((SECONDS + JOB_RUNTIME_STOP_TIMEOUT_SEC + 30))
+  execution_log_write "$LAUNCH_SLOTS_RUN_ID" WARN "stop requested run_id=$LAUNCH_SLOTS_RUN_ID"
+  if [ "$records" = true ]; then
+    run_state_repo_request_stop "$LAUNCH_SLOTS_RUN_DIR" "$slot" ${SLOT_LAUNCH_PLAN_BACKGROUND[@]+"${SLOT_LAUNCH_PLAN_BACKGROUND[@]}"}
+  else
+    # 記録なしの実行では、停止の要求のファイルが無いため、シグナルを runner へ渡す
+    kill -TERM "$pid" 2>/dev/null || true
+  fi
+  while runner_process_adapter_is_alive "$pid"; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      runner_process_adapter_signal_group KILL "$pid"
+      LAUNCH_SLOTS_RUNNER_KILLED=true
+      if [ "$records" = true ]; then
+        run_state_repo_publish_outcome "$LAUNCH_SLOTS_RUN_DIR/$slot" "$SLOT_EXECUTION_OUTCOME_STOP_UNCONFIRMED" || true
+      fi
+      break
+    fi
+    pause_seconds 0.2
+  done
+}
+
+# job-runtime.env を読み、不正な値の警告を実行ログに残す
+launch_slots_load_runtime_config() {
+  local warning
+  job_runtime_config_load "$RELAY_GATE_CONFIG_DIR/$LAUNCH_SLOTS_JOB_RUNTIME_FILE"
+  for warning in ${JOB_RUNTIME_CONFIG_WARNINGS[@]+"${JOB_RUNTIME_CONFIG_WARNINGS[@]}"}; do
+    execution_log_write "${LAUNCH_SLOTS_RUN_ID:-$EXECUTION_LOG_NO_RUN_ID}" WARN "$warning"
+  done
+}
+
+# runner を起動する前に停止を求められていたら、起動せずに中断として終える
+# 戻り値: 0 … 求められていない / 6
+launch_slots_check_stop_before_start() {
+  if [ "$LAUNCH_SLOTS_STOP_SIGNALED" != true ]; then
+    return 0
+  fi
+  execution_log_write "${LAUNCH_SLOTS_RUN_ID:-$EXECUTION_LOG_NO_RUN_ID}" WARN "stop requested before start"
+  relay_result_print_status "$OPERATOR_STATUS_ABORTED" "$LAUNCH_SLOTS_RUN_ID"
+  return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
+}
 
 # LaunchSlotsCommand
-# 引数: verbose(true|false) job_id [PARAM...]
-# 戻り値: 0(foreground の終了まで待った。LAUNCH_SLOTS_RUN_ID / LAUNCH_SLOTS_CONN_REF / LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR に文脈)/
-#         2(入力・設定の検証エラー。runner を起動しない)/ 6(実行エラー)
+# 引数: verbose(true|false) run_id(空なら発行する) only(空 | foreground | background) job_id [PARAM...]
+# 戻り値: foreground の exitcode.txt の値 / 2(入力・設定の検証エラー。runner を起動しない)/ 6(実行エラー・中断・結果不明・停止未確認)/
+#         --only background では 0(受け持ちが終わった)/ 2 / 6
 launch_slots() {
-  local verbose="$1" job_id="$2" status=0 slot run_dir artifact_dir foreground_pid
-  shift 2
+  local verbose="$1" given_run_id="$2" only="$3" job_id="$4" slot records=true foreground_pid running_lock_fd=""
+  shift 4
   local config_dir="$RELAY_GATE_CONFIG_DIR"
   LAUNCH_SLOTS_RUN_ID=""
-  LAUNCH_SLOTS_CONN_REF=""
-  LAUNCH_SLOTS_RAPID_ACTIVE=false
-  LAUNCH_SLOTS_STARTED_PIDS=()
-  LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR=""
+  LAUNCH_SLOTS_RUN_DIR=""
+  LAUNCH_SLOTS_RUNNER_KILLED=false
+  RUNNER_PROCESS_CLOSE_FDS=()
 
   launch_slots_open_log
+  if [ "$only" = "$FEATURE_FLAG_MODE_BACKGROUND" ]; then
+    LAUNCH_SLOTS_RUN_ID="$given_run_id"
+    LAUNCH_SLOTS_RUN_DIR="$(slot_launch_artifact_dir "$RELAY_GATE_ARTIFACT_ROOT" "$LAUNCH_SLOTS_RUN_ID")"
+    # 本番が何も起動せずに終わり、起動スクリプトが run ディレクトリを消した後か、置き場に書けないとき
+    if [ "${RELAY_GATE_LAUNCHER:-}" = 1 ] && [ ! -d "$LAUNCH_SLOTS_RUN_DIR" ]; then
+      return 0
+    fi
+  fi
 
   # バリデーション(runner を 1 つも起動する前にすべて実施。検証 NG なら run_id を発行せず成果物ディレクトリも作らない)。
   # 検証エラーは stderr に加えて実行ログに run_id 未確定(`-`)の ERROR で 1 回だけ残す(エラーハンドリング CLR-001)
   launch_slots_validate_logging_errors launch_slots_load_feature_flag "$config_dir/$LAUNCH_SLOTS_FEATURE_FLAG_FILE" "$config_dir" "$verbose" || return $?
   plan_slot_launch "$BLUE_MODE" "$GREEN_MODE"
-  # 条件「速報クロスチェック有効判定」: off か off 以外か(foreground と background は同じ挙動)。off では rapid-crosscheck.env を読まない
-  if feature_flag_mode_is_active "$RAPID_CROSSCHECK_MODE"; then
-    LAUNCH_SLOTS_RAPID_ACTIVE=true
-    launch_slots_load_conn_ref "$config_dir/$LAUNCH_SLOTS_RAPID_CROSSCHECK_FILE" || return $?
-  fi
   if ! relay_gate_clock_injection_is_valid; then
     launch_slots_shown "$RELAY_GATE_NOW"
     launch_slots_fail "invalid value env=$RELAY_GATE_CLOCK_ENV value=$LAUNCH_SLOTS_SHOWN"
     return "$LAUNCH_SLOTS_EXIT_VALIDATION_ERROR"
   fi
+  launch_slots_load_runtime_config
+  if [ "$only" = "$FEATURE_FLAG_MODE_BACKGROUND" ]; then
+    run_verification "$job_id" "$@"
+    return
+  fi
 
-  # 1. run_id の発行(RAPID_CROSSCHECK_MODE によらず常に)と、run ディレクトリ・起動対象 role のディレクトリの作成
-  if ! launch_slots_issue_run_id "$job_id"; then
+  # 1. run_id(渡された値、または発行)と、run ディレクトリ・role のディレクトリの作成
+  if [ -n "$given_run_id" ]; then
+    LAUNCH_SLOTS_RUN_ID="$given_run_id"
+  elif ! launch_slots_issue_run_id "$job_id"; then
     launch_slots_fail "run_id issue failed job_id=$job_id"
     return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
   fi
@@ -341,58 +424,71 @@ launch_slots() {
   fi
   launch_slots_log_feature_flag_loaded
   execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "run started run_id=$LAUNCH_SLOTS_RUN_ID job_id=$job_id"
-  run_dir="$(slot_launch_artifact_dir "$RELAY_GATE_ARTIFACT_ROOT" "$LAUNCH_SLOTS_RUN_ID")"
-  if ! mkdir -p -- "$run_dir" 2>/dev/null; then
-    launch_slots_shown "$run_dir"
-    launch_slots_fail "artifact dir create failed run_id=$LAUNCH_SLOTS_RUN_ID path: $LAUNCH_SLOTS_SHOWN"
+  launch_slots_check_stop_before_start || return $?
+  LAUNCH_SLOTS_RUN_DIR="$(slot_launch_artifact_dir "$RELAY_GATE_ARTIFACT_ROOT" "$LAUNCH_SLOTS_RUN_ID")"
+  slot="$SLOT_LAUNCH_PLAN_FOREGROUND"
+  launch_slots_build_runner_env "$slot" "$FEATURE_FLAG_MODE_FOREGROUND" "$FEATURE_FLAG_MODE_OFF"
+  if launch_slots_prepare_run_dir "$slot"; then
+    # running.lock は foreground の runner(と実装を包むシェル)に引き継ぐ。1 行目に foreground の role を書く。
+    # receiver.lock は受け取り手だけが持ち、子に渡さない(起動スクリプトがあれば、そちらが持つ)
+    if run_lock_acquire "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RUNNING_LOCK_FILE" "$slot"; then
+      running_lock_fd="$RUN_LOCK_FD"
+      RUNNER_PROCESS_ENV+=("RELAY_GATE_RUNNING_LOCK_FD=$running_lock_fd")
+    else
+      execution_log_write "$LAUNCH_SLOTS_RUN_ID" WARN "running lock is not available run_id=$LAUNCH_SLOTS_RUN_ID"
+    fi
+    if [ "${RELAY_GATE_LAUNCHER:-}" != 1 ]; then
+      if run_lock_acquire "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RECEIVER_LOCK_FILE"; then
+        RUNNER_PROCESS_CLOSE_FDS=("$RUN_LOCK_FD")
+      else
+        execution_log_write "$LAUNCH_SLOTS_RUN_ID" WARN "receiver lock is not available run_id=$LAUNCH_SLOTS_RUN_ID"
+      fi
+    fi
+  else
+    # 成果物の置き場に書けなくても本番は止めない(記録はあきらめる。検証も行わない)
+    records=false
+    launch_slots_shown "$RELAY_GATE_ARTIFACT_ROOT"
+    printf '%s\n' "warn: artifact root is not writable; foreground runs without records path: $LAUNCH_SLOTS_SHOWN" >&2
+    execution_log_write "$LAUNCH_SLOTS_RUN_ID" WARN "artifact root is not writable; foreground runs without records path: $LAUNCH_SLOTS_SHOWN"
+    RUNNER_PROCESS_ENV+=("RELAY_GATE_RECORD=off")
+    # shellcheck disable=SC2034  # gateway/runner_process_adapter.sh が読む
+    RUNNER_PROCESS_PASS_OUTPUT=true
+  fi
+
+  # 2. foreground の slot を最初に起動する(検証側の都合を待たない)
+  if ! launch_slots_start_runner "$slot" "$FEATURE_FLAG_MODE_FOREGROUND" "$job_id" "$@"; then
+    printf '%s\n' "error: $LAUNCH_SLOTS_START_ERROR" >&2
     return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
   fi
-  for slot in ${SLOT_LAUNCH_PLAN_ORDER[@]+"${SLOT_LAUNCH_PLAN_ORDER[@]}"}; do
-    artifact_dir="$run_dir/$slot"
-    if ! mkdir -- "$artifact_dir" 2>/dev/null && [ ! -d "$artifact_dir" ]; then
-      launch_slots_shown "$artifact_dir"
-      launch_slots_fail "artifact dir create failed run_id=$LAUNCH_SLOTS_RUN_ID path: $LAUNCH_SLOTS_SHOWN"
-      return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
+  foreground_pid="$LAUNCH_SLOTS_SLOT_PID"
+  if [ -n "$running_lock_fd" ]; then
+    exec {running_lock_fd}>&-
+  fi
+
+  # 3. 検証の受け持ちを切り離して起動する(--only foreground では、起動スクリプトが別に起動する)
+  if [ "$records" = true ] && launch_slots_prepare_verification "$only"; then
+    launch_slots_detach_verification "$verbose" "$job_id" "$@"
+  fi
+
+  # 4. foreground の PID だけを待つ(検証の受け持ちは待たない)
+  execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "waiting foreground slot=$slot pid=$foreground_pid"
+  while :; do
+    if [ "$LAUNCH_SLOTS_STOP_SIGNALED" = true ]; then
+      launch_slots_stop_foreground "$foreground_pid" "$records" "$slot"
+    fi
+    if runner_process_adapter_wait "$foreground_pid"; then
+      break
     fi
   done
-
-  # 2. off 以外: parallel_runs(STARTED)と rapid_runs(PENDING)を同一トランザクションで INSERT。失敗したら runner を起動しない
-  if [ "$LAUNCH_SLOTS_RAPID_ACTIVE" = true ]; then
-    slot_launch_parameters_json "$@"
-    launch_slots_now_datetime
-    parallel_run_repo_create_with_rapid_run "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$SLOT_LAUNCH_PARAMETERS_JSON" \
-      "$run_dir/$LAUNCH_SLOTS_EXECUTION_SPEC_FILE" "$RELAY_GATE_CLOCK_TEXT" || status=$?
-    if [ "$status" -ne 0 ]; then
-      launch_slots_fail_db_insert "$status" "$PARALLEL_RUN_REPO_FAILED_TABLE"
+  if [ "$records" = false ]; then
+    # 記録なしの実行では中継しない(出力は runner がそのまま流した)
+    if [ "$LAUNCH_SLOTS_RUNNER_KILLED" = true ]; then
+      relay_result_print_status "$OPERATOR_STATUS_STOP_UNCONFIRMED" "$LAUNCH_SLOTS_RUN_ID"
       return "$LAUNCH_SLOTS_EXIT_EXECUTION_ERROR"
     fi
+    return "$RUNNER_PROCESS_EXIT_CODE"
   fi
 
-  # 3〜4. background の slot をすべて起動してから foreground の slot を起動する(条件「slot 起動順序」)
-  for slot in ${SLOT_LAUNCH_PLAN_ORDER[@]+"${SLOT_LAUNCH_PLAN_ORDER[@]}"}; do
-    launch_slots_start_slot "$slot" "$(slot_launch_plan_mode_of "$slot")" "$job_id" "$@" || return $?
-    if [ "$slot" = "$SLOT_LAUNCH_PLAN_FOREGROUND" ]; then
-      foreground_pid="$LAUNCH_SLOTS_SLOT_PID"
-    fi
-  done
-
-  # 5. off 以外: parallel_runs を STARTED → RUNNING(条件付き UPDATE)。失敗は runner 起動済みのため実行ログ ERROR だけ。
-  #    条件に合う行が無く 0 件だったときも遷移していないため INFO(status changed)を書かず、同じ ERROR を残す
-  if [ "$LAUNCH_SLOTS_RAPID_ACTIVE" = true ]; then
-    if parallel_run_repo_mark_running "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID"; then
-      execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "parallel_run status changed from=STARTED to=RUNNING run_id=$LAUNCH_SLOTS_RUN_ID"
-    else
-      execution_log_write "$LAUNCH_SLOTS_RUN_ID" ERROR "management db update failed table=parallel_runs run_id=$LAUNCH_SLOTS_RUN_ID"
-    fi
-  fi
-
-  # 6. foreground の PID だけを待つ(background は待たない)。結果の完備確認と中継は usecase/relay_foreground_result.sh が続けて行う
-  execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "waiting foreground slot=$SLOT_LAUNCH_PLAN_FOREGROUND pid=$foreground_pid"
-  runner_process_adapter_wait "$foreground_pid" || true
-  LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR="$run_dir/$SLOT_LAUNCH_PLAN_FOREGROUND"
-  # exitcode.txt を読めないときは何も残さない(未完備の報告は中継の段が 1 回だけ行う)
-  if launch_slots_read_exit_code "$LAUNCH_SLOTS_FOREGROUND_ARTIFACT_DIR"; then
-    execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "foreground finished slot=$SLOT_LAUNCH_PLAN_FOREGROUND exit_code=$LAUNCH_SLOTS_FOREGROUND_EXIT_CODE"
-  fi
-  return 0
+  # 5. 結果を中継する(UC「foreground slot の結果をジョブスケジューラへ中継する」)
+  relay_result_foreground "$slot" "$RUNNER_PROCESS_EXIT_CODE"
 }

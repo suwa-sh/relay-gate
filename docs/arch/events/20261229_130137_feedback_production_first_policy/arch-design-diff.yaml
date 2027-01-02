@@ -1,0 +1,554 @@
+meta:
+  event_id: "20261229_130137_feedback_production_first_policy"
+  trigger_event: "usdm:20261229_130133_feedback_production_first_policy, rdra:20261229_130133_feedback_production_first_policy, nfr:20261229_130135_feedback_production_first_policy"
+  created_at: "2026-12-29T13:01:37Z"
+  source: "2026-12-28 の本番の実行を最優先にする大方針(前段 requirements / NFR 更新)への追従。foreground を先に起動して検証の受け持ちを切り離し、中断の要求では処理を止めて停止を確かめ、結果不明・停止未確認の後に再実行するかは運用者が決める。見回りは foreground の異常も見つけ、本番に関わる異常だけをジョブの失敗とする。標準はコンテナなしとし、コンテナでの実行は選べる構成とする(arch-decision-028)"
+feedback_request:
+  feedback_request_id: "20261228_production_first_policy"
+  input_sha256: "f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6"
+  request_ids: ["CR-PF-001","CR-PF-002","CR-PF-003","CR-PF-004","CR-PF-005","CR-PF-006","CR-PF-007","CR-PF-008"]
+  work_unit_ids: ["CR-PF-001#1","CR-PF-002#1","CR-PF-003#1","CR-PF-004#1","CR-PF-005#1","CR-PF-006#1","CR-PF-007#1","CR-PF-008#1"]
+domain_architecture:
+  bounded_contexts:
+    - id: "BC-004"
+      name: "実行監視・復旧コンテキスト"
+      ubiquitous_language:
+        - term: "ハング疑い"
+          definition: "exitcode.txt が未出力のまま started-at.txt からの経過時間が hang_detect_limit_minutes を超えた background role。warning(標準エラーの 1 行と異常の一覧)で知らせるが状態は変更しない"
+        - term: "ハング検知ジョブの終了結果による通知"
+          definition: "ハング検知ジョブが、その回の見回りで新たに見つけた異常を標準エラーに 1 件 1 行(対象・段階 warning / error・経過時間)で出し、本番に関わる異常が 1 件でもあれば失敗、検証側の異常だけなら正常終了(設定で警告終了も選べる)、新たな異常が無ければ正常終了で終えること。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く。具体的な終了コードは CLI 契約で確定する"
+        - term: "通知済み"
+          definition: "一度知らせた異常を次回以降の見回りで再び知らせないための判定。RAPID_CROSSCHECK_MODE によらず、成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル)で判定する。通知の判定後に印の保存に失敗した異常は次回も通知する"
+        - term: "明示中止"
+          definition: "運用者が中止スクリプトに yes と答え、slot は処理を止めて停止を確かめてから、比較依頼は運用者が停止を確認したうえで、ABORTED へ更新すること。中止できる状態は slot 実行(foreground / background)と確報比較依頼が RUNNING のみ、速報比較依頼は REQUESTED / CLAIMED / RUNNING のいずれか(abort-rapid-crosscheck。CLAIMED を放置すると lease 失効で再 claim されるため運用者が止める手段として必要)。slot の中止は成果物ディレクトリへの aborted.txt 書き込みを正本とし、RAPID_CROSSCHECK_MODE が off 以外なら管理 DB の状態も更新する。abort-blue / abort-green は run の中止として、対象 run に REQUESTED で未着手(worker が claim していない)の速報比較依頼があればそれも ABORTED にする。これは両系の完了通知で依頼が作成された直後に slot を中止した場合の競合窓を塞ぐ保険であり、dispatcher 側の中止済み run 判定と併用する(CLAIMED / RUNNING の依頼は abort-rapid-crosscheck の対象)。停止を確かめられない slot は停止未確認とし、ABORTED にしない"
+        - term: "background 側リラン"
+          definition: "完了済みまたは明示中止済みの background slot / 速報比較依頼を、元の execution-spec.json から新しい run_id で再実行すること"
+      related_subdomain_id: "SD-003"
+      owned_entity_ids:
+        - "E-021"
+        - "E-023"
+        - "E-024"
+      owned_buc_ids:
+        - "background 実行監視フロー"
+        - "実行中止フロー"
+        - "background 側リランフロー"
+      team_ownership: null
+      reason: "状態モデル「監視状態」が独立し、hang-detector / background-rerun / abort-* が通常起動の facade から分離された運用スクリプト群として方針資料に定義されているため"
+      source_model: "BUC: background 実行監視フロー, 実行中止フロー, background 側リランフロー, 情報: 監視記録, リラン指示, 中止指示, 状態: 監視状態, クロスチェック依頼, 条件: slot 中止可否判定, 依頼中止可否判定, 通知レベルの判定, CLI による提示, バリエーション: 中止対象種別, 停止確認応答"
+      confidence: "medium"
+  context_map:
+    - id: "CM-012"
+      from_bc_id: "BC-006"
+      to_bc_id: "BC-004"
+      pattern: "conformist"
+      direction: "downstream"
+      translator_description: "BC-006 は削除対象になった実行の単位に属する監視記録の行と、ハング検知が残した通知済みの印を、成果物と同じ順序規則で削除する。監視状態は変更しない"
+      integration_events: []
+      reason: "情報「監視記録」が、監視記録と通知済みの印は保持日数を過ぎた実行の単位とともにハウスキープで削除されると定めているため"
+      source_model: "情報: 監視記録, 条件: ハウスキープの削除順序と回復"
+      confidence: "medium"
+  aggregate_hypotheses:
+    - id: "AG-001"
+      bounded_context_id: "BC-001"
+      root_entity_id: "E-013"
+      member_entity_ids:
+        - "E-014"
+        - "E-010"
+        - "E-011"
+        - "E-012"
+      invariants:
+        - "blue と green の両方が foreground の構成は許可しない(入力検証でエラー終了し、どの slot も起動しない)"
+        - "foreground slot を先に起動し、検証の受け持ちを切り離して起動してから、foreground の PID だけを待機する。検証側の不備で foreground を止めない"
+        - "execution-spec.json は run 開始時に一度だけ確定保存し、以後上書きしない。認証情報の値は保存しない"
+        - "slot 実行終了時に stdout.log / stderr.log / exitcode.txt が揃う。exitcode.txt は数値 1 行で runner の終了コードと一致する"
+        - "ジョブスケジューラへの応答は foreground slot の Runner Result のみ。background と速報の結果は反映しない"
+      note: "仮説。最終確定は dist-spec または ddd-tactical-implementation で行う。RAPID_CROSSCHECK_MODE=off では parallel_run を作成せず成果物ファイルだけで動作するため、root の永続化有無はモードに依存する"
+      source_model: "情報: 並行稼働実行(parallel_run), slot 実行, 実行設定(execution-spec), Runner Result, 状態: 並行稼働実行, slot 実行, 条件: foreground slot 排他, slot 起動順序, 実行設定の確定条件, Runner Result 完備条件"
+      confidence: "low"
+    - id: "AG-004"
+      bounded_context_id: "BC-004"
+      root_entity_id: "E-021"
+      member_entity_ids: []
+      invariants:
+        - "監視は monitor_status / hang_suspected_at / alerted_at を記録し通知するだけ。RUNNING を ABORTED にせず、プロセスを停止せず、新しい実行依頼を作成しない"
+        - "hang_detect_limit_minutes が 0 の role と foreground role は検知対象外"
+        - "本番に関わる異常は error、検証側の異常は warning。その回に新たに見つけた異常だけを標準エラーに 1 件 1 行で出し、error が 1 件でもあれば失敗、warning だけなら既定では正常終了(設定で警告終了も選べる)、新たな異常なしなら正常終了で終える"
+        - "通知済みの異常は通知済みの印で判定して再び通知しない。通知の判定後に印の保存に失敗した異常は次回も通知する"
+      note: "仮説。最終確定は dist-spec または ddd-tactical-implementation で行う。リラン指示・中止指示は状態更新の指示であり、集約というより並行稼働実行 / 依頼に対するコマンドとして扱う可能性が高い。通知メールのエンティティ廃止(2026-11-01)により監視記録の単独集約となった"
+      source_model: "情報: 監視記録, 状態: 監視状態, 条件: 監視は通知のみ, ハング検知対象の除外, 通知レベルの判定, 警告傾向の記録"
+      confidence: "low"
+system_architecture:
+  tiers:
+    - id: "tier-facade"
+      name: "facade / slot runner ティア"
+      description: "ジョブスケジューラの業務ジョブと運用者は、入口の起動スクリプト(relay-gate.sh)を JOB_ID [PARAM...] で同期起動する。relay-gate.sh は facade.sh を呼び、facade が先に消えても本番の終わりを待って本当の終了コードを返す。facade.sh が feature flag(9 キー + slot ジョブマップの場所を書く任意の 2 キー)で slot と mode を選択し、run_id を発行して foreground の slot runner を先に起動し、管理 DB への登録と background の起動は切り離した検証の受け持ちに任せ、foreground の Runner Result だけを中継する。コンテナで動かす構成では、最初のプロセスになる番人(entrypoint)が facade を起動して見届ける(任意)。slot runner には、relay-gate が正式な提供物として提供する標準の slot runner か、利用者が自作した runner を割り当てる。標準の slot runner はジョブマップ(CSV。場所は feature flag の任意のキーで決まり、無い・空なら固定の名前)で実行先を解決し、ジョブマップの行に従ってローカル実行または SSH 実行で実装スクリプトを実行して Runner Result を出力し、速報有効時(RAPID_CROSSCHECK_MODE が foreground / background)に RAPID_CROSSCHECK_RUNNER へ完了通知を送る(foreground の分は検証の受け持ちが送る)。速報有効時の管理 DB 接続参照名は速報クロスチェック設定(rapid-crosscheck.env)から読み、off では読まない"
+      technology_candidates:
+        - "シェルスクリプト CLI(bash)"
+        - "SSH クライアント(リモート実行ホストへの実装スクリプト起動)"
+        - "ローカル / 共有ファイルシステム(成果物ディレクトリ facade/<run_id>/)"
+        - "RDB クライアント CLI(速報有効時のみ parallel_run を作成。接続先は速報クロスチェック設定の RAPID_DB_CONN_REF で解決)"
+      policies:
+        - id: "SP-001"
+          name: "facade の責務限定と slot 選択"
+          description: "facade は JOB_ID [PARAM...] だけを受け取り、feature flag 設定(BLUE_MODE / GREEN_MODE / RAPID_CROSSCHECK_MODE / BLUE_IMPL / GREEN_IMPL / BLUE_RUNNER / GREEN_RUNNER / RAPID_CROSSCHECK_RUNNER / RAPID_CROSSCHECK_WORKER の 9 キーに、slot ジョブマップの場所を書く任意の 2 キー(blue 用と green 用。キー名は仕様で確定する)を加えた構成。設定版は持たない)を起動のたびに読み込んで blue / green slot ごとに foreground / background / off を選択する。元資料の 9 キーと任意の 2 キーは未知キーとして警告せず、どちらでもないキーだけを未知キーとして扱う。任意の 2 キーを書かない 9 キーだけの設定はそのまま通る。比較対象や実装固有の起動方式は判断せず、設定された runner(標準の slot runner か自作の runner かを区別しない)を起動するだけとする。off の slot は起動しない。設定の違反は、本番に必要なものなら起動せずエラー終了し、検証にだけ必要なものなら foreground は起動して検証側だけを止める。業務ジョブの入口は起動スクリプトの 1 つとする"
+          reason: "条件「facade の責務限定」「slot 起動可否判定」により、ジョブスケジューラ側の定義を実装非依存に保ち runner の差し替えだけで世代交代を可能にするため"
+          source_model: "外部システム: ジョブスケジューラ, 情報: ジョブ起動要求, feature flag 設定, 条件: facade の責務限定, slot 起動可否判定, 起動先の切り替え, 実装固有事項の runner への閉じ込め, BUC: 実装切替ジョブ実行フロー"
+          confidence: "high"
+        - id: "SP-002"
+          name: "foreground slot 排他の入力検証"
+          description: "blue と green の両方が foreground に設定された構成は入力検証で検出し、どの slot も起動せずエラー終了する。foreground は同時に 1 slot だけ許可する"
+          reason: "条件「foreground slot 排他」。ジョブスケジューラへ返す結果は 1 系統でなければならないため"
+          source_model: "条件: foreground slot 排他, バリエーション: slot 実行モード, 運用モード"
+          confidence: "high"
+        - id: "SP-003"
+          name: "slot 起動順序と foreground 待機"
+          description: "foreground slot を先に起動し、管理 DB への登録・background slot の起動・foreground 側の完了通知を受け持つ処理を別のプロセスとして切り離して起動し、その成否を待たずに foreground の PID だけを待機する。同じジョブの重なりは確かめず、ジョブスケジューラの多重起動の制御に任せる。結果不明・停止未確認の後に再実行してよいかは運用者が決める。並行稼働実行は STARTED から RUNNING へ遷移する"
+          reason: "条件「slot 起動順序」。検証側の不備や遅れで本番の起動を妨げないため"
+          source_model: "条件: slot 起動順序, 状態: 並行稼働実行, slot 実行"
+          confidence: "high"
+        - id: "SP-004"
+          name: "ジョブスケジューラ応答の無加工中継"
+          description: "foreground slot の stdout.log / stderr.log / exitcode.txt をそのまま標準出力・標準エラー・終了コードとしてジョブスケジューラへ中継し、中継完了で並行稼働実行を COMPLETED にする。background slot と速報クロスチェックの結果は応答に含めず待機もしない。業務の結果を確かめられずに relay-gate の都合で終わるとき(結果不明・停止未確認・中断)だけは、終了コード 6 と標準エラーの最後の状態の 1 行で、再実行してよいかを知らせる"
+          reason: "条件「ジョブスケジューラ応答の決定」「速報結果の位置付け」。並行稼働中も単独本番中も運用者が同じ見え方で結果を判定できるようにするため"
+          source_model: "条件: ジョブスケジューラ応答の決定, 結果不明の判定, 速報結果の位置付け, 情報: ジョブスケジューラ応答, アクター: 運用者, NFR B.2.1.1"
+          confidence: "high"
+        - id: "SP-005"
+          name: "確報クロスチェックの非起動"
+          description: "確報クロスチェックの制御は feature flag に含めず、facade は確報クロスチェックを起動しない。確報はジョブスケジューラの別ジョブ定義から final-crosscheck-runner を直接起動する"
+          reason: "条件「確報クロスチェック非起動」。確報は日次処理後の別タイミングで全量比較を行うため"
+          source_model: "条件: 確報クロスチェック非起動, バリエーション: ジョブスケジューラ起動ジョブ種別"
+          confidence: "high"
+        - id: "SP-006"
+          name: "ジョブマップによる実行先解決と引数連結"
+          description: "slot runner は自 slot のジョブマップ(1 行目ヘッダーの CSV。列は job_id / host / user / work_dir / script / fixed_params / hang_detect_limit_minutes。credential_ref / map_version は末尾の任意列)に JOB_ID の行が存在するときのみ実行先を解決する。host / user はローカル実行の slot では省略できる。fixed_params は JSON 配列文字列を格納する CSV セル(二重引用符で囲み、セル内の二重引用符は二重化。空は [])で、bash 単独でクォートを解析する。固定引数の後ろに PARAM を順序を変えずに連結し、引数の数と空白・カンマを維持する。JOB_ID 未定義なら非 0 の exitcode.txt と原因を含む stderr.log を出力して終了する。自 slot のジョブマップの場所は feature flag の任意のキー(blue 用と green 用に 1 つずつ。キー名は仕様で確定する)で決まり、キーが無い・空なら設定ファイル置き場の固定の名前(blue-job-map.csv / green-job-map.csv)を使う。値は絶対パスと相対パスのどちらも受け付け、相対パスの基準は feature flag の設定ファイルがあるディレクトリとする(解決の規則は runner / worker の 4 キーと同じ。詳細は仕様の CLI 契約を正とする)。解決した後の場所は、ジョブマップを読むすべての処理(feature flag の検証コマンドによる所在の検査と表示、slot runner のジョブマップ解決、ジョブマップを読む運用系のコマンド)で同じものを使う。slot runner は feature flag の設定ファイルを読まない契約のままとし、解決した後の場所を runner へ渡す方法は仕様で確定する。ジョブマップ単体の検証コマンドは、渡されたパスを検証する動きのまま変えない。標準の slot runner は、host と user が両方空の行をローカル実行、それ以外の行を SSH 実行として扱う"
+          reason: "条件「ジョブマップ解決条件」「引数連結規則」「設定所有区分」。ジョブスケジューラ側の定義に実行先を持たせないため。ジョブマップの場所の指定は、方針資料の利用イメージの資料の設定例(feature flag にジョブマップの場所を書く)に寄せた利用者決定(2026-11-16)"
+          source_model: "条件: ジョブマップ解決条件, 引数連結規則, 設定所有区分, 情報: ジョブマップ, slot runner 割当, feature flag 設定, 外部システム: リモート実行ホスト(SSH), 現行実装(blue), 新実装(green)"
+          confidence: "high"
+        - id: "SP-007"
+          name: "execution-spec の一度きりの確定保存"
+          description: "run 開始時(並行稼働実行の STARTED 遷移時)に解決済みの実行設定・追加引数・マップ版(ジョブマップ側の任意列 map_version)・実装版(feature flag の BLUE_IMPL / GREEN_IMPL)・role ごとの hang_detect_limit_minutes を facade/<run_id>/execution-spec.json として一時ファイル経由で一度だけ保存する。以後ジョブマップを変更しても上書きしない。認証情報は値を保存せず参照名だけを保存する"
+          reason: "条件「実行設定の確定条件」「認証情報の非保存」。ハング検知の判定基準・リランの再現性・障害調査の根拠とするため"
+          source_model: "条件: 実行設定の確定条件, 認証情報の非保存, 情報: 実行設定(execution-spec), NFR E.5.1.1, NFR E.6.1.1"
+          confidence: "high"
+        - id: "SP-008"
+          name: "速報クロスチェック有効判定と完了通知の系統独立"
+          description: "facade はモードによらず run_id を発行し、RAPID_CROSSCHECK_MODE が foreground または background のときのみ parallel_run を作成する。runner は完了時に RAPID_CROSSCHECK_RUNNER が指す速報クロスチェック runner の自系統の公開 function(blue-completed / green-completed)で run_id・job_id・結果を通知する。off のときは完了通知を送らず、速報管理 DB へ接続も書き込みもせず parallel_run も作成しない。完了通知の送信失敗は送信時には自動検知せず、ハング検知が比較の抜けとして知らせる: 通知を送る側は実行ログに警告を残し、Runner Result と終了コードは変更しない。復旧は運用者が速報クロスチェック runner を同一引数で再実行する(冪等・先勝ち)。runner は相手側の状態や比較依頼の要否を判断せず、自 slot の中止状態(aborted.txt の有無)も判断しない。中止後に実装が走り切って exitcode.txt を公開した場合も通常どおり完了通知を送り、中止済み run の扱いは速報クロスチェック runner に委ねる。速報有効時の管理 DB 接続は速報クロスチェック設定(rapid-crosscheck.env の RAPID_DB_CONN_REF)の接続参照名で解決し、認証情報の値は持たない"
+          reason: "条件「速報クロスチェック有効判定」「完了通知の系統独立」「完了通知失敗の扱い」「中止済み run の比較依頼作成除外」(判断主体は速報クロスチェック runner)と情報「速報クロスチェック設定」。速報 DB 接続設定なしで slot 実行できるようにし、比較規約を rapid-crosscheck 側に閉じ込めるため"
+          source_model: "条件: 速報クロスチェック有効判定, 完了通知の系統独立, 完了通知失敗の扱い, 中止済み run の比較依頼作成除外, 情報: 完了通知, 並行稼働実行(parallel_run), feature flag 設定, 速報クロスチェック設定, 実行ログ, バリエーション: 速報クロスチェックモード, NFR C.3.1.1, NFR C.3.3.1"
+          confidence: "high"
+      rules:
+        - id: "SR-001"
+          name: "Runner Result 完備"
+          description: "slot 実行が終了したとき成果物ディレクトリに stdout.log / stderr.log / exitcode.txt を揃える。exitcode.txt は数値 1 行で runner の終了コードと一致させる。起動失敗・ジョブマップ未定義・起動前の SSH 失敗でも可能な限り 3 ファイルを出力する。started-at.txt は起動時に出力し、aborted.txt(中止日時 1 行)は明示中止時のみ abort-blue / abort-green が出力する。slot 実行の状態はファイル正本から導出する: exitcode.txt があれば SUCCEEDED(0)/ FAILED(非 0)、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING。実装の起動後に接続が切れたらつなぎ直さずに結果不明として記録し、本当の終了コードは接続先の記録に残す。中断の要求では処理を止め、止まったことを確かめてから中止を記録し、確かめられなければ停止未確認とする。結果不明・停止未確認の slot は RUNNING とみなす。background slot のリラン由来 run では、runner が終端時に parallel_run を COMPLETED にする(速報有効時)"
+          reason: "条件「Runner Result 完備条件」「slot 実行の状態導出規則」。ジョブスケジューラ応答・完了通知・ハング検知・中止・リラン・障害調査が同じファイルを共通利用し、RAPID_CROSSCHECK_MODE=off でも状態を判定できるようにするため"
+          source_model: "条件: Runner Result 完備条件, 結果不明の判定, slot 実行の状態導出規則, 情報: Runner Result, 状態: slot 実行, 並行稼働実行, バリエーション: Runner Result 成果物種別"
+          confidence: "high"
+        - id: "SR-002"
+          name: "実装固有事項の runner への閉じ込め"
+          description: "実装固有の起動方式・ホスト・OS・プロトコル・SSH 接続方法は slot の runner 実体スクリプトに閉じ込める。facade と速報 / 確報の比較規約、ハング検知、リラン、中止の各スクリプトは runner を差し替えても変更しない。relay-gate は、そのまま BLUE_RUNNER / GREEN_RUNNER に割り当てられる標準の slot runner を、正式な構成要素(提供物)として本ティアに置く。標準の slot runner は slot ジョブマップの行に従ってローカル実行と SSH 実行を扱い、runner の外部 IF(引数、--help の応答、Runner Result Contract の 3 ファイルと execution-spec.json、完了通知)を満たす。標準の slot runner を使う適用で利用者が用意するものは feature flag と slot ジョブマップ(と実行先の実装)だけで、runner のスクリプトは書かない。標準の slot runner が扱わない起動方式・プロトコル(特殊な接続)は、利用者が runner を自作して割り当て、その runner に閉じ込める。自作する runner のための共通ライブラリの提供と runner の外部 IF は残す。標準の slot runner を参考実装(仮採用)としては扱わない。ファイル構成(1 つの実体を blue と green の両方に割り当てられる形を推奨)・ファイル名・置き場所・feature flag への書き方の例は仕様で確定する"
+          reason: "条件「実装固有事項の runner への閉じ込め」と NFR F.1.1.1(実装側の OS 差異は runner に閉じ込める)への対応。標準の slot runner の正式な提供は方針資料に明記の無い利用者決定(2026-11-16)で、方針資料の「適用ごとに実体を割り当てる」とは、割り当てる実体として標準の slot runner を選べる形で両立する。runner を差し替えて異なる世代の実装を並行稼働できることは変えない"
+          source_model: "条件: 実装固有事項の runner への閉じ込め, 情報: slot runner 割当, 適用構成文書, NFR F.1.1.1, NFR D.2.1.1"
+          confidence: "high"
+    - id: "tier-ops"
+      name: "実行監視・復旧ティア"
+      description: "hang-detector(ジョブスケジューラの定期ジョブ)、housekeep(ジョブスケジューラの 1 日 1 回の定期ジョブ)、background-rerun(専用ジョブ)、abort-blue / abort-green / abort-rapid-crosscheck / abort-final-crosscheck(運用者が配置ディレクトリから直接起動する対話 CLI)で構成する。監視は通知のみで、本番に関わる異常はハング検知ジョブ自身の失敗と標準エラーで知らせ、ジョブスケジューラの既存のジョブ監視・障害通知で運用者へ届ける。検証側の異常は異常の一覧に残す。slot の中止は処理を止めて停止を確かめ、aborted.txt の書き込みを正本とする。比較依頼の中止は状態更新のみ、リランは execution-spec.json からの復元で行う。ハウスキープは保持日数を過ぎた終了済みの実行の単位と確報比較依頼の成果物・管理 DB の行を削除する。ハング検知の管理 DB 接続参照名はハング検知定期ジョブ設定から、ハウスキープの保持日数と専用 DB ロールの接続参照名はハウスキープ設定から読む。ハウスキープは監視・復旧とは別の業務コンテキスト(ハウスキープコンテキスト)だが、ジョブスケジューラの定期ジョブとして facade から分離され、成果物ルートと管理 DB を走査する運用スクリプトという形が hang-detector と同じため、同じティアに置く"
+      technology_candidates:
+        - "シェルスクリプト CLI(bash。定期ジョブ / 専用ジョブ / 対話 CLI)"
+        - "RDB クライアント CLI(監視記録・状態更新・parallel_run 作成。RAPID_CROSSCHECK_MODE=off では使わない)"
+        - "RDB クライアント CLI(ハウスキープ専用 DB ロールの接続。対象テーブルの SELECT と DELETE だけを使い、削除の単位ごとに 1 トランザクションで行を削除する)"
+        - "ファイルシステム走査・書き込み(started-at.txt / exitcode.txt / aborted.txt / execution-spec.json、通知済みの印の一時ファイル → リネーム出力)"
+        - "ファイルシステムの同一ファイルシステム内 rename と削除(ハウスキープの削除待ちの置き場への移動と、置き場からの削除)"
+      policies:
+        - id: "SP-016"
+          name: "ハング検知判定と対象除外"
+          description: "定期ジョブ(5 分ごとなど)として未終端の background role を走査し、started-at.txt と execution-spec.json の hang_detect_limit_minutes から経過時間を判定する。exitcode.txt があり 0 なら正常終了、非 0 なら background 実行エラーとして通知、無く aborted.txt があれば中止済みとして監視記録を終端、どちらも無く上限以内なら継続監視、上限超過ならハング疑いとして通知する。ハング疑い通知済みの対象も再判定し、正常終了(exitcode 0)・実行エラー(非 0)・比較異常(速報比較依頼が NG / FAILED)・中止済みで監視記録を終端する。hang_detect_limit_minutes が 0 の role と foreground role は検知対象から除外する。RAPID_CROSSCHECK_MODE=off でも管理 DB なしで slot 成果物ファイルだけを走査する。完了通知の送信失敗は検知対象に含めない"
+          reason: "条件「ハング検知判定」「ハング検知対象の除外」「slot 実行の状態導出規則」「完了通知失敗の扱い」と状態モデル「監視状態」(通知後・中止後の終端遷移)、NFR C.1.3.1(アプリケーション監視)・C.3.1.1(自動検知+自動通知+自動記録)への対応"
+          source_model: "条件: ハング検知判定, ハング検知対象の除外, slot 実行の状態導出規則, 完了通知失敗の扱い, 状態: 監視状態, 情報: 監視記録, Runner Result, BUC: background 実行監視フロー, NFR C.1.3.1, NFR C.3.1.1, NFR C.1.1.1, NFR C.1.3.2"
+          confidence: "high"
+        - id: "SP-017"
+          name: "速報比較依頼の異常判定"
+          description: "速報比較依頼が FAILED または比較 NG のとき速報クロスチェック異常(warning)として通知し、RUNNING のときは状態を変更せずハング疑い(warning)として通知する"
+          reason: "条件「速報比較依頼の異常判定」。ジョブスケジューラ応答に現れない速報異常を見落とさないため"
+          source_model: "条件: 速報比較依頼の異常判定, バリエーション: 速報クロスチェック監視判定"
+          confidence: "high"
+        - id: "SP-018"
+          name: "監視は通知のみ・通知レベル・警告傾向の記録"
+          description: "監視は monitor_status(監視対象外 / 監視中 / ハング疑い通知済み / 実行エラー通知済み / 比較異常通知済み / 正常終了)/ hang_suspected_at / alerted_at を記録して運用者へ通知するだけとし、RUNNING を ABORTED にせず、プロセスを停止せず、新しい実行依頼を作成しない。通知はハング検知ジョブ自身の終了結果で行う: その回の見回りで新たに見つけた異常を標準エラーに 1 件 1 行(対象・段階 warning / error・経過時間)で出し、本番に関わる異常(error)が 1 件でもあれば失敗、検証側の異常(warning)だけなら既定では正常終了(設定で警告終了も選べる)、新たな異常が無ければ正常終了で終える(具体的な終了コードは CLI 契約で確定する)。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届き、relay-gate はメールなどの通知送信手段を持たず、設定された任意の通知コマンドを 1 つ起動するだけとする。通知済みの異常は再び通知せず、モードによらず成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル。一時ファイル → リネームで書く。置き場所とファイル名は仕様で確定)で判定する。通知の判定後に印の保存に失敗した異常は次回も通知する(取りこぼさない側に倒す)。管理 DB が止まっていても、ファイルで分かる異常の判定は続ける。通知後に正常終了した実行(通知後正常終了)についても警告時の経過時間を記録し、hang_detect_limit_minutes の調整根拠にする"
+          reason: "条件「監視は通知のみ」「通知レベルの判定」「CLI による提示」「警告傾向の記録」。メール通知の廃止(2026-11-01。利用者が失敗の終了条件を確定)により、運用者が既に見ているジョブスケジューラの障害通知へ通知経路を寄せ、静観か対処かの判断を運用者に委ねるため"
+          source_model: "条件: 監視は通知のみ, 通知レベルの判定, CLI による提示, 警告傾向の記録, 外部システム: ジョブスケジューラ, 情報: 監視記録, 実行ログ, アクター: 運用者, バリエーション: 監視状態, NFR C.5.1.1, NFR C.3.2.1, NFR C.3.1.1"
+          confidence: "high"
+        - id: "SP-019"
+          name: "ハング検知上限の調整基準"
+          description: "hang_detect_limit_minutes は導入時に全ジョブ 60 分とし、正常終了パターンの警告が出そろった時点で運用者がジョブごとに最後の警告の経過時間を基準に調整する。調整はジョブマップの列値を更新して行い、調整日時と調整根拠(警告時経過時間)の記録は適用構成文書に残す(ジョブマップの列には持たない)。変更は次回以降の run の execution-spec.json にのみ反映される"
+          reason: "条件「ハング検知上限の調整基準」と情報「適用構成文書」(運用者の調整記録)への対応"
+          source_model: "条件: ハング検知上限の調整基準, 情報: ハング検知上限設定, 適用構成文書, 監視記録, バリエーション: ハング検知上限設定"
+          confidence: "high"
+        - id: "SP-020"
+          name: "background 側リランの事前検証と復元"
+          description: "background-rerun は --source-run-id と --role を受け、元の execution-spec.json とファイル正本の状態(exitcode.txt / aborted.txt)を事前検証し、速報有効時は管理 DB の状態も照合する。--role blue / green は元の slot mode が background のときだけ新しい run_id で再実行し、foreground または off ならエラー終了する。--role rapid-crosscheck は業務ジョブを再実行せず速報比較依頼だけを新規作成する。未対応の role、元の実行が見つからない、元の実行が RUNNING(exitcode.txt も aborted.txt も無い)または中止未確認ならエラー終了する。RAPID_CROSSCHECK_MODE=off でも aborted.txt があれば管理 DB なしで background slot をリランできる。最新のジョブマップは再解決せず、元の execution-spec.json から実行パラメータ・host・user・script・work_dir を復元する。新しい parallel_run の parent_run_id には直前のリラン元 run_id を設定し、background slot のリラン由来 run は runner が終端時に、速報比較依頼だけのリラン由来 run は worker が依頼終端時に COMPLETED にする。ハウスキープが成果物を消したあと管理 DB の行が残っている期限切れの実行をリランしようとした場合は、元の execution-spec.json が無いことをエラーとして返す"
+          reason: "条件「リラン事前検証」「リランの実行設定復元」「リラン系譜の追跡」「slot 実行の状態導出規則」と状態モデル「並行稼働実行」(リラン由来 run の COMPLETED 到達)、NFR A.4.1.1 / A.4.1.2 / A.4.1.3(execution-spec と Runner Result からの復旧。縮退運転 off でも中止・リランが成立)への対応"
+          source_model: "条件: リラン事前検証, リランの実行設定復元, リラン系譜の追跡, slot 実行の状態導出規則, 情報: リラン指示, Runner Result, 状態: 並行稼働実行, BUC: background 側リランフロー, NFR A.4.1.1, NFR A.4.1.2, NFR A.4.1.3"
+          confidence: "high"
+        - id: "SP-021"
+          name: "復旧手段の選択"
+          description: "background slot 実行と速報比較依頼は専用ジョブの background-rerun で再実行し、foreground slot 実行と確報クロスチェックはジョブスケジューラの正規ジョブを直接再実行する。RUNNING の background 実行は運用者が明示中止してからリランする"
+          reason: "条件「復旧手段の選択」への対応"
+          source_model: "条件: 復旧手段の選択, バリエーション: 再実行経路, リラン対象 role"
+          confidence: "high"
+        - id: "SP-022"
+          name: "中止スクリプトの可否判定と停止確認応答"
+          description: "abort-blue / abort-green は対象 slot が RUNNING(foreground / background。exitcode.txt も aborted.txt も無い、または結果不明・停止未確認)のときだけ、abort-rapid-crosscheck は対象の速報比較依頼が REQUESTED / CLAIMED / RUNNING のいずれかのとき、abort-final-crosscheck は対象の確報比較依頼が RUNNING のときだけ ABORTED へ遷移できる(確報の未着手依頼はジョブスケジューラの正規ジョブが同期 polling 中であり runner 側の polling 上限で扱う)。それ以外(終端済み、または確報で RUNNING 以外)は状態を変更せずエラー終了する。現在状態を表示後に、slot の中止は「対象ジョブを停止しますか？ [yes/no]」、停止未確認の slot への再実行と比較依頼の中止は「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」と対話確認し、yes のときだけ進む。slot は TERM、待ち時間、KILL の順で止め、止まったことを確かめてから中止を記録する。abort-rapid-crosscheck は worker のプロセス停止を運用者に確認したうえで status IN (REQUESTED, CLAIMED, RUNNING) を条件とする条件付き UPDATE で ABORTED にする(CLAIMED を放置すると lease 失効で REQUESTED に戻り別の worker が再 claim して比較が実行されるため、中止済み run の依頼を運用者が止める手段。claim 済み worker は RUNNING への条件付き UPDATE が 0 件になり比較を開始しない)。slot の中止は成果物ディレクトリへ aborted.txt(中止日時 1 行)を一時ファイル経由で書くことを正本とし、RAPID_CROSSCHECK_MODE が off でも成立する。off 以外なら管理 DB の slot 実行と並行稼働実行(STARTED / RUNNING のどちらからでも)も ABORTED に更新し、対象 run に REQUESTED で未着手(worker が claim していない)の速報比較依頼があればそれも ABORTED にする(両系の完了通知で依頼が REQUESTED で作成された直後に slot を中止した場合の競合窓を塞ぐ保険。dispatcher 側の中止済み run 判定(SP-009)と併用する。CLAIMED / RUNNING の依頼は変更せず abort-rapid-crosscheck の対象とする。速報比較依頼のみで確報比較依頼には適用しない)。比較依頼の中止では、スクリプト自身は worker の処理を停止しない。指示者と応答は実行ログに残す"
+          reason: "条件「slot 中止可否判定」「依頼中止可否判定」(速報比較依頼は REQUESTED / CLAIMED / RUNNING、確報比較依頼は RUNNING のみ。CLAIMED 中止時の競合規則)「停止確認応答」「slot 実行の状態導出規則」と状態モデル「並行稼働実行」(STARTED → ABORTED)「クロスチェック依頼」(REQUESTED / CLAIMED / RUNNING → ABORTED)、バリエーション「中止対象種別」、NFR E.7.1.1(運用操作の記録)・A.4.1.3(縮退運転 off でも中止が成立)・C.3.3.1(手動復旧)への対応。CLAIMED の依頼を運用者が止められず lease 失効後に比較が実行される抜けと、両 slot 完了直後に中止した場合に未着手依頼だけが残る競合窓を塞ぐため"
+          source_model: "条件: slot 中止可否判定, 依頼中止可否判定, 停止確認応答, slot 実行の状態導出規則, 中止済み run の比較依頼作成除外, 情報: 中止指示, Runner Result, 速報比較依頼(rapid_crosscheck_request), 確報比較依頼(final_crosscheck_request), BUC: 実行中止フロー, 状態: slot 実行, 並行稼働実行, クロスチェック依頼, バリエーション: 中止対象種別, 停止確認応答, NFR E.7.1.1, NFR A.4.1.3, NFR C.3.3.1"
+          confidence: "high"
+        - id: "SP-027"
+          name: "ハウスキープの削除判定"
+          description: "housekeep はジョブスケジューラの定期ジョブ(1 日 1 回)として起動され、ハウスキープ設定の保持日数(正の整数。既定 90 日)を使って、成果物ルートと管理 DB を毎回走査する(成果物ルートの走査は管理 DB の有無にかかわらず毎回行う)。削除の単位はリランの親子(parent_run_id でつながる実行)をまとめた実行の単位と確報比較依頼 1 件の 2 種類とする。実行の単位は、単位内のすべての構成要素(並行稼働実行・各 slot・速報比較依頼)が終端し、構成要素の終了日時のうち最も遅いもの(管理 DB の行は completed_at、成果物だけの slot は exitcode.txt または aborted.txt の更新時刻。開始日時は使わない)から保持日数を過ぎたときだけ削除対象にする。管理 DB を使う設定では並行稼働実行が COMPLETED / ABORTED、すべての slot 実行と速報比較依頼が SUCCEEDED / FAILED / ABORTED であることを終端の条件とする。RAPID_CROSSCHECK_MODE=off で管理 DB の行が無い実行は、execution-spec.json で起動対象の slot(mode が off の slot は含まない)のすべてに exitcode.txt または aborted.txt があることで判定し、起動対象の slot の成果物ディレクトリや execution-spec.json が無い実行は残して標準エラーに warn を出す。速報比較依頼だけのリランで作られた run は管理 DB の行だけで判定する。1 つでも終わっていない構成要素(RUNNING / CLAIMED / REQUESTED、slot の終了ファイルが無い)があれば経過日数にかかわらず単位ごと残す。確報比較依頼は終端状態で completed_at から保持日数を過ぎたものを依頼ごとに削除対象にする(RAPID_CROSSCHECK_MODE=off でも、確報クロスチェックを使う設置(確報クロスチェック worker の設定がある設置)では接続参照名が必須のため同じ規則で削除する)。ハウスキープ設定の管理 DB 接続参照名は、RAPID_CROSSCHECK_MODE が off 以外の設置と確報クロスチェックを使う設置では必須とし、無い・空なら設定エラーとして非 0 で終わり、成果物・管理 DB の行・確報比較依頼のいずれも削除しない(削除待ちの置き場の中身も消さない。この設定の検査を走査と削除より先に行う)。管理 DB に接続しないのは、管理 DB を一切使わない設置(RAPID_CROSSCHECK_MODE=off で、確報クロスチェック worker の設定が無く、ハウスキープ設定の管理 DB 接続参照名が無い・空)だけで、このときは次の段の規則を上記より優先する: 管理 DB に接続せず、確報比較依頼と管理 DB の行を削除せず、起動のたびに管理 DB の行を削除しない旨の warn を標準エラーへ 1 行出す。成果物ルートの実行は成果物だけで判定するが、execution-spec.json に記録された速報クロスチェックのモードが off でない実行(off 以外の期間に作られ、管理 DB に終わっていない構成要素があり得る実行)は判定できないものとして経過日数にかかわらず単位ごと残し、標準エラーに warn を出す。off の期間に作られた成果物だけの実行は上記の成果物だけの規則どおりに判定する。これらの warn は終了コードに影響しない(warn の文言、設定のキー名、確報クロスチェック worker の設定があるとみなす判定方法(既存の確報系コマンドの判定と揃える)、設定エラーの終了コードは仕様で確定する)。業務ジョブ(facade)の起動時には削除しない。判定は純粋関数の判定表として domain 層に置く"
+          reason: "条件「ハウスキープの削除判定」「リラン系譜の追跡」「速報クロスチェック有効判定」「slot 実行の状態導出規則」と情報「ハウスキープ設定」への対応。リラン系譜の途中だけを消してリランの親子関係が壊れることと、終わっていない実行を消すことを防ぎ、成果物と管理 DB の量を保持日数分で頭打ちにする(NFR B.3.3.1 のストレージ拡張性の前提)。管理 DB に接続しない設定でも、off 以外の期間に作られた実行を成果物だけで消して管理 DB 側の終わっていない構成要素を見落とさないようにする(2026-11-03 の要求の受け入れ基準の追加に追従)。管理 DB を使う機能が 1 つでもある設置では接続参照名を必須にし、off で確報クロスチェックを使う設置で確報比較依頼が削除されずに増え続けることを防ぐ(2026-11-03 の接続参照名の必須化に追従。NFR B.3.3.1 / F.1.2.1)"
+          source_model: "条件: ハウスキープの削除判定, リラン系譜の追跡, 速報クロスチェック有効判定, slot 実行の状態導出規則, 情報: ハウスキープ設定, 並行稼働実行(parallel_run), slot 実行, 速報比較依頼(rapid_crosscheck_request), 確報比較依頼(final_crosscheck_request), 実行設定(execution-spec), Runner Result, 状態: 並行稼働実行, slot 実行, クロスチェック依頼, BUC: ハウスキープフロー, 外部システム: ジョブスケジューラ, NFR B.3.3.1, NFR F.1.2.1"
+          confidence: "high"
+        - id: "SP-028"
+          name: "ハウスキープの削除順序と回復"
+          description: "何度実行しても結果が同じになるように削除する。1 つの単位の中では成果物(成果物ディレクトリと通知済みの印)を先に処理し、そのあと管理 DB の行(並行稼働実行・slot 実行・速報実行・速報比較依頼・監視記録、または確報比較依頼)を 1 つのトランザクションで削除する。成果物は削除対象と判定したら、まず成果物ルート配下の削除待ちの置き場へ同じファイルシステム内の 1 回の rename で移してから削除し、置き場に残っているものは判定をやり直さず次回の実行で無条件に削除する(置き場の場所は仕様で確定)。管理 DB の行が残っている間は次回の走査で同じ単位を再び見つけ、既に無いファイルは削除済みとして扱う。管理 DB の行の削除にはハウスキープ設定の接続参照名で解決するハウスキープ専用 DB ロール(対象テーブルの SELECT と DELETE だけ)を使い、業務用接続ロールには DELETE を足さない。削除した件数を標準出力に出し、失敗は標準エラーに出して非 0 で終わる(ジョブスケジューラの障害通知で運用者へ届く)。管理 DB に接続しないとき(SP-027。管理 DB を一切使わない設置だけ)は管理 DB の行の削除の段を行わず、そのことを示す warn は失敗として扱わない。ハウスキープ設定の検査(保持日数と、必須の設置での接続参照名の有無)は削除待ちの置き場の残りの削除を含むすべての削除より先に行い、設定エラーなら置き場の中身も含めて何も削除せずに非 0 で終わる"
+          reason: "条件「ハウスキープの削除順序と回復」と NFR E.5.2.1(ユーザ単位の権限)・C.1.2.1(バックアップ対象)・A.4.1.1(execution-spec と Runner Result からの復旧)への対応。成果物を先に消し DB 行を後に消すことで、途中で失敗しても DB 行が残っている限り次回の走査で再発見でき、削除漏れの成果物が孤立しない。置き場への rename で削除対象の確定と実削除を分け、途中失敗後に判定をやり直さずに済ませる。業務用ロールに DELETE を足さないことで、業務スクリプトの誤りで履歴が消える経路を作らない"
+          source_model: "条件: ハウスキープの削除順序と回復, 情報: ハウスキープ設定, 監視記録, Runner Result, 実行ログ, 並行稼働実行(parallel_run), slot 実行, 速報実行(rapid_run), 速報比較依頼(rapid_crosscheck_request), 確報比較依頼(final_crosscheck_request), BUC: ハウスキープフロー, 条件: CLI による提示, NFR E.5.2.1, NFR C.1.2.1, NFR A.4.1.1, NFR E.7.1.1"
+          confidence: "high"
+      rules:
+        - id: "SR-005"
+          name: "監視・復旧・ハウスキープのスクリプトの facade からの分離"
+          description: "hang-detector / housekeep / background-rerun / abort-* は通常起動の facade から分離し、ジョブスケジューラの別ジョブ定義(ハング検知定期ジョブ / ハウスキープ定期ジョブ / background リラン専用ジョブ)または運用者の直接起動で動かす。facade の実行経路にこれらの処理を混ぜない。業務ジョブの起動時に成果物や管理 DB の行を削除しない"
+          reason: "方針資料「ハング監視と background 側の選択リランは通常起動の facade から分離する」「ハウスキープは業務ジョブの起動時には削除しない」への対応"
+          source_model: "バリエーション: ジョブスケジューラ起動ジョブ種別, 外部システム: ジョブスケジューラ, BUC: ハウスキープフロー"
+          confidence: "high"
+  cross_tier_policies:
+    - id: "CTP-001"
+      name: "CLI と定期ジョブだけの提示(UI 画面なし。通知コマンドは任意)"
+      description: "すべてのスクリプトは CLI として起動され、結果を標準出力・標準エラー・終了コードで返す。運用者への異常の通知もハング検知ジョブの終了コードと標準エラーで行い、ジョブスケジューラの既存のジョブ監視・障害通知で運用者へ届ける。片付いていない異常と、その業務処理がいま動いているか・本当の終了コードは一覧のコマンドで見られ、任意の通知コマンドを 1 つ起動できる。relay-gate は通知送信手段(メール等)を持たない。UI 画面・HTTP API・Web ブラウザ対応・WAF は対象外とする。起動口はジョブスケジューラのジョブ定義(業務ジョブ facade / 確報クロスチェックジョブ / ハング検知定期ジョブ / ハウスキープ定期ジョブ / background リラン専用ジョブ)と、運用者の直接起動(abort-*、異常の一覧、手作業の業務ジョブ)、起動スクリプトに限る"
+      reason: "条件「CLI による提示」と NFR F.1.1.2(ブラウザ対象外)・F.1.1.3(運用者端末のターミナルのみ)・F.1.2.1(通知送信手段を持たない)・E.10.1.1(WAF なし)・B.1.1.1 / B.1.1.3(少人数の CLI と定期ジョブのみ)への対応。メール通知の廃止(2026-11-01)で、通知経路を運用者が既に見ているジョブスケジューラへ一本化する"
+      source_model: "条件: CLI による提示, 通知レベルの判定, 外部システム: ジョブスケジューラ, アクター: 運用者, バリエーション: ジョブスケジューラ起動ジョブ種別, NFR F.1.1.2, NFR F.1.1.3, NFR F.1.2.1, NFR E.10.1.1, NFR B.1.1.1, NFR B.1.1.3"
+      confidence: "high"
+    - id: "CTP-008"
+      name: "導入・切替方針"
+      description: "relay-gate 自体はジョブスケジューラのジョブ定義を入口の relay-gate.sh の呼び出しへ置き換えて一括導入する(移行データなし・リハーサルなし)。業務実装の切替は feature flag の運用モード(並行稼働 → 新実装の単独本番 → 次世代実装との並行稼働)の段階切替で行い、blue foreground / green off から始める。feature flag・ジョブマップ・比較定義の切替は本番縮小構成のテスト環境で事前検証する"
+      reason: "NFR D.2.1.1、D.4.1.1、D.5.1.1、C.4.1.1 への対応。BUC「適用構成定義フロー」の切り替え後の運用"
+      source_model: "BUC: 適用構成定義フロー, バリエーション: 運用モード, アクター: 基盤適用設計者, NFR D.2.1.1, NFR D.4.1.1, NFR D.5.1.1, NFR C.4.1.1"
+      confidence: "high"
+    - id: "CTP-009"
+      name: "運用体制"
+      description: "運用サポートは営業時間内(9 時〜17 時)を基本とし、夜間バッチに届くハング検知ジョブの失敗(ジョブスケジューラの障害通知)の受け手は運用体制で定める。失敗(本番に関わる異常)を受けたら標準エラーと成果物で、検証側の異常は異常の一覧で内容を確認し、静観するか対処するかを運用者が判断する運用を前提とする。ハング検知の定期ジョブが稼働中は常時監視する。ハウスキープ定期ジョブの失敗も同じ障害通知で届き、次回の実行で残りを削除できるため即時対応は要さない。これらは適用側で上書き可能な既定値とする"
+      reason: "NFR C.5.1.1、C.1.1.1 への対応。C.5.1.1 は 2026-09-05 に利用者が既定値として確定し、2026-11-01 にメール通知の廃止に合わせて通知経路の記述を改めた(方針資料の「ハング検知ジョブを warning は警告終了、error は異常終了させ、ジョブスケジューラの障害通知で静観してもらう運用」が根拠)。大方針(2026-12-28)で、検証側の異常は既定ではジョブスケジューラの警告・異常にしない形に改める"
+      source_model: "アクター: 運用者, 外部システム: ジョブスケジューラ, 条件: 通知レベルの判定, ハウスキープの削除順序と回復, NFR C.5.1.1, NFR C.1.1.1"
+      confidence: "medium"
+  cross_tier_rules:
+    - id: "CTR-001"
+      name: "Runner Result Contract の厳守"
+      description: "成果物は <FACADE_RUN_DIR>/execution-spec.json と <FACADE_RUN_DIR>/<role>/{started-at.txt, stdout.log, stderr.log, exitcode.txt} の構成を守り、明示中止時のみ <FACADE_RUN_DIR>/<role>/aborted.txt(中止日時 1 行)を加える。exitcode.txt は数値だけを 1 行で保持し runner の終了コードと一致させる。実行終了後に 3 ファイルを揃えて公開する。slot 実行の状態は exitcode.txt / aborted.txt の有無と値から全ティアが同じ規則で導出する(exitcode.txt あり → SUCCEEDED / FAILED、無く aborted.txt あり → ABORTED、どちらも無し → RUNNING。結果不明・停止未確認の記録がある slot は RUNNING とみなす)。一時ファイルへ出力してから確定名へリネームし、確定名のファイルが存在するときのみ書き込み完了とみなす"
+      reason: "条件「Runner Result 完備条件」「成果物公開判定」「slot 実行の状態導出規則」。外部 IF の正本として全ティアが共通に参照するため"
+      source_model: "条件: Runner Result 完備条件, 成果物公開判定, slot 実行の状態導出規則, 情報: Runner Result, バリエーション: Runner Result 成果物種別, run role(成果物ディレクトリ区分)"
+      confidence: "high"
+    - id: "CTR-002"
+      name: "終了コード規約"
+      description: "各スクリプトの終了コードは stdout / stderr と共に契約として扱う。業務ジョブは foreground slot の exitcode.txt をそのまま返す。結果を確かめられずに終わるとき(結果不明・停止未確認・中断)だけは 6 を返し、標準エラーの最後の状態の 1 行で区別する。比較ツールの終了コード(0=比較 OK / 3=比較 NG / 6=実行エラー)は依頼状態(0=SUCCEEDED / 非 0=FAILED)に対応させ、確報ではそのまま中継する。入力検証エラー・事前検証エラー・中止不可は非 0 で終了し、原因を stderr に出す"
+      reason: "条件「比較ツール終了コードの対応」「ジョブスケジューラ応答の決定」への対応"
+      source_model: "条件: 比較ツール終了コードの対応, ジョブスケジューラ応答の決定, 外部システム: 比較ツール, ジョブスケジューラ"
+      confidence: "high"
+  diagram_mermaid: |
+    graph TD
+      SCHED[ジョブスケジューラ] -->|JOB_ID PARAM...| FACADE[tier-facade<br/>facade.sh + blue/green runner]
+      SCHED -->|別ジョブ定義| FINAL[tier-final-crosscheck<br/>runner + worker]
+      SCHED -->|定期ジョブ / 専用ジョブ| OPS[tier-ops<br/>hang-detector / housekeep / background-rerun / abort-*]
+      OPERATOR[運用者] -->|直接起動| OPS
+      FACADE -->|SSH| IMPL[現行実装 blue / 新実装 green]
+      FACADE -->|blue-completed / green-completed| RAPID[tier-rapid-crosscheck<br/>dispatcher + worker]
+      FACADE --> DS[(tier-datastore<br/>管理 DB + 成果物 + 設定ファイル)]
+      RAPID --> DS
+      FINAL --> DS
+      OPS --> DS
+      RAPID -->|ジョブ単位比較| CMP[比較ツール]
+      FINAL -->|全量比較| CMP
+      FACADE -->|stdout / stderr / exitcode| SCHED
+      FINAL -->|stdout / stderr / exitcode| SCHED
+      OPS -->|stdout / stderr / exitcode<br/>ハング検知の失敗、任意で警告終了<br/>ハウスキープの削除件数・失敗| SCHED
+      SCHED -->|障害通知| OPERATOR
+app_architecture:
+  tier_layers:
+    - tier_id: "tier-facade"
+      layers:
+        - id: "L-facade-presentation"
+          name: "プレゼンテーション層(CLI エントリ)"
+          responsibility: "facade.sh と slot runner(relay-gate が提供する標準の slot runner。blue と green の両方に割り当てる。ファイル構成は仕様で確定する)の CLI 入口。JOB_ID [PARAM...] と feature flag の入力検証(foreground slot 排他を含む)、終了コードの決定(結果不明・停止未確認・実行中・中断の 6 を含む)、foreground の Runner Result の標準出力・標準エラー・終了コードへの無加工中継"
+          allowed_dependencies:
+            - "L-facade-usecase"
+          policies:
+            - id: "LP-001"
+              name: "入力検証で拒否する構成"
+              description: "両 slot foreground、未知の実行モード、JOB_ID 欠落は入力検証でエラー終了し、どの slot も起動しない。原因は stderr に英語で出す"
+              reason: "条件「foreground slot 排他」への対応"
+              source_model: "条件: foreground slot 排他, 情報: ジョブ起動要求"
+              confidence: "high"
+            - id: "LP-002"
+              name: "応答の無加工中継"
+              description: "presentation は foreground の stdout.log / stderr.log / exitcode.txt を加工せず中継する。background slot と速報の結果は応答に反映しない"
+              reason: "条件「ジョブスケジューラ応答の決定」への対応"
+              source_model: "条件: ジョブスケジューラ応答の決定, 情報: ジョブスケジューラ応答"
+              confidence: "high"
+          rules: []
+        - id: "L-facade-usecase"
+          name: "ユースケース層"
+          responsibility: "slot 起動フロー(foreground 起動 → 検証の受け持ちの切り離し → foreground 待機 → 中継)、検証の受け持ち(parallel_run 作成(速報有効時のみ)→ background 起動 → foreground 側の完了通知)、run_id 発行(モードによらず)、実行先解決 → execution-spec 確定保存 → 実装実行 → Runner Result 公開 → 完了通知(送信失敗は警告ログのみ)→ リラン由来 run の parallel_run COMPLETED 更新のフロー制御"
+          allowed_dependencies:
+            - "L-facade-domain"
+            - "L-facade-repository"
+          policies:
+            - id: "LP-003"
+              name: "起動順序の固定"
+              description: "usecase は foreground slot を起動し、管理 DB への登録・background slot の起動・foreground 側の完了通知を受け持つ処理を別のプロセスとして切り離して起動し、foreground の PID だけを待機する"
+              reason: "条件「slot 起動順序」への対応"
+              source_model: "条件: slot 起動順序, 状態: 並行稼働実行"
+              confidence: "high"
+            - id: "LP-004"
+              name: "速報有効時のみ管理 DB に触れる"
+              description: "RAPID_CROSSCHECK_MODE=off のとき usecase は parallel_run 作成・完了通知を行わず、管理 DB の repository を呼ばない。run_id の発行と成果物ディレクトリの作成はモードによらず行う。foreground / background のときは完了通知の送信失敗を警告ログに残すだけで、Runner Result と終了コードは変更しない"
+              reason: "条件「速報クロスチェック有効判定」「完了通知失敗の扱い」への対応"
+              source_model: "条件: 速報クロスチェック有効判定, 完了通知の系統独立, 完了通知失敗の扱い, 情報: 実行ログ"
+              confidence: "high"
+          rules: []
+        - id: "L-facade-domain"
+          name: "ドメイン層"
+          responsibility: "slot 実行モードの判定表(起動可否・foreground 排他)、feature flag の 9 キーと任意の 2 キー(slot ジョブマップの場所)の検証、slot ジョブマップの場所の解決規則(キーが無い・空なら固定の名前。相対パスの基準は feature flag の設定ファイルがあるディレクトリ)、run_id の生成規則、並行稼働実行と slot 実行の状態遷移、CSV セル(fixed_params)の解析と引数連結規則、exitcode.txt / aborted.txt → SUCCEEDED / FAILED / ABORTED / RUNNING の状態導出など、副作用を持たない純粋関数"
+          allowed_dependencies: []
+          policies:
+            - id: "LP-005"
+              name: "状態遷移と判定表をドメインに集約"
+              description: "STARTED → RUNNING → COMPLETED / ABORTED、STARTED → ABORTED、RUNNING → SUCCEEDED / FAILED / ABORTED の遷移と、slot 起動可否・引数連結規則・slot 実行の状態導出規則(exitcode.txt があれば SUCCEEDED / FAILED、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING。結果不明・停止未確認は、中止まで RUNNING)・run_id 生成規則({ローカル yyyymmddThhmmss}-{job_id}-{8 桁 hex})の判定はドメイン層の関数として実装し、テスト可能にする。ドメイン層は直接ログ出力を行わない"
+              reason: "条件「slot 起動可否判定」「引数連結規則」「slot 実行の状態導出規則」と状態モデル「並行稼働実行」「slot 実行」、情報「並行稼働実行(parallel_run)」の run_id 形式への対応"
+              source_model: "条件: slot 起動可否判定, 引数連結規則, slot 実行の状態導出規則, 状態: 並行稼働実行, slot 実行, 情報: 並行稼働実行(parallel_run)"
+              confidence: "high"
+          rules: []
+        - id: "L-facade-repository"
+          name: "リポジトリ層"
+          responsibility: "parallel_run(管理 DB)、execution-spec / Runner Result(成果物ディレクトリ。aborted.txt の有無を含む)、feature flag(env 形式。9 キー + 任意の 2 キー)/ ジョブマップ(CSV。credential_ref / map_version は任意列。場所は feature flag の任意のキーから解決し、無い・空なら固定の名前)/ 速報クロスチェック設定(env 形式 rapid-crosscheck.env。速報有効時のみ読み、RAPID_DB_CONN_REF で管理 DB の接続先を解決する)の読み書きを集約単位で提供する"
+          allowed_dependencies:
+            - "L-facade-domain"
+            - "L-facade-gateway"
+          policies:
+            - id: "LP-006"
+              name: "execution-spec の一度きり保存"
+              description: "repository は execution-spec.json を一時ファイル → リネームで一度だけ作成し、既存ファイルがあれば上書きしない。認証情報は参照名のみを書く"
+              reason: "条件「実行設定の確定条件」「認証情報の非保存」「成果物公開判定」への対応"
+              source_model: "条件: 実行設定の確定条件, 認証情報の非保存, 成果物公開判定, 情報: 実行設定(execution-spec)"
+              confidence: "high"
+          rules: []
+        - id: "L-facade-gateway"
+          name: "ゲートウェイ層"
+          responsibility: "SSH アダプタ(リモート実行ホストで実装スクリプトを作業ディレクトリ・引数付きで実行。host / user 省略時はローカル実行)、ファイルシステムアダプタ(一時ファイル書き込みとリネーム、started-at.txt / exitcode.txt 出力)、RDB クライアントアダプタ(速報クロスチェック設定の接続参照名で接続)、速報クロスチェック runner 呼び出しアダプタ(RAPID_CROSSCHECK_RUNNER が指す実体の blue-completed / green-completed。自 slot の中止状態は判断しない)"
+          allowed_dependencies: []
+          policies:
+            - id: "LP-007"
+              name: "異常時も 3 ファイルを揃える"
+              description: "実装の起動前の SSH 失敗・起動失敗・ジョブマップ未定義でも gateway は可能な限り stdout.log / stderr.log / exitcode.txt を出力し、失敗理由を stderr.log に残す。実装の起動後の切断は、つなぎ直さずに結果不明とする"
+              reason: "条件「Runner Result 完備条件」「ジョブマップ解決条件」への対応"
+              source_model: "条件: Runner Result 完備条件, ジョブマップ解決条件, 外部システム: リモート実行ホスト(SSH)"
+              confidence: "high"
+            - id: "LP-022"
+              name: "完了通知の送信失敗は警告のみ"
+              description: "完了通知アダプタの失敗(速報クロスチェック runner の起動失敗・非 0 終了)は技術例外として usecase に返し、usecase は実行ログに warning を残すだけで Runner Result と slot runner の終了コードを変更しない。再送は行わず、復旧は運用者が同一引数で速報クロスチェック runner を再実行する"
+              reason: "条件「完了通知失敗の扱い」への対応。通知失敗で業務ジョブの結果を変えないため"
+              source_model: "条件: 完了通知失敗の扱い, 情報: 完了通知, 実行ログ, NFR C.3.3.1"
+              confidence: "high"
+          rules: []
+      cross_layer_policies:
+        - id: "CLP-001"
+          name: "IF なし(直接依存)"
+          description: "レイヤー間は bash の source による関数呼び出しで直接依存し、抽象 IF は置かない。RDB 製品や比較ツールの差し替えは gateway アダプタの差し替えで吸収する"
+          reason: "シェルスクリプトであり抽象化の手段が限られるため。一般的なベストプラクティスとして適用"
+          source_model: "なし"
+          confidence: "default"
+        - id: "CLP-002"
+          name: "実行ログの出力方針"
+          description: "usecase 層が run_id 付きの実行ログ(スクリプト名 / run_id / 日時 / レベル / メッセージ)をファイルへ出力する集約ポイントとする。gateway は外部呼び出し(SSH / RDB / 比較ツール)の開始・終了・所要時間・成否を記録し、失敗は技術例外として非 0 で返す。domain 層はログを出さない。ログ出力先は stdout / stderr を汚さない専用ファイルとする。ログの日時はホストのローカルタイムゾーン(プロセスの TZ 環境変数に従う)で ISO 8601 秒精度、タイムゾーン指示子(Z / オフセット)なしとし、run_id の時刻部と同じ時刻軸にそろえる。UTC への統一は行わない。管理 DB の *_at 列は RDB のタイムスタンプ型に委ね、CLI が stdout に表示する日時もローカル時刻で出す。テスト用の時刻注入(RELAY_GATE_NOW)は UTC の Z 付きで受け付け、内部でローカル時刻へ変換してから使う。この方針は全ティアの実行ログ方針に共通し(CLP-004 / CLP-006 が参照)、tier-ops の運用操作記録(CLP-008)も同じ日時規則に従う"
+          reason: "利用者指定: run_id の時刻部(ローカルタイムゾーン)と実行ログの日時を同じ時刻軸にそろえ、障害調査で運用者が時差を読み替えずに突き合わせられるようにする。NFR C.6.1.1(ログ保管)・C.3.1.1(自動記録)・E.7.1.1(監査)への対応"
+          source_model: "情報: 実行ログ, 並行稼働実行(parallel_run), NFR C.6.1.1, NFR C.3.1.1, NFR E.7.1.1"
+          confidence: "high"
+      cross_layer_rules:
+        - id: "CLR-001"
+          name: "エラーハンドリングと終了コード"
+          description: "set -euo pipefail を基本とし、domain / repository / gateway のエラーは usecase で 1 回だけログ出力して presentation へ返し、presentation が終了コードを決める。catch の握り潰しと多重ログを禁止する"
+          reason: "レイヤー責務の分離。一般的なベストプラクティスとして適用"
+          source_model: "なし"
+          confidence: "default"
+      diagram_mermaid: |
+        graph TD
+          P[presentation: facade.sh / runner CLI] --> U[usecase: slot 起動フロー]
+          U --> D[domain: 判定表・状態遷移]
+          U --> R[repository: parallel_run / execution-spec / Runner Result / 設定]
+          R --> D
+          R --> G[gateway: SSH / filesystem / RDB / completed 通知]
+    - tier_id: "tier-ops"
+      layers:
+        - id: "L-ops-presentation"
+          name: "プレゼンテーション層(CLI エントリ)"
+          responsibility: "hang-detector / housekeep / background-rerun(--source-run-id, --role) / abort-*(--run-id)の引数検証、現在状態の表示、停止確認の対話プロンプト、終了コードの決定(hang-detector はその回に新たに見つけた異常の段階と設定から正常終了 / 警告終了 / 失敗を決め、異常を標準エラーに 1 件 1 行で出す。housekeep は削除件数を標準出力に、失敗を標準エラーに出し、失敗があれば非 0 で終える)"
+          allowed_dependencies:
+            - "L-ops-usecase"
+          policies:
+            - id: "LP-016"
+              name: "停止確認の対話"
+              description: "abort-* は現在状態を表示後に、slot は「対象ジョブを停止しますか？ [yes/no]」、停止未確認の slot と比較依頼は「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」と確認し、yes 以外は状態を変更せず終了する"
+              reason: "条件「停止確認応答」への対応"
+              source_model: "条件: 停止確認応答, 情報: 中止指示, バリエーション: 停止確認応答"
+              confidence: "high"
+          rules: []
+        - id: "L-ops-usecase"
+          name: "ユースケース層"
+          responsibility: "監視走査 → 判定 → 新たな異常の抽出(通知済みの除外)→ 標準エラーでの通知 → 通知済みの印と監視記録の保存 → 終了結果の決定(hang-detector)、ハウスキープ設定の検査(設定エラーなら何も削除せず終了)→ 削除待ちの置き場の残りの無条件削除 → 成果物ルートと管理 DB の走査 → 削除の単位の組み立てと削除判定 → 単位ごとに成果物の置き場への移動と削除 → 管理 DB の行の 1 トランザクション削除 → 件数集計(housekeep)、事前検証 → execution-spec 復元 → 新 run 作成 → background slot / 比較依頼の起動(background-rerun)、可否判定 → 停止確認 → 状態更新(abort-*。abort-blue / abort-green は slot・並行稼働実行に加えて対象 run の未着手の速報比較依頼の ABORTED 化(競合窓の保険)を含む。abort-rapid-crosscheck は REQUESTED / CLAIMED / RUNNING の速報比較依頼、abort-final-crosscheck は RUNNING の確報比較依頼を中止する)のフロー制御"
+          allowed_dependencies:
+            - "L-ops-domain"
+            - "L-ops-repository"
+          policies:
+            - id: "LP-017"
+              name: "監視は通知のみ"
+              description: "hang-detector の usecase は状態更新・プロセス停止・依頼作成を呼ばない。通知済みの印と監視記録(off 以外)の保存と、その回に新たに見つけた異常の presentation への受け渡し(標準エラーの行と終了結果の段階)だけを行う。通知済みの異常は渡さず、印の保存に失敗した異常は通知済みにしない(次回も通知する)"
+              reason: "条件「監視は通知のみ」「通知レベルの判定」「警告傾向の記録」への対応。メール送信は 2026-11-01 に廃止"
+              source_model: "条件: 監視は通知のみ, 通知レベルの判定, 警告傾向の記録, 状態: 監視状態"
+              confidence: "high"
+            - id: "LP-025"
+              name: "ハウスキープは削除だけを行う"
+              description: "housekeep の usecase は状態更新・依頼作成・プロセス停止を呼ばない。最初にハウスキープ設定を検査し(RAPID_CROSSCHECK_MODE が off 以外、または確報クロスチェック worker の設定がある設置で接続参照名が無い・空なら設定エラー)、設定エラーなら削除待ちの置き場を含めて何も削除せずに非 0 で終える。設定が正しければ削除待ちの置き場の残りを無条件に削除したあと、削除の単位ごとに成果物(成果物ディレクトリと通知済みの印)を置き場へ移して削除し、そのあと管理 DB の行を 1 トランザクションで削除する順序を守る。失敗は標準エラーに出して非 0 で終える(失敗後に残りの単位の処理を続けるかは仕様で確定する)"
+              reason: "条件「ハウスキープの削除順序と回復」への対応。途中失敗でも次回の実行で残りを削除できる冪等な構成にするため"
+              source_model: "条件: ハウスキープの削除順序と回復, ハウスキープの削除判定, BUC: ハウスキープフロー"
+              confidence: "medium"
+            - id: "LP-018"
+              name: "リランの復元元の固定"
+              description: "background-rerun の usecase は最新ジョブマップの repository を呼ばず、元 run の execution-spec.json からのみ実行設定を復元し、新 run_id の parallel_run に parent_run_id を設定する"
+              reason: "条件「リランの実行設定復元」「リラン系譜の追跡」「リラン事前検証」への対応"
+              source_model: "条件: リランの実行設定復元, リラン系譜の追跡, リラン事前検証, 情報: リラン指示"
+              confidence: "high"
+          rules: []
+        - id: "L-ops-domain"
+          name: "ドメイン層"
+          responsibility: "slot 実行の状態導出(exitcode.txt / aborted.txt の有無・値)、ハング検知判定表(導出状態 × 経過時間と上限)、速報比較依頼の異常判定表、通知レベル対応表、監視状態の遷移(6 値。通知後・中止後の終端を含む)、リラン事前検証表(role × 元 mode × 導出状態)、中止可否判定表(slot は mode × 導出状態、比較依頼はクロスチェック種別 × 依頼状態(速報は REQUESTED / CLAIMED / RUNNING、確報は RUNNING のみ)。abort-blue / abort-green が併せて中止する速報比較依頼の状態条件(REQUESTED で未着手のみ)を含む)、復旧手段の選択表、ハング検知ジョブの終了結果の決定表(その回の新たな異常の段階 → 正常終了 / 警告終了 / 失敗)、ハウスキープの削除判定表(削除の単位の構成要素の終端判定 × 最も遅い終了日時と保持日数。管理 DB あり / RAPID_CROSSCHECK_MODE=off の成果物だけ / 速報比較依頼だけのリラン run / 確報比較依頼の各判定)"
+          allowed_dependencies: []
+          policies:
+            - id: "LP-019"
+              name: "判定表をドメインに集約"
+              description: "slot 実行の状態導出・ハング検知判定・対象除外・異常判定・通知レベル・監視状態の遷移(ハング疑い通知済み → 正常終了 / 実行エラー通知済み / 比較異常通知済み、監視中・ハング疑い通知済み → 正常終了(中止済み))・リラン事前検証・中止可否(slot 実行モード × 導出状態、およびクロスチェック種別 × 依頼状態。速報比較依頼は REQUESTED / CLAIMED / RUNNING、確報比較依頼は RUNNING のみ中止可)・復旧手段・ハング検知ジョブの終了結果・ハウスキープの削除判定の各判定表を純粋関数として実装し、テスト可能にする(現在時刻と保持日数は引数で受け取る)"
+              reason: "条件「slot 実行の状態導出規則」「ハング検知判定」「ハング検知対象の除外」「速報比較依頼の異常判定」「通知レベルの判定」「リラン事前検証」「slot 中止可否判定」「依頼中止可否判定」(縦軸クロスチェック種別 × 横軸依頼状態の判定表)「復旧手段の選択」「ハウスキープの削除判定」と状態モデル「監視状態」「クロスチェック依頼」(REQUESTED / CLAIMED / RUNNING → ABORTED)、バリエーション「中止対象種別」への対応"
+              source_model: "条件: slot 実行の状態導出規則, ハング検知判定, ハング検知対象の除外, 速報比較依頼の異常判定, 通知レベルの判定, リラン事前検証, slot 中止可否判定, 依頼中止可否判定, 復旧手段の選択, ハウスキープの削除判定, 状態: 監視状態, クロスチェック依頼, バリエーション: ハング検知判定結果, 監視状態, 中止対象種別, クロスチェック依頼状態"
+              confidence: "high"
+          rules: []
+        - id: "L-ops-repository"
+          name: "リポジトリ層"
+          responsibility: "監視記録(管理 DB)、通知済みの印(成果物ルート配下)、slot 実行・parallel_run・比較依頼の状態(管理 DB)、Runner Result / execution-spec.json / aborted.txt(成果物ディレクトリ)、ハング検知上限設定(execution-spec 経由)、ハング検知定期ジョブ設定(env 形式の設定ファイル)、ハウスキープ設定(保持日数と専用 DB ロールの接続参照名)の読み書き。ハウスキープ用に、削除の単位の構成要素(管理 DB の行と成果物の終了日時)の列挙、削除待ちの置き場への移動と削除、削除の単位の管理 DB の行の削除を提供する"
+          allowed_dependencies:
+            - "L-ops-domain"
+            - "L-ops-gateway"
+          policies:
+            - id: "LP-020"
+              name: "管理 DB なしでの監視・中止・リラン"
+              description: "RAPID_CROSSCHECK_MODE=off のとき repository は管理 DB に接続せず、成果物ディレクトリの走査だけで監視対象を列挙し、slot 実行の状態は exitcode.txt / aborted.txt から導出する。通知済みかどうかは、モードによらず成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル。一時ファイル → リネームで書く。置き場所とファイル名は仕様で確定)で判定する。abort-blue / abort-green の中止は、停止を確かめたあとの aborted.txt の書き込みだけで成立し、background-rerun も成果物ファイルだけで事前検証する。housekeep も管理 DB の行が無い実行を成果物だけ(execution-spec.json で起動対象の slot の終了ファイル)で判定して削除する"
+              reason: "条件「ハング検知判定」「通知レベルの判定」「slot 実行の状態導出規則」「ハウスキープの削除判定」と方針資料「off の場合も slot 成果物だけで監視・中止・リラン」「off では成果物ルート配下へ通知済みの印をファイルで残して判定する」への対応"
+              source_model: "条件: ハング検知判定, 通知レベルの判定, 速報クロスチェック有効判定, slot 実行の状態導出規則, ハウスキープの削除判定, 情報: 監視記録, ハング検知上限設定, Runner Result, 実行設定(execution-spec)"
+              confidence: "high"
+          rules: []
+        - id: "L-ops-gateway"
+          name: "ゲートウェイ層"
+          responsibility: "RDB クライアントアダプタ(業務用ロールの接続による条件付き UPDATE での ABORTED 遷移・監視記録の保存)、ハウスキープ用 RDB クライアントアダプタ(ハウスキープ設定の接続参照名で解決する専用 DB ロールの接続。削除の単位の行を 1 トランザクションで DELETE)、ファイルシステム走査・書き込みアダプタ(aborted.txt と通知済みの印の一時ファイル → リネーム出力を含む)、ファイルシステム移動・削除アダプタ(削除待ちの置き場への同一ファイルシステム内 rename と置き場からの削除)、slot runner / 速報クロスチェック runner 起動アダプタ(リラン)"
+          allowed_dependencies: []
+          policies:
+            - id: "LP-021"
+              name: "条件付き状態更新と aborted.txt の原子的書き込み"
+              description: "slot の中止は aborted.txt を一時ファイルへ書いて確定名へリネームすることを正本とし、既に exitcode.txt または aborted.txt があれば書かずにエラーを返す。管理 DB の ABORTED への更新(off 以外)は WHERE 句で現在状態(slot 実行は RUNNING、並行稼働実行は STARTED または RUNNING)を条件にし、競合時は更新件数 0 をエラーとして返す。abort-blue / abort-green が併せて行う速報比較依頼の ABORTED 更新は WHERE status = REQUESTED(worker_id 未設定)を条件にし、該当なし(依頼が無い、または既に CLAIMED / RUNNING 以降)は更新件数 0 を正常として扱い、その依頼には触れない(競合窓の保険であり、dispatcher 側の中止済み run 判定と併用する)。abort-rapid-crosscheck の ABORTED 更新は WHERE status IN ('REQUESTED', 'CLAIMED', 'RUNNING') を条件にし、更新件数 0(終端済み)はエラーとして返す。abort-final-crosscheck は WHERE status = RUNNING を条件にする"
+              reason: "条件「slot 中止可否判定」「依頼中止可否判定」(CLAIMED 中止時の競合規則: status IN 条件の条件付き UPDATE)「slot 実行の状態導出規則」「成果物公開判定」と状態モデル「クロスチェック依頼」(REQUESTED / CLAIMED / RUNNING → ABORTED)への対応。二重実行と worker の claim との競合を DB のトランザクションで防ぐため"
+              source_model: "条件: slot 中止可否判定, 依頼中止可否判定, slot 実行の状態導出規則, 成果物公開判定, claim 排他, 状態: クロスチェック依頼, システム概要: ジョブキュー兼管理 DB(内部データストア), 情報: ハング検知定期ジョブ設定, 速報比較依頼(rapid_crosscheck_request)"
+              confidence: "high"
+            - id: "LP-026"
+              name: "削除待ちの置き場への rename と専用ロールでの 1 トランザクション削除"
+              description: "成果物の削除は、削除対象の成果物ディレクトリ(と通知済みの印)を成果物ルート配下の削除待ちの置き場へ同じファイルシステム内の 1 回の rename で移してから削除する。既に無いファイルは削除済みとして扱いエラーにしない。管理 DB の行の削除はハウスキープ専用 DB ロールの接続だけで行い、1 つの削除の単位の行(並行稼働実行・slot 実行・速報実行・速報比較依頼・監視記録、または確報比較依頼)を 1 トランザクションで DELETE する。業務用ロールのアダプタには DELETE を実装しない"
+              reason: "条件「ハウスキープの削除順序と回復」への対応。rename で削除対象の確定を原子的にし、DB の行を単位ごとに原子的に消すことで、途中失敗後の再実行で同じ結果になる"
+              source_model: "条件: ハウスキープの削除順序と回復, 情報: ハウスキープ設定, システム概要: ジョブキュー兼管理 DB(内部データストア)"
+              confidence: "high"
+          rules: []
+      cross_layer_policies:
+        - id: "CLP-007"
+          name: "IF なし(直接依存)"
+          description: "tier-facade と同じく直接依存とする"
+          reason: "一般的なベストプラクティスとして適用"
+          source_model: "なし"
+          confidence: "default"
+        - id: "CLP-008"
+          name: "運用操作の記録"
+          description: "中止・リランの運用操作は指示者(実行ユーザー)・応答・対象 run_id・role を実行ログに残し、監視記録には monitor_status(6 値)/ hang_suspected_at / alerted_at / 警告時経過時間を残す。hang_detect_limit_minutes の調整記録は監視記録ではなく適用構成文書に残す。ハング検知が通知した異常(対象・段階・経過時間)と、ハウスキープが削除した単位(run_id または確報比較依頼の ID)・件数・失敗も実行ログに残す"
+          reason: "条件「警告傾向の記録」「ハウスキープの削除順序と回復」と NFR E.7.1.1(監査ログ)・C.3.1.1(自動記録)への対応"
+          source_model: "条件: 警告傾向の記録, ハウスキープの削除順序と回復, 情報: 実行ログ, 監視記録, NFR E.7.1.1, NFR C.3.1.1, NFR C.6.1.1"
+          confidence: "high"
+      cross_layer_rules:
+        - id: "CLR-004"
+          name: "エラーハンドリングと終了コード"
+          description: "tier-facade の CLR-001 と同一。事前検証エラー・中止不可は状態を変更せず非 0 で終了し、原因を stderr に出す"
+          reason: "レイヤー責務の分離"
+          source_model: "なし"
+          confidence: "default"
+      diagram_mermaid: |
+        graph TD
+          P[presentation: hang-detector / housekeep / background-rerun / abort-* CLI] --> U[usecase: 監視・ハウスキープ・リラン・中止フロー]
+          U --> D[domain: 判定表・監視状態遷移・削除判定]
+          U --> R[repository: 監視記録 / 通知済みの印 / 状態 / 成果物 / execution-spec / 設定]
+          R --> D
+          R --> G[gateway: RDB 業務用 / RDB ハウスキープ専用 / filesystem / runner 起動]
+data_architecture:
+  entities:
+    - id: "E-014"
+      name: "slot 実行"
+      source_info: "情報: slot 実行"
+      model_type: "event_snapshot"
+      attributes:
+        - name: "run_id"
+          type: "string"
+          description: "run_id"
+          nullable: false
+          primary_key: true
+        - name: "slot"
+          type: "string"
+          description: "slot(blue / green)"
+          nullable: false
+          primary_key: true
+        - name: "mode"
+          type: "string"
+          description: "mode(foreground / background / off)"
+          nullable: false
+          primary_key: false
+        - name: "pid"
+          type: "integer"
+          description: "PID"
+          nullable: true
+          primary_key: false
+        - name: "artifact_dir"
+          type: "string"
+          description: "成果物ディレクトリ"
+          nullable: false
+          primary_key: false
+        - name: "status"
+          type: "string"
+          description: "RUNNING / SUCCEEDED / FAILED / ABORTED(ファイル正本から導出: exitcode.txt があれば SUCCEEDED(0)/ FAILED(非 0)、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING。結果不明・停止未確認は、中止なら ABORTED、中止していなければ RUNNING。速報有効時は管理 DB の slot_executions.status に aborted.txt または exitcode.txt の公開時点の状態を条件付き更新(RUNNING のときだけ)で一度だけ書く。abort-blue / abort-green で ABORTED にした後に実装が走り切って exitcode.txt を公開した場合、管理 DB は ABORTED のまま残し、ファイル正本の導出値(exitcode.txt 優先)へ再同期しない。管理 DB の値は条件「中止済み run の比較依頼作成除外」の判定材料として使う)"
+          nullable: false
+          primary_key: false
+      relationships:
+        - target_entity: "E-013"
+          type: "N:1"
+          description: "並行稼働実行に属する"
+        - target_entity: "E-011"
+          type: "1:1"
+          description: "Runner Result を出力する"
+        - target_entity: "E-015"
+          type: "1:1"
+          description: "完了時に完了通知を送る(速報有効時)"
+  storage_mapping:
+    - entity_id: "E-014"
+      storage_type: "file"
+      reason: "slot 実行の状態はファイル正本(exitcode.txt があれば SUCCEEDED / FAILED、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING)から導出し、RAPID_CROSSCHECK_MODE=off では成果物ファイルだけで実行・監視・中止・リランが成立する。abort-blue / abort-green は aborted.txt(中止日時 1 行)を一時ファイル → リネームで書く"
+      confidence: "high"
+    - entity_id: "E-021"
+      storage_type: "rdb"
+      reason: "監視記録は管理 DB(接続先はハング検知定期ジョブ設定の管理 DB 接続参照名)に保持し、monitor_status の 6 値と通知後・中止後の終端を含めて警告傾向の確認と hang_detect_limit_minutes の調整根拠にする。RAPID_CROSSCHECK_MODE=off ではファイルのみで監視し、記録は実行ログに残す。通知済みかどうかは、モードによらず成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル。一時ファイル → リネームで書く。置き場所とファイル名は仕様で確定)で判定する。監視記録の行と通知済みの印は、保持日数を過ぎた実行の単位とともにハウスキープが削除する"
+      confidence: "medium"

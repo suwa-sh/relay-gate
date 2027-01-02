@@ -1,4 +1,4 @@
-# digest of arch/latest/arch-design.yaml section domain_architecture (L21-432); source_sha256: c53102258eb87c109a5e44ec19daf68de60dc5770785d80c474f31b1cf8d9879
+# digest of arch/latest/arch-design.yaml section domain_architecture (L21-432); source_sha256: 2154d8131cad67a2f66950fb5a6fe8f390abfe58e07b609fef3767e98e6f2e1c
 # 派生物。正本は arch-design.yaml。編集しない
 domain_architecture:
   subdomains:
@@ -116,13 +116,13 @@ domain_architecture:
       name: "実行監視・復旧コンテキスト"
       ubiquitous_language:
         - term: "ハング疑い"
-          definition: "exitcode.txt が未出力のまま started-at.txt からの経過時間が hang_detect_limit_minutes を超えた background role。warning(ハング検知ジョブの警告終了と標準エラーの 1 行)で通知するが状態は変更しない"
+          definition: "exitcode.txt が未出力のまま started-at.txt からの経過時間が hang_detect_limit_minutes を超えた background role。warning(標準エラーの 1 行と異常の一覧)で知らせるが状態は変更しない"
         - term: "ハング検知ジョブの終了結果による通知"
-          definition: "ハング検知ジョブが、その回の見回りで新たに見つけた異常を標準エラーに 1 件 1 行(対象・段階 warning / error・経過時間)で出し、新たな異常が無ければ正常終了、ハング疑いだけなら警告終了、background 実行エラーまたは速報クロスチェック異常が 1 件でもあれば失敗で終えること。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く。具体的な終了コードは CLI 契約で確定する"
+          definition: "ハング検知ジョブが、その回の見回りで新たに見つけた異常を標準エラーに 1 件 1 行(対象・段階 warning / error・経過時間)で出し、本番に関わる異常が 1 件でもあれば失敗、検証側の異常だけなら正常終了(設定で警告終了も選べる)、新たな異常が無ければ正常終了で終えること。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く。具体的な終了コードは CLI 契約で確定する"
         - term: "通知済み"
-          definition: "一度知らせた異常を次回以降の見回りで再び知らせないための判定。管理 DB を使う設定では監視記録の monitor_status の遷移で、RAPID_CROSSCHECK_MODE=off では成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル)で判定する。通知の判定後に監視記録または印の保存に失敗した異常は次回も通知する"
+          definition: "一度知らせた異常を次回以降の見回りで再び知らせないための判定。RAPID_CROSSCHECK_MODE によらず、成果物ルート配下の通知済みの印(Runner Result の契約ファイルとは別のファイル)で判定する。通知の判定後に印の保存に失敗した異常は次回も通知する"
         - term: "明示中止"
-          definition: "運用者がプロセス停止を自身で確認し、中止スクリプトに yes と答えて ABORTED へ更新すること。中止できる状態は background slot 実行と確報比較依頼が RUNNING のみ、速報比較依頼は REQUESTED / CLAIMED / RUNNING のいずれか(abort-rapid-crosscheck。CLAIMED を放置すると lease 失効で再 claim されるため運用者が止める手段として必要)。slot の中止は成果物ディレクトリへの aborted.txt 書き込みを正本とし、RAPID_CROSSCHECK_MODE が off 以外なら管理 DB の状態も更新する。abort-blue / abort-green は run の中止として、対象 run に REQUESTED で未着手(worker が claim していない)の速報比較依頼があればそれも ABORTED にする。これは両系の完了通知で依頼が作成された直後に slot を中止した場合の競合窓を塞ぐ保険であり、dispatcher 側の中止済み run 判定と併用する(CLAIMED / RUNNING の依頼は abort-rapid-crosscheck の対象)。スクリプトはプロセスを停止しない"
+          definition: "運用者が中止スクリプトに yes と答え、slot は処理を止めて停止を確かめてから、比較依頼は運用者が停止を確認したうえで、ABORTED へ更新すること。中止できる状態は slot 実行(foreground / background)と確報比較依頼が RUNNING のみ、速報比較依頼は REQUESTED / CLAIMED / RUNNING のいずれか(abort-rapid-crosscheck。CLAIMED を放置すると lease 失効で再 claim されるため運用者が止める手段として必要)。slot の中止は成果物ディレクトリへの aborted.txt 書き込みを正本とし、RAPID_CROSSCHECK_MODE が off 以外なら管理 DB の状態も更新する。abort-blue / abort-green は run の中止として、対象 run に REQUESTED で未着手(worker が claim していない)の速報比較依頼があればそれも ABORTED にする。これは両系の完了通知で依頼が作成された直後に slot を中止した場合の競合窓を塞ぐ保険であり、dispatcher 側の中止済み run 判定と併用する(CLAIMED / RUNNING の依頼は abort-rapid-crosscheck の対象)。停止を確かめられない slot は停止未確認とし、ABORTED にしない"
         - term: "background 側リラン"
           definition: "完了済みまたは明示中止済みの background slot / 速報比較依頼を、元の execution-spec.json から新しい run_id で再実行すること"
       related_subdomain_id: "SD-003"
@@ -305,7 +305,7 @@ domain_architecture:
       to_bc_id: "BC-004"
       pattern: "conformist"
       direction: "downstream"
-      translator_description: "BC-006 は削除対象になった実行の単位に属する監視記録の行と、RAPID_CROSSCHECK_MODE=off でハング検知が残した通知済みの印を、成果物と同じ順序規則で削除する。監視状態は変更しない"
+      translator_description: "BC-006 は削除対象になった実行の単位に属する監視記録の行と、ハング検知が残した通知済みの印を、成果物と同じ順序規則で削除する。監視状態は変更しない"
       integration_events: []
       reason: "情報「監視記録」が、監視記録と通知済みの印は保持日数を過ぎた実行の単位とともにハウスキープで削除されると定めているため"
       source_model: "情報: 監視記録, 条件: ハウスキープの削除順序と回復"
@@ -331,7 +331,7 @@ domain_architecture:
         - "E-012"
       invariants:
         - "blue と green の両方が foreground の構成は許可しない(入力検証でエラー終了し、どの slot も起動しない)"
-        - "background slot をすべて起動してから foreground slot を起動し、foreground の PID だけを待機する"
+        - "foreground slot を先に起動し、検証の受け持ちを切り離して起動してから、foreground の PID だけを待機する。検証側の不備で foreground を止めない"
         - "execution-spec.json は run 開始時に一度だけ確定保存し、以後上書きしない。認証情報の値は保存しない"
         - "slot 実行終了時に stdout.log / stderr.log / exitcode.txt が揃う。exitcode.txt は数値 1 行で runner の終了コードと一致する"
         - "ジョブスケジューラへの応答は foreground slot の Runner Result のみ。background と速報の結果は反映しない"
@@ -374,8 +374,8 @@ domain_architecture:
       invariants:
         - "監視は monitor_status / hang_suspected_at / alerted_at を記録し通知するだけ。RUNNING を ABORTED にせず、プロセスを停止せず、新しい実行依頼を作成しない"
         - "hang_detect_limit_minutes が 0 の role と foreground role は検知対象外"
-        - "ハング疑いは warning、background 実行エラーと速報クロスチェック異常は error。その回に新たに見つけた異常だけを標準エラーに 1 件 1 行で出し、ハング検知ジョブを新たな異常なしなら正常終了、warning だけなら警告終了、error が 1 件でもあれば失敗で終える"
-        - "通知済みの異常は監視記録の遷移(RAPID_CROSSCHECK_MODE=off では通知済みの印)で再び通知しない。通知の判定後に保存に失敗した異常は次回も通知する"
+        - "本番に関わる異常は error、検証側の異常は warning。その回に新たに見つけた異常だけを標準エラーに 1 件 1 行で出し、error が 1 件でもあれば失敗、warning だけなら既定では正常終了(設定で警告終了も選べる)、新たな異常なしなら正常終了で終える"
+        - "通知済みの異常は通知済みの印で判定して再び通知しない。通知の判定後に印の保存に失敗した異常は次回も通知する"
       note: "仮説。最終確定は dist-spec または ddd-tactical-implementation で行う。リラン指示・中止指示は状態更新の指示であり、集約というより並行稼働実行 / 依頼に対するコマンドとして扱う可能性が高い。通知メールのエンティティ廃止(2026-11-01)により監視記録の単独集約となった"
       source_model: "情報: 監視記録, 状態: 監視状態, 条件: 監視は通知のみ, ハング検知対象の除外, 通知レベルの判定, 警告傾向の記録"
       confidence: "low"

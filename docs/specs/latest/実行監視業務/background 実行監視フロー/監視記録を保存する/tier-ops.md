@@ -10,7 +10,7 @@
 
 - **書式**: `hang-detector.sh [--verbose]`(UC「background 実行の経過時間と終了状態を判定する」を参照)
 - **アクセス権**: ジョブスケジューラの定期ジョブ。RAPID_CROSSCHECK_MODE が off 以外のとき管理 DB(接続参照名はハング検知定期ジョブ設定の HANG_DB_CONN_REF)の `monitor_records` への INSERT / UPDATE 権限
-- **トリガー**: 同 UC の判定と UC「ハング疑い・実行エラー・比較異常を通知する」の呼び出し(alert 行を出した対象は alert 行の直後に呼ばれる)
+- **トリガー**: 同 UC の判定と UC「ハング疑い・実行エラー・比較異常を通知する」の呼び出し(すべての対象を知らせ終えたあとに、まとめて呼ばれる)
 
 #### 引数・オプション
 
@@ -23,16 +23,16 @@
 ## 出力契約
 
 - **stdout**: 出力しない
-- **stderr**: `error: monitor record save failed run_id=... role=...`(1 対象につき 1 回。alert 行を出した対象ではその alert 行の直後)
-- **終了コード**: UPSERT 失敗が 1 件でもあれば 6(他の対象は継続)。それ以外は判定 UC の終了コード表に従う
-- **実行ログ**(RAPID_CROSSCHECK_MODE によらず常に追記): `INFO monitor record run_id=... role=... job_id=... target_type=... monitor_status=... started_at=... elapsed_minutes=... limit_minutes=... hang_suspected_at=... alerted_at=... elapsed_minutes_at_alert=... judged_at=...`(NULL は `-`)。off ではこの行が判定結果の記録先になり、通知済み状態は成果物ルート配下の通知済みの印で持つ(ハング疑いを知らせたあとで正常終了・中止した対象は、印が COMPLETED に書き換わって終端する。印の契約は UC「ハング疑い・実行エラー・比較異常を通知する」の tier 仕様)
+- **stderr**: `warn: monitor record save failed run_id=... role=...`(1 対象につき 1 回。すべての対象を知らせて通知コマンドを起動し終えたあとで出す。管理 DB の遅れで、知らせるのを遅らせない)
+- **終了コード**: 判定 UC の終了コード表に従う(UPSERT 失敗では変えない。他の対象は継続)
+- **実行ログ**(RAPID_CROSSCHECK_MODE によらず追記。ただし、管理 DB を使わない・読めない回は、どの対象がもう終わっているかを監視記録で見分けられず、見回りのたびに窓内の全件を書くことになるので、判定が COMPLETED / NOT_TARGET の対象の行は `--verbose` のときだけ書く): `INFO monitor record run_id=... role=... job_id=... target_type=... monitor_status=... started_at=... elapsed_minutes=... limit_minutes=... hang_suspected_at=... alerted_at=... elapsed_minutes_at_alert=... judged_at=...`(NULL は `-`)。off ではこの行が判定結果の記録先になり、通知済み状態は成果物ルート配下の通知済みの印で持つ(ハング疑いを知らせたあとで正常終了・中止した対象は、印が COMPLETED に書き換わって終端する。印の契約は UC「ハング疑い・実行エラー・比較異常を通知する」の tier 仕様)
   - ログ行の形式は `_cross-cutting/ux-ui/ui-design.md` のログ行形式(`{script} {run_id} {ローカル出力日時} {LEVEL} {message}`)に従う。情報「実行ログ」の属性「出力日時」はこの ローカル出力日時の列に対応する(judged_at は message 内の値で、出力日時とは別)
 
 ## UC ロジック
 
 - **バリデーション**: なし(入力は同一プロセス内の判定結果)
 - **確認プロンプト**: なし
-- **冪等性**: UPSERT(主キー run_id + role)。同じ判定を繰り返しても行は 1 件で、elapsed_minutes / judged_at が更新されるだけ。hang_suspected_at / alerted_at / elapsed_minutes_at_alert は NULL で上書きしない(`COALESCE(EXCLUDED.x, monitor_records.x)`。alerted_at のみ alert 行を出したときは新しい値で上書き)
+- **冪等性**: UPSERT(主キー run_id + role)。同じ判定を繰り返しても行は 1 件で、elapsed_minutes / judged_at が更新されるだけ。hang_suspected_at / alerted_at / elapsed_minutes_at_alert は、値があれば上書きしない(`COALESCE(monitor_records.x, EXCLUDED.x)`。alerted_at のみ alert 行を出したときは新しい値で上書き)
 - **記録規則**(domain `build_record`):
   | 入力 | monitor_status | hang_suspected_at | alerted_at | elapsed_minutes_at_alert |
   |---|---|---|---|---|
@@ -46,13 +46,16 @@
   - `elapsed_minutes` / `judged_at` / `hang_detect_limit_minutes` / `started_at` は毎回の判定値で更新する
   - 入力は判定 UC の hang_judgement 6 値(NOT_TARGET / COMPLETED / EXEC_ERROR / MONITORING / HANG_SUSPECTED / COMPARE_ERROR)と、通知 UC が alert 行を出したかどうか。alert 行を出した対象の monitor_status は判定値だけで決まる(CLI 契約 `shared_rules.state_codes.hang_judgement_to_monitor_status`)
   - now は alert 行を出した回の判定時刻。hang_suspected_at / alerted_at はこの値を記録する
-  - UPSERT に失敗した場合は行が変わらない(monitor_status も変わらない)ため、通知 UC は次回同じ異常を再び知らせる
+  - UPSERT に失敗した場合は行が変わらない(monitor_status も変わらない)。通知済みかどうかは印で決まるので、通知 UC は再び知らせない
+  - 前の回に知らせたが監視記録に残せなかった対象は、通知済みの印の中身と更新日時(= 知らせた回の判定時刻)から、monitor_status・alerted_at・hang_suspected_at・elapsed_minutes_at_alert を補って保存する。既に値がある列は書き換えない
+  - 監視記録が終端(EXEC_ERROR_NOTIFIED / COMPARE_ERROR_NOTIFIED / COMPLETED / NOT_MONITORED)の対象は、書き換えない
   - execution-spec.json が無い run は判定 UC が飛ばすため、この UC に渡されず記録も作らない
   - now は判定 UC と同じ(`RELAY_GATE_NOW` 設定時はその UTC 値をローカル時刻へ変換した値)。日時列(started_at / hang_suspected_at / alerted_at / judged_at)はホストのローカルタイムゾーンの値(ISO 8601 秒精度・指示子なし)を RDB のタイムスタンプ型(タイムゾーンなし)に入れる。started_at は started-at.txt の UTC Z 付きの値をローカル時刻へ変換して転記する
   - MONITORING の入力で既存が *_NOTIFIED の場合(ハング疑い通知後にまだ exitcode.txt が無い)は状態を戻さない
 - **off 時**: 管理 DB に接続しない。判定結果は実行ログの `INFO monitor record` 行に残り、通知済み状態は通知 UC が書く通知済みの印で持つ(HANG_SUSPECTED_NOTIFIED → COMPLETED のときも通知 UC が印を書き換える)。`hang-detect-trend.sh` は off では終了コード 3(data-visualization.md)。off で経過時間の傾向を確認するときは、ハング検知ジョブの出力(alert 行の elapsed_minutes)と実行ログの `INFO monitor record` 行を使う
-- **エラーハンドリング**: その回に管理 DB へ接続・SELECT できなかった場合(判定 UC が `error: management db connection failed` / `error: management db query failed` を出した回)は、判定 UC が走査せずに終了コード 6 で終えるため、この UC は動かない(UPSERT も実行ログの `INFO monitor record` 行も無い。契約 `shared_rules.hang_alert.db_unavailable`)。UPSERT 失敗は対象ごとに `error:` 1 行 + 実行ログ ERROR(1 対象 1 行で複数出してよい)。他の対象を継続して最後に 6。実行ログの書き込み不可は `warn:` で継続(ui-design.md 環境変数)
-- **クラッシュ耐性**: UPSERT は 1 対象 1 文で原子的。途中終了しても部分更新の行は生じない。alert 行を出したあと記録前にプロセスが終了した場合は、次回同じ異常を再び知らせる(通知 UC のクラッシュ耐性)
+- **エラーハンドリング**: その回に管理 DB へ接続・SELECT できなかった場合は、UPSERT を行わず、実行ログの `INFO monitor record` 行だけを残す。監視記録は次に接続できた回の判定で保存する(契約 `shared_rules.hang_alert.db_unavailable`)。UPSERT 失敗は対象ごとに `warn:` 1 行 + 実行ログ WARN とし、終了コードを変えない。通知済みかどうかは通知済みの印で判定するため、監視記録の保存失敗で同じ異常を再び知らせることはない
+- **保存のまとめ方**: 最大 200 対象ずつ 1 文で UPSERT する(仮置き)。その文が SQL の失敗で終わったら、1 対象ずつ UPSERT し直し、失敗した対象だけに `warn:` を出す(1 対象の失敗を、ほかの対象に広げない)。全体で 30 秒(仮置き)を過ぎたら打ち切り、残りの対象を保存の失敗として扱う
+- **クラッシュ耐性**: UPSERT は 1 文で原子的。途中終了しても部分更新の行は生じない。alert 行と印のあと、記録の前にプロセスが終了した場合は、次の回に印から補って保存する(再び知らせない)
 - **監視は通知のみ**: `monitor_records` 以外のテーブルに書かない(LP-017)。`rapid_crosscheck_requests` には SELECT しか発行せず(判定 UC)、`slot_executions` / `parallel_runs` には触れない(slot 実行の状態は成果物ファイルから導出する)
 
 ## データモデル変更
@@ -76,7 +79,7 @@
 
 - 主キー: (run_id, role)
 - インデックス: (job_id, role, judged_at)(rdb-schema.yaml `idx_monitor_records_job_id_role_judged_at`)— `hang-detect-trend.sh` の `--since` 絞り込みと集計 / (monitor_status) — 未終端の走査
-- UPSERT(RDB 方言は gateway で吸収。CTR-003): `INSERT INTO monitor_records (...) VALUES (...) ON CONFLICT (run_id, role) DO UPDATE SET monitor_status=EXCLUDED.monitor_status, elapsed_minutes=EXCLUDED.elapsed_minutes, hang_detect_limit_minutes=EXCLUDED.hang_detect_limit_minutes, started_at=EXCLUDED.started_at, judged_at=EXCLUDED.judged_at, hang_suspected_at=COALESCE(monitor_records.hang_suspected_at, EXCLUDED.hang_suspected_at), alerted_at=COALESCE(EXCLUDED.alerted_at, monitor_records.alerted_at), elapsed_minutes_at_alert=COALESCE(monitor_records.elapsed_minutes_at_alert, EXCLUDED.elapsed_minutes_at_alert)`
+- UPSERT(RDB 方言は gateway で吸収。CTR-003): `INSERT INTO monitor_records (...) VALUES (...) ON CONFLICT (run_id, role) DO UPDATE SET monitor_status=EXCLUDED.monitor_status, elapsed_minutes=EXCLUDED.elapsed_minutes, hang_detect_limit_minutes=EXCLUDED.hang_detect_limit_minutes, started_at=EXCLUDED.started_at, judged_at=EXCLUDED.judged_at, hang_suspected_at=COALESCE(monitor_records.hang_suspected_at, EXCLUDED.hang_suspected_at), alerted_at=(この回に知らせたときだけ EXCLUDED.alerted_at、ほかは COALESCE(monitor_records.alerted_at, EXCLUDED.alerted_at)), elapsed_minutes_at_alert=COALESCE(monitor_records.elapsed_minutes_at_alert, EXCLUDED.elapsed_minutes_at_alert)`
 
 ## ビジネスルール
 

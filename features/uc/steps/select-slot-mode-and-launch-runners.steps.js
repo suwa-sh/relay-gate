@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const h = require('./support/facade-harness');
+const live = require('./support/live-run');
 
 const { literal } = h;
 
@@ -97,27 +98,27 @@ Given(literal('両 slot のジョブマップに job_id=JOB001 の行がある')
   writeJobMap(this, 'green', JOB_MAP_HEADER_LOCAL, [JOB001_ROW_LOCAL]);
 });
 
-When(literal('ジョブスケジューラが facade.sh JOB001 20260830 full を実行する'), function () {
-  h.runFacade(this, ['JOB001', '20260830', 'full']);
+When(literal('ジョブスケジューラが relay-gate.sh JOB001 20260830 full を実行する'), function () {
+  h.runRelayGate(this, ['JOB001', '20260830', 'full']);
 });
 
-Then(literal('green runner が --role green --mode background -- 20260830 full で先に起動される'), function () {
+Then(literal('green runner が --role green --mode background -- 20260830 full でその後に起動される'), function () {
   assert.equal(singleInvocation(this, 'green'), `--run-id ${this.runId} --job-id JOB001 --role green --mode background -- 20260830 full`);
-  h.assertStartedInOrder(this, { slot: 'green', mode: 'background' }, { slot: 'blue', mode: 'foreground' });
+  h.assertStartedInOrder(this, { slot: 'blue', mode: 'foreground' }, { slot: 'green', mode: 'background' });
 });
 
-Then(literal('blue runner が --role blue --mode foreground -- 20260830 full でその後に起動される'), function () {
+Then(literal('blue runner が --role blue --mode foreground -- 20260830 full で先に起動される'), function () {
   assert.equal(singleInvocation(this, 'blue'), `--run-id ${this.runId} --job-id JOB001 --role blue --mode foreground -- 20260830 full`);
-  h.assertStartedInOrder(this, { slot: 'green', mode: 'background' }, { slot: 'blue', mode: 'foreground' });
+  h.assertStartedInOrder(this, { slot: 'blue', mode: 'foreground' }, { slot: 'green', mode: 'background' });
 });
 
-Then(literal('各 runner の環境変数に RAPID_CROSSCHECK_MODE=background RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh と自 slot の BLUE_IMPL=v1 または GREEN_IMPL=v2 が設定されている'), function () {
+Then(literal('blue runner の環境変数に RAPID_CROSSCHECK_MODE=off が、green runner の環境変数に RAPID_CROSSCHECK_MODE=background RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh が、それぞれ自 slot の BLUE_IMPL=v1 または GREEN_IMPL=v2 が設定されている'), function () {
   const blue = h.recordedEnv(h.runnerOf(this, 'blue'));
   const green = h.recordedEnv(h.runnerOf(this, 'green'));
-  for (const env of [blue, green]) {
-    assert.equal(env.RAPID_CROSSCHECK_MODE, 'background');
-    assert.equal(this.unsandbox(env.RAPID_CROSSCHECK_RUNNER || ''), '/opt/relay-gate/rapid-crosscheck-runner.sh');
-  }
+  assert.equal(blue.RAPID_CROSSCHECK_MODE, 'off');
+  assert.equal(blue.RAPID_CROSSCHECK_RUNNER, undefined);
+  assert.equal(green.RAPID_CROSSCHECK_MODE, 'background');
+  assert.equal(this.unsandbox(green.RAPID_CROSSCHECK_RUNNER || ''), '/opt/relay-gate/rapid-crosscheck-runner.sh');
   assert.equal(blue.BLUE_IMPL, 'v1');
   assert.equal(blue.GREEN_IMPL, undefined, 'blue runner must not receive GREEN_IMPL');
   assert.equal(green.GREEN_IMPL, 'v2');
@@ -128,17 +129,15 @@ Then(literal('facade は blue の PID だけを待機する'), function () {
   h.assertWaitedOnly(this, 'blue', 'green');
 });
 
-// facade の終了後の parallel_runs は、行の有無と job_id / parameters だけを見る(status は見ない)。起動の段が RUNNING にした行は、
-// 同じプロセスが続けて行う中継の段で COMPLETED になる。STARTED → RUNNING の遷移は、直前の Then が管理 DB の側の履歴で確かめる
 Then(literal('parallel_runs に run_id の行が job_id=JOB001 parameters=["20260830","full"] で存在する'), function () {
-  const rows = h.dbRows(this, 'SELECT run_id, job_id FROM parallel_runs');
-  assert.deepEqual(rows, [`${this.runId}|JOB001`], h.dump(this));
+  h.assertBecameRunning(this);
+  assert.deepEqual(h.dbRows(this, 'SELECT run_id, job_id FROM parallel_runs'), [`${this.runId}|JOB001`]);
   const parameters = h.dbRows(this, 'SELECT parameters FROM parallel_runs');
   assert.equal(parameters.length, 1);
   assert.deepEqual(JSON.parse(parameters[0]), ['20260830', 'full']);
 });
 
-// ---- background を先に起動し foreground だけを待機する(SPEC-002-01) ----
+// ---- foreground を先に起動し、その終了だけを待機する(SPEC-002-01) ----
 
 Given(literal('feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background が定義されている'), function () {
   defineFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background');
@@ -151,8 +150,8 @@ Given(literal('green の実装スクリプトは 600 秒、blue の実装スク�
   h.setSlotBehavior(this, 'blue', { kind: 'result', code: 0, delaySec: 5 });
 });
 
-When(literal('ジョブスケジューラが facade.sh JOB001 を実行する'), function () {
-  h.runFacade(this, ['JOB001']);
+When(literal('ジョブスケジューラが relay-gate.sh JOB001 を実行する'), function () {
+  h.runRelayGate(this, ['JOB001']);
 });
 
 Then(literal('facade は blue の終了後 10 秒以内に終了する'), function () {
@@ -171,18 +170,18 @@ Then(literal('facade 終了時点で facade/<run_id>/green/exitcode.txt は存�
   assert.ok(h.processAlive(pid), `green runner (pid ${pid}) should still be running`);
 });
 
-Then(literal('実行ログに "slot started slot=green mode=background" が "slot started slot=blue mode=foreground" より前に記録される'), function () {
+Then(literal('実行ログに "slot started slot=blue mode=foreground" が "slot started slot=green mode=background" より前に記録される'), function () {
   const log = h.executionLog(this);
   const green = log.indexOf('slot started slot=green mode=background');
   const blue = log.indexOf('slot started slot=blue mode=foreground');
-  assert.ok(green >= 0 && blue >= 0 && green < blue, `green must be logged before blue\n${log}`);
+  assert.ok(green >= 0 && blue >= 0 && blue < green, `blue must be logged before green\n${log}`);
 });
 
 // ---- 新実装の単独本番モードでは green だけを起動し管理 DB に触れない(SPEC-001-03) ----
 
-Given(literal('ジョブスケジューラのジョブ定義は並行稼働モードのときと同じ facade.sh JOB001 のままで、変更していない'), function () {
-  // ジョブ定義 = When が実行するコマンド(facade.sh JOB001)。並行稼働モードの Scenario と同じ When を使う
-  this.jobDefinition = ['facade.sh', 'JOB001'];
+Given(literal('ジョブスケジューラのジョブ定義は並行稼働モードのときと同じ relay-gate.sh JOB001 のままで、変更していない'), function () {
+  // ジョブ定義 = When が実行するコマンド(relay-gate.sh JOB001)。並行稼働モードの Scenario と同じ When を使う
+  this.jobDefinition = ['relay-gate.sh', 'JOB001'];
 });
 
 Given(literal('feature flag に BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off が定義されている'), function () {
@@ -221,14 +220,14 @@ Given(literal('feature flag に BLUE_MODE=background GREEN_MODE=foreground RAPID
   h.setSlotBehavior(this, 'blue', h.HOLD);
 });
 
-Then(literal('blue runner が --mode background で先に起動される'), function () {
+Then(literal('blue runner が --mode background でその後に起動される'), function () {
   assert.equal(singleInvocation(this, 'blue'), `--run-id ${this.runId} --job-id JOB001 --role blue --mode background --`);
-  h.assertStartedInOrder(this, { slot: 'blue', mode: 'background' }, { slot: 'green', mode: 'foreground' });
+  h.assertStartedInOrder(this, { slot: 'green', mode: 'foreground' }, { slot: 'blue', mode: 'background' });
 });
 
-Then(literal('green runner が --mode foreground でその後に起動される'), function () {
+Then(literal('green runner が --mode foreground で先に起動される'), function () {
   assert.equal(singleInvocation(this, 'green'), `--run-id ${this.runId} --job-id JOB001 --role green --mode foreground --`);
-  h.assertStartedInOrder(this, { slot: 'blue', mode: 'background' }, { slot: 'green', mode: 'foreground' });
+  h.assertStartedInOrder(this, { slot: 'green', mode: 'foreground' }, { slot: 'blue', mode: 'background' });
 });
 
 Then(literal('facade は green の PID だけを待機する'), function () {
@@ -257,9 +256,7 @@ Then(literal('parallel_runs に status=STARTED の行が INSERT された後に 
   h.assertExit(this, 0);
   // 管理 DB の側で記録した履歴(テスト用のトリガ)で、INSERT と UPDATE の順を見る
   const history = h.dbRows(this, 'SELECT op, run_id, status FROM test_parallel_run_status_history ORDER BY seq');
-  // 履歴の 3 件目(中継の段の COMPLETED。機能 f0147a84)は、この Scenario の文言の範囲の後に続くもの。
-  // facade.sh は起動の段と中継の段を 1 つのプロセスで続けて行うため、終了後の行は RUNNING ではなく COMPLETED になる
-  assert.deepEqual(history, [`INSERT|${this.runId}|STARTED`, `UPDATE|${this.runId}|RUNNING`, `UPDATE|${this.runId}|COMPLETED`]);
+  assert.deepEqual(history.slice(0, 2), [`INSERT|${this.runId}|STARTED`, `UPDATE|${this.runId}|RUNNING`]);
 });
 
 Then(literal('execution_spec_uri が <RELAY_GATE_ARTIFACT_ROOT>/facade/<run_id>/execution-spec.json を指す'), function () {
@@ -306,12 +303,32 @@ Given(literal('feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID
   defineFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=foreground');
 });
 
-Then(literal('各 runner の環境変数に RAPID_CROSSCHECK_MODE=foreground と RAPID_CROSSCHECK_RUNNER が設定されている'), function () {
-  for (const slot of ['blue', 'green']) {
-    const env = h.recordedEnv(h.runnerOf(this, slot));
-    assert.equal(env.RAPID_CROSSCHECK_MODE, 'foreground', `${slot} RAPID_CROSSCHECK_MODE`);
-    assert.equal(env.RAPID_CROSSCHECK_RUNNER, this.flags.RAPID_CROSSCHECK_RUNNER, `${slot} RAPID_CROSSCHECK_RUNNER`);
-  }
+Then(literal('parallel_runs に run_id の行が status=RUNNING で存在する'), function () {
+  h.assertExit(this, 0);
+  h.assertBecameRunning(this);
+});
+
+Then(literal('green runner の環境変数に RAPID_CROSSCHECK_MODE=foreground と RAPID_CROSSCHECK_RUNNER が設定されている'), function () {
+  const env = h.recordedEnv(h.runnerOf(this, 'green'));
+  assert.equal(env.RAPID_CROSSCHECK_MODE, 'foreground');
+  assert.equal(env.RAPID_CROSSCHECK_RUNNER, this.flags.RAPID_CROSSCHECK_RUNNER);
+});
+
+Then(literal('blue runner の環境変数は RAPID_CROSSCHECK_MODE=off で、execution-spec.json の rapid_crosscheck_mode は foreground である'), function () {
+  const env = h.recordedEnv(h.runnerOf(this, 'blue'));
+  assert.equal(env.RAPID_CROSSCHECK_MODE, 'off');
+  assert.equal(env.RAPID_CROSSCHECK_RUNNER, undefined);
+  // この Scenario の runner は記録用で execution-spec.json を書かない。保存に使われる値(実際のモード)が runner へ渡っていることを見て、
+  // 同じ設定で標準の slot runner を動かし、保存された値を確かめる
+  assert.equal(env.RELAY_GATE_RECORD_CROSSCHECK_MODE, 'foreground');
+  const before = live.runIds(this);
+  live.writeImpl(this, 'blue', ['exit 0']);
+  live.writeImpl(this, 'green', ['exit 0']);
+  live.setStandardFlags(h, this, 'BLUE_MODE=foreground GREEN_MODE=off');
+  h.runRelayGate(this, ['JOB001']);
+  const [added] = live.runIds(this).filter((runId) => !before.includes(runId));
+  const spec = JSON.parse(fs.readFileSync(path.join(this.artifactRoot, 'facade', added, 'execution-spec.json'), 'utf8'));
+  assert.equal(spec.rapid_crosscheck_mode, 'foreground');
 });
 
 // ---- 速報クロスチェック設定には管理 DB 接続の参照名だけがあり認証情報の値は含まれない(SPEC-005-06) ----
@@ -320,9 +337,9 @@ Given(literal('速報クロスチェック設定 <RELAY_GATE_CONFIG_DIR>/rapid-c
   fs.writeFileSync(path.join(this.configDir, 'rapid-crosscheck.env'), 'RAPID_DB_CONN_REF=mgmt-db\nRAPID_LEASE_SEC=600\nRAPID_POLL_INTERVAL_SEC=30\n');
 });
 
-When(literal('運用者が速報クロスチェック設定の内容を確認し、ジョブスケジューラが facade.sh JOB001 を実行する'), function () {
+When(literal('運用者が速報クロスチェック設定の内容を確認し、ジョブスケジューラが relay-gate.sh JOB001 を実行する'), function () {
   this.rapidEnvText = fs.readFileSync(path.join(this.configDir, 'rapid-crosscheck.env'), 'utf8');
-  h.runFacade(this, ['JOB001']);
+  h.runRelayGate(this, ['JOB001']);
 });
 
 Then(literal('rapid-crosscheck.env にはパスワード・接続文字列などの認証情報の値は無く、管理 DB 接続の参照名 RAPID_DB_CONN_REF だけがある'), function () {
@@ -340,7 +357,7 @@ Then(literal('rapid-crosscheck.env にはパスワード・接続文字列など
   }
 });
 
-Then(literal('facade は参照名 mgmt-db で管理 DB に接続し parallel_runs に run_id の行を作成する'), function () {
+Then(literal('検証の受け持ちは参照名 mgmt-db で管理 DB に接続し parallel_runs に run_id の行を作成する'), function () {
   h.assertExit(this, 0);
   // 参照名 mgmt-db だけを結び付けた接続設定の先のデータベースに、run_id の行がある
   assert.deepEqual(h.dbRows(this, 'SELECT run_id FROM parallel_runs'), [h.runDir(this) && this.runId]);
@@ -404,10 +421,10 @@ Given(literal('/etc/relay-gate/blue-job-map.csv も存在する'), function () {
   writeJobMap(this, 'blue', JOB_MAP_HEADER_LOCAL, [JOB001_ROW_LOCAL]);
 });
 
-When(literal('ジョブスケジューラが /etc/relay-gate とは別の作業ディレクトリ /work で facade.sh JOB001 を実行する'), function () {
+When(literal('ジョブスケジューラが /etc/relay-gate とは別の作業ディレクトリ /work で relay-gate.sh JOB001 を実行する'), function () {
   const cwd = this.sandbox(SPEC_WORK_DIR);
   fs.mkdirSync(cwd, { recursive: true });
-  h.runFacade(this, ['JOB001'], { cwd });
+  h.runRelayGate(this, ['JOB001'], { cwd });
 });
 
 Then(literal('blue runner が --role blue --mode foreground で起動され、環境変数 BLUE_JOB_MAP_CSV=/etc/relay-gate/./blue-jobs.csv が設定されている'), function () {
@@ -613,8 +630,8 @@ Given(literal('feature flag が正しく定義されている'), function () {
   defineFlags(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=off');
 });
 
-When(literal('ジョブスケジューラが facade.sh を引数なしで実行する'), function () {
-  h.runFacade(this, []);
+When(literal('ジョブスケジューラが relay-gate.sh を引数なしで実行する'), function () {
+  h.runRelayGate(this, []);
 });
 
 Then(literal('stderr に "error: JOB_ID required" が出る'), function () {
@@ -665,18 +682,220 @@ Then(literal('stderr に "error: option required option=GREEN_IMPL" で始まる
   assert.deepEqual(h.stderrLines(this).filter((l) => l.startsWith('error: option required option=GREEN_IMPL')), []);
 });
 
-// ---- RAPID_CROSSCHECK_MODE=background で管理 DB に接続できない ----
+// ---- 実行中の relay-gate.sh を外から見る Scenario ----
+// 実行中の様子は support/live-run.js(標準の slot runner と、合図まで動き続ける実装)で作る
 
-Given(literal('管理 DB が停止している'), function () {
-  // 参照名の結び付け(pg_service.conf)と rapid-crosscheck.env は残したまま、一時 PostgreSQL を止める
-  h.stopManagementDb(this);
+const LIVE_RUN_ID = '20260830T113000-JOB001-3f9a1c2e';
+
+function resultFile(world, runId, slot, name) {
+  return path.join(world.artifactRoot, 'facade', runId, slot, name);
+}
+
+function readResult(world, runId, slot, name) {
+  const file = resultFile(world, runId, slot, name);
+  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+}
+
+function lastLine(text) {
+  return text.trimEnd().split('\n').pop();
+}
+
+function startLongJob(world, modes, slots) {
+  live.setStandardFlags(h, world, modes);
+  for (const slot of slots) {
+    live.writeImpl(world, slot, [live.WAIT_FOR_GO, 'exit 3']);
+  }
+  world.liveRun = h.startRelayGate(world, ['JOB001']);
+  for (const slot of slots) {
+    live.waitStarted(world, slot);
+  }
+  [world.liveRunId] = live.runIds(world);
+  world.liveGroups = slots.map((slot) => live.implementationGroup(world, world.liveRunId, slot));
+}
+
+// ---- 渡された run_id で本番と検証を別々に動かす(SPEC-011-04) ----
+// 「別々のコンテナ」は、コンテナの構成を作るまでは、別々に起動した 2 つの facade.sh で確かめる
+
+Given(literal('起動スクリプトが run_id=20260830T113000-JOB001-3f9a1c2e を発行した'), function () {
+  live.setStandardFlags(h, this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=off');
+  live.writeImpl(this, 'blue', ['exit 0']);
+  live.writeImpl(this, 'green', ['exit 0']);
 });
 
-Then(literal('終了コード 6 で終了する'), function () {
-  h.assertExit(this, 6);
+When(
+  literal(
+    'facade.sh --run-id 20260830T113000-JOB001-3f9a1c2e --only foreground JOB001 と、facade.sh --run-id 20260830T113000-JOB001-3f9a1c2e --only background JOB001 を別々のコンテナで起動する',
+  ),
+  { timeout: 60000 },
+  async function () {
+    const env = h.launchEnv(this);
+    const runs = ['background', 'foreground'].map((only) => live.start(this, h.FACADE_SH, ['--run-id', LIVE_RUN_ID, '--only', only, 'JOB001'], env));
+    this.separateResults = await Promise.all(runs.map((run) => run.done));
+  },
+);
+
+Then(literal('同じ facade/20260830T113000-JOB001-3f9a1c2e/ の下に blue と green の成果物が残る'), function () {
+  assert.deepEqual(this.separateResults.map((result) => result.status), [0, 0], JSON.stringify(this.separateResults));
+  assert.deepEqual(live.runIds(this), [LIVE_RUN_ID]);
+  for (const slot of ['blue', 'green']) {
+    for (const name of ['started-at.txt', 'stdout.log', 'stderr.log', 'exitcode.txt']) {
+      assert.ok(fs.existsSync(resultFile(this, LIVE_RUN_ID, slot, name)), `${slot}/${name} should exist`);
+    }
+  }
 });
 
-Then(literal('stderr に "error: management db connection failed run_id=" で始まり "conn_ref=" を含む行が出る'), function () {
-  const hits = h.stderrLines(this).filter((l) => l.startsWith('error: management db connection failed run_id=') && l.includes('conn_ref='));
-  assert.equal(hits.length, 1, h.dump(this));
+// ---- 同じジョブが実行中でも起動する(SPEC-017-01) ----
+
+Given(literal('relay-gate.sh JOB001 20260830 の foreground が実行中である'), function () {
+  live.startOverlappingJob(h, this);
+});
+
+When(literal('relay-gate.sh JOB001 20260830 をもう一度実行する'), { timeout: 60000 }, async function () {
+  this.secondResult = await h.startRelayGate(this, ['JOB001', '20260830']).done;
+});
+
+Then(literal('新しい run_id で実装が起動され、終了コードは 2 つ目の実装の終了コードである'), function () {
+  assert.equal(live.runIds(this).length, 2);
+  assert.equal(live.starts(this, 'blue').length, 2);
+  assert.equal(this.secondResult.status, 5, this.secondResult.stderr);
+});
+
+// ---- TERM を受けた facade は処理を止める(SPEC-010-03) ----
+
+Given(
+  literal('コンテナを使わない構成で relay-gate.sh JOB001 が動いており、blue(foreground)と green(background)の実装が実行中で、RAPID_CROSSCHECK_MODE=background である'),
+  function () {
+    this.flags = {};
+    h.startManagementDb(this);
+    // 完了通知が送られないことを見るため、起動されたことを記録する送信先を置く
+    this.noticeRecord = path.join(this.root, 'notice.invoked');
+    h.setFlags(this, 'RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh');
+    h.writeExecutable(this.flags.RAPID_CROSSCHECK_RUNNER, `#!/usr/bin/env bash\necho "$*" >>'${this.noticeRecord}'\n`);
+    startLongJob(this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background', ['blue', 'green']);
+  },
+);
+
+When(literal('呼び出し元が relay-gate.sh のプロセスに TERM を送る'), { timeout: 60000 }, async function () {
+  this.liveRun.child.kill('SIGTERM');
+  this.stopResult = await this.liveRun.done;
+});
+
+Then(
+  literal('blue と green の実装のプロセスグループが止まり、facade/<run_id>/blue/ と facade/<run_id>/green/ に aborted.txt が残る'),
+  function () {
+    live.waitUntil(() => readResult(this, this.liveRunId, 'green', 'aborted.txt') !== null, 'green/aborted.txt');
+    assert.notEqual(readResult(this, this.liveRunId, 'blue', 'aborted.txt'), null);
+    for (const group of this.liveGroups) {
+      live.waitUntil(() => !live.groupAlive(group), `process group ${group} to stop`, 10000);
+    }
+  },
+);
+
+Then(literal('検証の受け持ちは parallel_runs と foreground の slot_executions を ABORTED にし、完了通知を送らない'), function () {
+  live.waitUntil(() => live.pidsOf(`--run-id ${this.liveRunId} --only background`).length === 0, 'the verification worker to end');
+  assert.deepEqual(h.dbRows(this, 'SELECT status FROM parallel_runs'), ['ABORTED']);
+  assert.deepEqual(h.dbRows(this, "SELECT status FROM slot_executions WHERE slot = 'blue'"), ['ABORTED']);
+  assert.equal(fs.existsSync(this.noticeRecord), false);
+});
+
+Then(literal('relay-gate.sh は終了コード 6 で終わり、標準エラーの最後の行が "relay-gate: status=aborted" で始まる'), function () {
+  assertStoppedByRequest(this);
+});
+
+function assertStoppedByRequest(world) {
+  assert.equal(world.stopResult.status, 6, JSON.stringify(world.stopResult));
+  assert.ok(lastLine(world.stopResult.stderr).startsWith('relay-gate: status=aborted'), world.stopResult.stderr);
+}
+
+// ---- INT を受けた facade も処理を止めて 6 で終わる ----
+
+Given(literal('端末から relay-gate.sh JOB001 を実行し、foreground の実装が実行中である'), function () {
+  startLongJob(this, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off', ['blue']);
+});
+
+When(literal('端末から INT を送る'), { timeout: 60000 }, async function () {
+  // 端末の Ctrl-C と同じく、端末の前面のプロセスグループ(relay-gate.sh のグループ)へ送る
+  process.kill(-this.liveRun.child.pid, 'SIGINT');
+  this.stopResult = await this.liveRun.done;
+});
+
+Then(
+  literal('実装のプロセスグループが止まり、relay-gate.sh は終了コード 6 で終わり、標準エラーの最後の行が "relay-gate: status=aborted" で始まる'),
+  function () {
+    assertStoppedByRequest(this);
+    live.waitUntil(() => !live.groupAlive(this.liveGroups[0]), 'the implementation to stop', 10000);
+  },
+);
+
+// ---- 管理 DB が応答しないまま止まっていても本番の結果を返す ----
+
+Given(literal('RAPID_CROSSCHECK_MODE=background で、管理 DB は接続を受け付けるが応答を返さない'), function () {
+  live.setStandardFlags(h, this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background');
+  live.writeImpl(this, 'blue', ['printf "out\\n"', 'printf "err\\n" >&2', 'exit 3']);
+  live.writeImpl(this, 'green', ['exit 0']);
+  live.startSilentDatabase(h, this);
+  live.setRuntimeLimits(this, 'COMPLETION_NOTICE_LIMIT_SEC=2\n');
+});
+
+Then(literal('標準出力・標準エラー・終了コードは blue のものと同一で、facade は blue の終了後 10 秒以内に終わる'), function () {
+  h.assertExit(this, 3);
+  assert.deepEqual([this.result.stdout, this.result.stderr], ['out\n', 'err\n']);
+  const blueEnded = fs.statSync(resultFile(this, this.runId, 'blue', 'exitcode.txt')).mtimeMs;
+  assert.ok(this.facadeEndedAtMs - blueEnded <= 10000, 'relay-gate.sh should end within 10 seconds after blue');
+});
+
+Then(literal('検証の受け持ちは COMPLETION_NOTICE_LIMIT_SEC で登録を打ち切り、green を起動し、comparison-skipped.txt を残す'), function () {
+  assert.ok(h.psqlCalled(this), 'the verification worker should try to register');
+  assert.equal(live.starts(this, 'green').length, 1);
+  assert.equal(readResult(this, this.runId, 'green', 'exitcode.txt'), '0\n');
+  assert.ok(fs.existsSync(path.join(h.runDir(this), 'comparison-skipped.txt')));
+});
+
+// ---- 成果物の置き場に書けなくても本番は動く ----
+
+Given(literal('RELAY_GATE_ARTIFACT_ROOT が書き込みできない'), function () {
+  live.setStandardFlags(h, this, 'BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=off');
+  live.writeImpl(this, 'blue', ['printf "out\\n"', 'exit 3']);
+  live.writeImpl(this, 'green', ['exit 0']);
+  live.lockArtifactRoot(this);
+});
+
+Then(literal('blue の実装が 1 回動き、標準出力と終了コードは blue のものと同一である'), function () {
+  assert.equal(live.starts(this, 'blue').length, 1);
+  assert.equal(this.result.stdout, 'out\n');
+  h.assertExit(this, 3);
+});
+
+Then(
+  literal('標準エラーに "warn: artifact root is not writable; foreground runs without records path:" で始まる行が 1 行出て、green は起動されない'),
+  function () {
+    const lines = h.stderrLines(this).filter((line) => line.startsWith('warn: artifact root is not writable; foreground runs without records path:'));
+    assert.equal(lines.length, 1, h.dump(this));
+    assert.deepEqual(live.starts(this, 'green'), []);
+  },
+);
+
+// ---- 端末から起動した本番は、端末が切断されても最後まで動く ----
+
+Given(literal('運用者が端末から relay-gate.sh JOB001 をコンテナなしで起動し、blue の実装が実行中である'), function () {
+  startLongJob(this, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off', ['blue']);
+});
+
+When(literal('端末が切断され、relay-gate.sh・facade・runner へ HUP が届く'), { timeout: 60000 }, async function () {
+  const facades = live.pidsOf(`--run-id ${this.liveRunId} --only foreground`);
+  const runners = live.pidsOf(`--run-id ${this.liveRunId} --job-id JOB001 --role blue`);
+  assert.ok(facades.length > 0 && runners.length > 0, 'facade and runner should be running');
+  for (const pid of [this.liveRun.child.pid, ...facades, ...runners]) {
+    process.kill(pid, 'SIGHUP');
+  }
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.ok(live.groupAlive(this.liveGroups[0]), 'the implementation should keep running');
+  live.letFinish(this, 'blue');
+  this.hupResult = await this.liveRun.done;
+});
+
+Then(literal('blue の実装は最後まで 1 回だけ動き、blue の exitcode.txt に実装の終了コードが公開される'), function () {
+  assert.equal(live.starts(this, 'blue').length, 1);
+  assert.equal(readResult(this, this.liveRunId, 'blue', 'exitcode.txt'), '3\n');
+  assert.equal(this.hupResult.status, 3, this.hupResult.stderr);
 });

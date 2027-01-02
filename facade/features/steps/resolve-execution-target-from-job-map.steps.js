@@ -36,7 +36,7 @@ const HEADER_7 = 'job_id,host,user,work_dir,script,fixed_params,hang_detect_limi
 const ROW_JOB001 = 'JOB001,host-green-01,batch,/var/app/work,/opt/app/bin/job001.sh,[],60';
 const ROW_JOB999 = 'JOB999,host-green-01,batch,/var/app/work,/opt/app/bin/job999.sh,[],60';
 
-const RESULT_FILES = ['started-at.txt', 'stdout.log', 'stderr.log', 'exitcode.txt'];
+const RESULT_FILES = ['stdout.log', 'stderr.log', 'exitcode.txt'];
 
 // 文言そのものに一致する正規表現(cucumber 式の記号を解釈させない)
 function literal(text) {
@@ -567,15 +567,15 @@ Then(
 );
 
 Then(
-  literal('RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB999-a1b2c3d4/green/ に started-at.txt stdout.log stderr.log exitcode.txt が揃う'),
+  literal('RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB999-a1b2c3d4/green/ に stdout.log stderr.log exitcode.txt が揃い、started-at.txt は無い'),
   function () {
     const dir = path.join(artifactRoot(this), 'facade', '20260830T113000-JOB999-a1b2c3d4', 'green');
     for (const name of RESULT_FILES) {
       assert.ok(fs.statSync(path.join(dir, name)).isFile(), `${name} should exist`);
     }
-    // 実装は実行していないため stdout.log は空。started-at.txt は UTC ISO 8601 秒精度 Z 付きの 1 行
+    // 実装は実行していないため stdout.log は空で、実装を起動する直前に書く started-at.txt も無い
     assert.equal(fs.readFileSync(path.join(dir, 'stdout.log'), 'utf8'), '');
-    assert.match(fs.readFileSync(path.join(dir, 'started-at.txt'), 'utf8'), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z\n$/);
+    assert.equal(fs.existsSync(path.join(dir, 'started-at.txt')), false);
   },
 );
 

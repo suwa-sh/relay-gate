@@ -76,3 +76,8 @@ Feature: slot runner の実体スクリプトを割り当てる - facade / slot 
     When `facade.sh JOB001 x` を BLUE_MODE=off GREEN_MODE=foreground GREEN_IMPL=green-1.4.0 RAPID_CROSSCHECK_MODE=off で実行する
     Then 自作 runner は "--run-id <run_id> --job-id JOB001 --role green --mode foreground -- x" で起動され、facade は exitcode.txt の値で終了する
     And 自作 runner の環境変数に RAPID_CROSSCHECK_MODE=off と GREEN_IMPL=green-1.4.0 があり、RAPID_CROSSCHECK_RUNNER は無い
+
+  Scenario: 停止の要求に応えない自作の runner を止めると停止未確認になる
+    Given foreground に自作の runner を割り当て、stop-requested.txt も TERM も扱わない
+    When 実行中の facade.sh へ TERM を送る
+    Then facade は STOP_TIMEOUT_SEC + 30 秒待ってから runner のプロセスグループを止め、outcome.txt に stop-unconfirmed を残して終了コード 6 で終わる

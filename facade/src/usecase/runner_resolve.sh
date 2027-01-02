@@ -6,7 +6,7 @@
 #       config_files.feature-flag.env.job_map_location(slot runner の場所の決め方)、config_input_rules(byte_checks / snapshot / internal_failure)
 # 流れ: ジョブマップの場所を決める → 存在と読み取り → 読み込み(1 時点の複製)→ バイト点検 → ヘッダー → 全行の構造(クォート・列数)と
 #   JOB_ID の行 → 採用した行の値((6)〜(9))→ 引数連結 → 実行ログ `INFO job map resolved ...`。
-# 失敗したときは、実行ログに ERROR を 1 回だけ出し、成果物ディレクトリに started-at.txt / stdout.log(空)/ stderr.log / exitcode.txt を
+# 失敗したときは、実行ログに ERROR を 1 回だけ出し、成果物ディレクトリに stdout.log(空)/ stderr.log / exitcode.txt を
 # 揃えてから、exitcode.txt と同じ値を返す。stderr.log の error 行は 1 行。ただし契約が全件の報告を定める違反(バイト点検の全件 + hint、
 # ヘッダーの列名の重複は列名ごと)は検証コマンドと同じ順・同じ件数で書く。成功したときはファイルを書かない(解決フェーズは副作用を持たない)。
 # プロセスの stdout / stderr には何も出さない(runner IF)。
@@ -157,6 +157,11 @@ runner_resolve_log_injected_clock() {
   fi
 }
 
+# 成果物を残す実行か(facade が置き場に書けないと判断したときだけ、環境変数 RELAY_GATE_RECORD=off が渡る)
+runner_resolve_records_are_enabled() {
+  [ "${RELAY_GATE_RECORD:-}" != off ]
+}
+
 # 失敗を報告する: 実行ログに ERROR を 1 回(最初の error 行の本文)出し、Runner Result を揃える。
 #   - 公開済み(exitcode.txt がある)・中止済み(exitcode.txt が無く aborted.txt がある): 既存の成果物を上書きせず、
 #     実行ログに WARN を残して、契約の終了コードで終える(runner_resolve_guard_existing_result)
@@ -167,11 +172,15 @@ runner_resolve_fail() {
   local run_id="$1" role="$2" exit_code="$3" role_dir shown_dir
   shift 3
   execution_log_write "$RUNNER_RESOLVE_LOG_RUN_ID" ERROR "${1#"$RUNNER_RESOLVE_ERROR_PREFIX"}"
+  # 記録なしの実行(成果物の置き場に書けない): 成果物は作らず、受け継いだ標準エラーへ出す(契約 shared_rules.unwritable_artifact_root)
+  if ! runner_resolve_records_are_enabled; then
+    printf '%s\n' "$@" >&2
+    runner_resolve_not_resolved "$exit_code"
+    return
+  fi
   runner_resolve_guard_existing_result "$run_id" "$role" || return
   role_dir="$RUNNER_RESOLVE_ROLE_DIR"
-  relay_gate_clock_now
-  relay_gate_clock_format_utc "$RELAY_GATE_CLOCK_EPOCH"
-  if ! filesystem_adapter_publish_failure "$role_dir" "$RELAY_GATE_CLOCK_TEXT" "$exit_code" "$@"; then
+  if ! filesystem_adapter_publish_failure "$role_dir" "$exit_code" "$@"; then
     cli_field_safe_text "$role_dir"
     shown_dir="$CLI_FIELD_SAFE_TEXT"
     execution_log_write "$RUNNER_RESOLVE_LOG_RUN_ID" ERROR "runner result write failed run_id=$RUNNER_RESOLVE_LOG_RUN_ID role=$role path: $shown_dir"
@@ -193,7 +202,7 @@ runner_resolve_reject_invocation() {
     runner_resolve_not_resolved "$RUNNER_RESOLVE_EXIT_VALIDATION_ERROR"
     return
   fi
-  # started-at.txt に注入された時刻を使うため、解決の経路と同じく WARN を残す(形式が不正な値は使わず、報告は引数の違反の 1 件だけ)
+  # 解決の経路と同じく WARN を残す(形式が不正な値は使わず、報告は引数の違反の 1 件だけ)
   if relay_gate_clock_injection_is_valid; then
     runner_resolve_log_injected_clock
   fi

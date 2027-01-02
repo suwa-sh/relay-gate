@@ -45,6 +45,16 @@ models:
     layer: "usecase"
     type: "record"
     rdra_info: "実行ログ"
+  - name: "StopProcessing"
+    tier: "tier-ops"
+    layer: "domain"
+    type: "value-object"
+    rdra_info: "slot 実行"
+  - name: "facade/<run_id>/<role>/stop-requested.txt"
+    tier: "tier-ops"
+    layer: "repository"
+    type: "record"
+    rdra_info: "中止指示"
 
 tables:
   - name: "slot_executions"

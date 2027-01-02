@@ -1,0 +1,48 @@
+round: 2
+reviewer: 生成した本人による読み直し(別コンテキストのレビューは行っていない)
+findings:
+- id: R-7
+  viewpoint: 4
+  severity: major
+  target: 実行復旧業務/実行中止フロー/実行を ABORTED へ遷移させる/spec.md
+  claim: 状態遷移の表と中止の可否の説明が background だけを対象とし、停止を運用者が確認する前提のまま残る
+  evidence: 状態遷移一覧の slot 実行の行、データフローの表、関連 RDRA の行
+  suggested_fix: foreground / background を対象とし、処理を止めて停止を確かめた、に直す
+- id: R-8
+  viewpoint: 4
+  severity: minor
+  target: 適用構成業務/適用構成定義フロー/feature flag を設定する/tier-facade.md
+  claim: facade がどの違反でも runner を起動せず 2 で終わると読める
+  evidence: 「facade.sh との共有」の段落
+  suggested_fix: 本番に必要なものの違反だけで止まると書く
+- id: R-9
+  viewpoint: 4
+  severity: minor
+  target: 実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/_model-summary.yaml
+  claim: 索引の理由が background だけを走査すると書いている
+  evidence: indexes_needed の reason
+  suggested_fix: RUNNING の slot を走査する、に直す
+- id: R-10
+  viewpoint: 2
+  severity: minor
+  target: (上流)RDRA のシステム概要・中止対象種別、アーキテクチャの更新条件
+  claim: 上流の説明に background が先の起動順と、background だけの中止が残る
+  evidence: システム概要.json、バリエーション.tsv、arch-design.yaml の LP-021
+  suggested_fix: 同じ run の requirements / architecture stage で直す
+- id: R-11
+  viewpoint: 2
+  severity: major
+  target: (上流)アーキテクチャの facade ティアの方針と規則
+  claim: facade ティアの方針の本文に、background を先に起動する順が残る
+  suggested_fix: SP-001 / SP-003 / SP-004 / SR-001 / CTR-001 / CTR-002 と層の説明を新しい動きに直し、条件を参照させる
+resolved:
+- id: R-7
+  resolution: 'fixed: 直した。停止確認の UC のバリエーションと追跡表も同じ形にした'
+- id: R-8
+  resolution: 'fixed: 直した'
+- id: R-9
+  resolution: 'fixed: 直した'
+- id: R-10
+  resolution: 'fixed: それぞれの stage で直した'
+- id: R-11
+  resolution: 'fixed: 同じ run の architecture stage で直した'

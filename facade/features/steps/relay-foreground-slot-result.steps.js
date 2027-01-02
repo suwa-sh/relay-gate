@@ -1,224 +1,231 @@
-// tier BDD(③)step definition。tier-facade / uc_id=f0147a84 / branch_slug=relay-foreground-slot-result。
+// tier BDD(③)step definition。tier-facade / uc_id=f0147a84(foreground slot の結果をジョブスケジューラへ中継する)。
 // source: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/tier-facade.md#ティア完了条件(BDD)
-// step 文言は feature から転写したリテラルを正規表現で完全一致させる(先行機能の step ファイルと同じ方式)。
-// このファイルが定義するのは、他の機能の step ファイルに定義の無い step だけ(同じ文言を再定義すると ambiguous になる)。
-// 既存 step の再利用: 「`facade.sh JOB001` を実行する」(select-slot-mode-and-launch-runners.steps.js。World の this.result と、
-// 生のバイト列 this.resultRaw を残す)。feature-flag.env・管理 DB・facade.sh の起動は、同じファイルの補助を使う。
-// World と Before / After は configure-feature-flags.steps.js のものを使う。このファイルの After は、管理 DB を途中で止めた Scenario でだけ働く。
-// I/O 境界は実体で検証する: facade.sh は実プロセス、runner は一時ディレクトリの実スクリプトのスタブ、管理 DB は一時 PostgreSQL。
-// 読み替え(docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md の 3. と 5.):
-//   - 「0x00 と 0xFF を含む 1 MB のデータ」は、全 256 種のバイト値を 1 回ずつ並べた 256 バイトにする(MB 級の入力は作らない)
-//   - 「中継後に管理 DB が停止している」は、foreground のスタブ runner が 3 ファイルを書く前に一時 PostgreSQL を止める形にする
-//     (facade が foreground の待機に入った合図(実行ログの waiting foreground)を待ってから止める。起動前の INSERT と RUNNING への更新は済んでいる)
-//   - Given に feature-flag.env の無い Scenario は、blue だけ foreground・速報 off を補う。mode しか無い Given は検証を通る値を補う
-// リポジトリの中にはファイルを書かない。書くのは Before が作る一時ディレクトリ(this.workDir)の中だけ。
+// このファイルが定義するのは、他 UC の step ファイルに定義の無い step だけ。「`facade.sh JOB001` を実行する」は
+// select-slot-mode-and-launch-runners.steps.js の定義を使う(world.flags を feature-flag.env に書いて facade.sh を実プロセスで起動し、
+// world.result / world.runId / world.artifactRoot を残して、検証の受け持ちの終わりを待つ)。
+// runner は一時ディレクトリに置く実スクリプトのスタブ。管理 DB は一時 PostgreSQL。リポジトリの中にはファイルを書かない。
 'use strict';
-const { Given, Then, When, After } = require('@cucumber/cucumber');
+const { Given, When, Then, After } = require('@cucumber/cucumber');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const pg = require('./support/temp-postgres');
-const launch = require('./select-slot-mode-and-launch-runners.steps');
+const verification = require('./support/verification');
 
-const { literal } = launch;
-const DEFAULT_FLAGS = 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off';
-const RESULT_FILES = ['stdout.log', 'stderr.log', 'exitcode.txt'];
+const FACADE_SH = path.resolve(__dirname, '../../bin/facade.sh');
+const CONN_REF = 'mgmt-db';
 
-// ---- runner スタブ ----
-// 隣のディレクトリ(<スタブ>.d)に置いたファイルを、自分の role ディレクトリへ Runner Result として写すスタブ(無いファイルは書かない。
-// exitcode.txt は最後)。started-at.txt は必ず書く。spec.stopDb があれば、写す前に一時 PostgreSQL を止める
-// spec: { files: { 'stdout.log': Buffer, ... }, exit: 終了コード, stopDb: データディレクトリ }
-function writeResultStub(world, spec) {
-  world.relayStubSpec = { files: {}, exit: 0, ...(world.relayStubSpec || {}), ...spec };
-  const current = world.relayStubSpec;
-  const file = path.join(world.workDir, 'relay-stubs', 'blue-runner.sh');
-  fs.rmSync(`${file}.d`, { recursive: true, force: true });
-  fs.mkdirSync(`${file}.d`, { recursive: true });
-  for (const [name, content] of Object.entries(current.files)) {
-    fs.writeFileSync(path.join(`${file}.d`, name), content);
-  }
+function literal(text) {
+  return new RegExp('^' + text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&') + '$');
+}
+
+// runner IF で起動され、role ディレクトリ($dir)で body を行うスタブを foreground の blue に割り当てる
+function assignBlue(world, body, flags = {}) {
+  const file = path.join(world.workDir, 'blue-stub.sh');
   const lines = [
     '#!/usr/bin/env bash',
-    'if [ "${1:-}" = "--help" ]; then echo "usage: stub-runner.sh"; echo "runner-if-version=1"; exit 0; fi',
-    'run_id=""; role=""',
-    'while [ "$#" -gt 0 ]; do case "$1" in --run-id) run_id="$2"; shift 2 ;; --role) role="$2"; shift 2 ;; --) break ;; *) shift ;; esac; done',
-    'dir="$RELAY_GATE_ARTIFACT_ROOT/facade/$run_id/$role"',
-    'mkdir -p "$dir"',
-    'echo started >"$dir/started-at.txt"',
+    'if [ "${1:-}" = "--help" ]; then echo "runner-if-version=1"; exit 0; fi',
+    'run="$RELAY_GATE_ARTIFACT_ROOT/facade/$2"; dir="$run/blue"',
+    ...body,
   ];
-  if (current.stopDb) {
-    lines.push(
-      // facade が待機に入った合図を待つ(上限 10 秒)。合図が無ければ止めずに進み、Then が失敗する
-      'for _ in $(seq 100); do grep -q " waiting foreground " "$RELAY_GATE_LOG_DIR/facade.sh.log" 2>/dev/null && break; sleep 0.1; done',
-      `pg_ctl -D '${current.stopDb}' -m fast -w stop >/dev/null 2>&1`,
-      ': >"$0.db-stopped"',
-    );
-  }
-  for (const name of RESULT_FILES) {
-    lines.push(`[ ! -f "$0.d/${name}" ] || cp "$0.d/${name}" "$dir/${name}"`);
-  }
-  lines.push(`exit ${current.exit}`);
-  fs.writeFileSync(file, lines.join('\n') + '\n', { mode: 0o755 });
-  world.relayStub = file;
-  useFlags(world, '');
+  fs.writeFileSync(file, `${lines.join('\n')}\n`, { mode: 0o755 });
+  world.flags = { BLUE_MODE: 'foreground', GREEN_MODE: 'off', RAPID_CROSSCHECK_MODE: 'off', ...world.flags, BLUE_IMPL: 'v1', BLUE_RUNNER: file, ...flags };
 }
 
-// feature-flag.env の値を載せる。まだ無ければ既定(blue だけ foreground・速報 off)を補い、blue の runner は中継用のスタブにする
-function useFlags(world, text) {
-  if (!world.flags) {
-    launch.setFlags(world, DEFAULT_FLAGS);
-  }
-  launch.setFlags(world, text);
-  if (world.relayStub) {
-    world.flags.BLUE_RUNNER = world.relayStub;
-  }
-  launch.supplementFlags(world);
+const STARTED = 'date -u +%Y-%m-%dT%H:%M:%SZ >"$dir/started-at.txt"';
+
+// 書き終えた出力と終了コードを公開するスタブの本文
+function publishing(stdout, stderr, code, extra = []) {
+  return [STARTED, `printf '${stdout}' >"$dir/stdout.log"`, `printf '${stderr}' >"$dir/stderr.log"`, ...extra, `echo ${code} >"$dir/exitcode.txt"`, `exit ${code}`];
 }
 
-function roleFile(world, name) {
-  assert.ok(world.runId, `run directory not found\n${launch.dump(world)}`);
+function useManagementDb(world) {
+  world.db = pg.createDatabase();
+  verification.installStatusHistory(world.db);
+  world.pgServiceFile = path.join(world.workDir, 'pg_service.conf');
+  pg.writeServiceFile(world.pgServiceFile, CONN_REF, world.db);
+  fs.writeFileSync(path.join(world.configDir, 'rapid-crosscheck.env'), `RAPID_DB_CONN_REF=${CONN_REF}\n`);
+  const crosscheck = path.join(world.workDir, 'rapid-crosscheck-stub.sh');
+  fs.writeFileSync(crosscheck, '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 });
+  return { RAPID_CROSSCHECK_MODE: 'background', RAPID_CROSSCHECK_RUNNER: crosscheck, RAPID_CROSSCHECK_WORKER: crosscheck };
+}
+
+function blueFile(world, name) {
   return path.join(world.artifactRoot, 'facade', world.runId, 'blue', name);
 }
 
-// facade の標準出力 / 標準エラー(生のバイト列)を保存したファイル
-function savedOutput(world, channel) {
-  const file = path.join(world.workDir, `relayed.${channel}`);
-  fs.writeFileSync(file, world.resultRaw[channel]);
-  return file;
+function dump(world) {
+  return JSON.stringify(world.result);
 }
 
-function assertCmp(world, channel, name) {
-  const proc = spawnSync('cmp', [savedOutput(world, channel), roleFile(world, name)], { encoding: 'utf8' });
-  assert.equal(proc.status, 0, `saved ${channel} differs from blue/${name}: ${proc.stdout}${proc.stderr}\n${launch.dump(world)}`);
+function lastStderrLine(world) {
+  return world.result.stderr.trimEnd().split('\n').pop();
 }
 
-function sha256(file) {
-  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+function assertNoStatusLine(world) {
+  assert.ok(!world.result.stderr.split('\n').some((line) => line.startsWith('relay-gate:')), dump(world));
 }
 
-function withRunId(world, text) {
-  assert.ok(world.runId, `run directory not found\n${launch.dump(world)}`);
-  return text.split('<run_id>').join(world.runId);
+function executionLog(world) {
+  return fs.readFileSync(path.join(world.logDir, 'facade.sh.log'), 'utf8');
 }
 
-// 管理 DB を途中で止めた Scenario の後始末(後の Scenario は新しい一時インスタンスを起動する)
 After(function () {
-  if (this.relayStubSpec && this.relayStubSpec.stopDb) {
-    pg.stopTempPostgres();
+  if (this.relayLockedDir && fs.existsSync(this.relayLockedDir)) {
+    fs.chmodSync(this.relayLockedDir, 0o755);
   }
 });
 
-// ---- facade_sh は stdout.log / stderr.log / exitcode.txt をバイト単位で無加工中継する ----
+// ---- バイト単位の中継 ----
 
-Given(literal('スタブ runner が blue/stdout.log に "line1\\nline2"(末尾改行なし)、stderr.log に "e1\\n"、exitcode.txt に "3\\n" を書いて終了コード 3 で終了する'), function () {
-  writeResultStub(this, {
-    files: { 'stdout.log': Buffer.from('line1\nline2'), 'stderr.log': Buffer.from('e1\n'), 'exitcode.txt': Buffer.from('3\n') },
-    exit: 3,
-  });
-});
+Given(
+  literal('スタブ runner が blue/stdout.log に "line1\\nline2"(末尾改行なし)、stderr.log に "e1\\n"、exitcode.txt に "3\\n" を書いて終了コード 3 で終了する'),
+  function () {
+    assignBlue(this, publishing('line1\\nline2', 'e1\\n', 3));
+  },
+);
 
 Given(literal('feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off がある'), function () {
-  useFlags(this, 'BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off');
+  Object.assign(this.flags, { BLUE_MODE: 'foreground', GREEN_MODE: 'off', RAPID_CROSSCHECK_MODE: 'off' });
 });
 
 When(literal('`facade.sh JOB001` を実行し stdout と stderr をそれぞれファイルに保存する'), function () {
-  launch.runFacade(this, ['JOB001']);
-  savedOutput(this, 'stdout');
-  savedOutput(this, 'stderr');
+  fs.writeFileSync(path.join(this.configDir, 'feature-flag.env'), Object.entries(this.flags).map(([k, v]) => `${k}=${v}\n`).join(''));
+  this.artifactRoot = path.join(this.workDir, 'artifacts');
+  this.logDir = path.join(this.workDir, 'logs');
+  this.saved = { stdout: path.join(this.workDir, 'saved.out'), stderr: path.join(this.workDir, 'saved.err') };
+  const proc = spawnSync(FACADE_SH, ['JOB001'], {
+    cwd: this.workDir,
+    env: { ...process.env, RELAY_GATE_CONFIG_DIR: this.configDir, RELAY_GATE_ARTIFACT_ROOT: this.artifactRoot, RELAY_GATE_LOG_DIR: this.logDir },
+    stdio: ['ignore', fs.openSync(this.saved.stdout, 'w'), fs.openSync(this.saved.stderr, 'w')],
+  });
+  this.result = { status: proc.status };
+  [this.runId] = fs.readdirSync(path.join(this.artifactRoot, 'facade'));
 });
 
 Then(literal('終了コード 3 で終了する'), function () {
-  launch.assertExit(this, 3);
+  assert.equal(this.result.status, 3, dump(this));
 });
 
-Then(literal('保存した stdout は blue/stdout.log と cmp で一致する'), function () {
-  assert.deepEqual(fs.readFileSync(roleFile(this, 'stdout.log')), Buffer.from('line1\nline2'));
-  assertCmp(this, 'stdout', 'stdout.log');
-});
-
-Then(literal('保存した stderr は blue/stderr.log と cmp で一致する'), function () {
-  assert.deepEqual(fs.readFileSync(roleFile(this, 'stderr.log')), Buffer.from('e1\n'));
-  assertCmp(this, 'stderr', 'stderr.log');
-});
-
-// ---- facade_sh はバイナリを含む stdout.log を変換しない ----
-
-Given(literal('スタブ runner が blue/stdout.log に 0x00 と 0xFF を含む 1 MB のデータを書く'), function () {
-  // 読み替え: 全 256 種のバイト値を 1 回ずつ(量は判定に関係しない)。stderr.log は空、exitcode.txt は 0 を補う
-  writeResultStub(this, {
-    files: { 'stdout.log': Buffer.from(Array.from({ length: 256 }, (_, i) => i)), 'stderr.log': Buffer.alloc(0), 'exitcode.txt': Buffer.from('0\n') },
+for (const name of ['stdout', 'stderr']) {
+  Then(literal(`保存した ${name} は blue/${name}.log と cmp で一致する`), function () {
+    assert.equal(spawnSync('cmp', [this.saved[name], blueFile(this, `${name}.log`)]).status, 0);
   });
-});
+}
 
-Then(literal('保存した stdout の sha256 は blue/stdout.log と一致する'), function () {
-  const source = roleFile(this, 'stdout.log');
-  const bytes = fs.readFileSync(source);
-  assert.equal(bytes.length, 256);
-  assert.ok(bytes.includes(0x00) && bytes.includes(0xff));
-  assert.equal(sha256(savedOutput(this, 'stdout')), sha256(source), launch.dump(this));
-  launch.assertExit(this, 0);
-});
-
-// ---- facade_sh は exitcode.txt が無いと終了コード 6 で終了する ----
+// ---- 結果不明 ----
 
 Given(literal('スタブ runner が blue/started-at.txt だけを書いて終了コード 1 で終了する'), function () {
-  writeResultStub(this, { files: {}, exit: 1 });
+  assignBlue(this, [STARTED, 'exit 1']);
+});
+
+Then(literal('終了コード 6 で、stderr の最後の行が "relay-gate: status=result-unknown rerun=check run_id=<run_id>" で始まる'), function () {
+  assert.equal(this.result.status, 6, dump(this));
+  assert.ok(lastStderrLine(this).startsWith(`relay-gate: status=result-unknown rerun=check run_id=${this.runId}`), dump(this));
+});
+
+Given(literal('スタブ runner が blue/started-at.txt だけを書いてシグナルで消える'), function () {
+  assignBlue(this, [STARTED, 'kill -KILL "$$"']);
 });
 
 Then(literal('終了コード 6 で stderr に "error: foreground runner result incomplete run_id=<run_id> role=blue" が出る'), function () {
-  launch.assertExit(this, 6);
-  assert.deepEqual(fs.readdirSync(path.dirname(roleFile(this, 'started-at.txt'))), ['started-at.txt']);
-  // stderr は error 行と artifact_dir 行の 2 行だけ(tier-facade.md「出力契約」)。標準出力には何も中継しない
-  assert.deepEqual(launch.stderrLines(this), [
-    withRunId(this, 'error: foreground runner result incomplete run_id=<run_id> role=blue'),
-    `artifact_dir: ${path.dirname(roleFile(this, 'started-at.txt'))}`,
-  ]);
-  assert.equal(this.resultRaw.stdout.length, 0);
+  assert.equal(this.result.status, 6, dump(this));
+  assert.equal(this.result.stdout, '');
+  assert.equal(this.result.stderr, `error: foreground runner result incomplete run_id=${this.runId} role=blue\nartifact_dir: ${path.dirname(blueFile(this, 'exitcode.txt'))}\n`);
 });
 
-// ---- facade_sh は RAPID_CROSSCHECK_MODE=background で中継後に parallel_runs を COMPLETED にする ----
+// ---- 管理 DB ----
 
 Given(literal('管理 DB が起動しており feature-flag.env に RAPID_CROSSCHECK_MODE=background がある'), function () {
-  useFlags(this, 'RAPID_CROSSCHECK_MODE=background');
-  launch.startManagementDb(this);
+  assignBlue(this, publishing('', '', 0), useManagementDb(this));
+});
+
+When(literal('`facade.sh JOB001` を実行し、検証の受け持ちの終了を待つ'), function () {
+  this.runFacadeJob(['JOB001']);
+  assert.equal(verification.verificationIsRunning(this.runId), false);
 });
 
 Then(literal('parallel_runs の run_id の行は status=COMPLETED で completed_at が設定されている'), function () {
-  const rows = launch.dbRows(this, `SELECT status, completed_at IS NOT NULL FROM parallel_runs WHERE run_id = '${withRunId(this, '<run_id>')}'`);
-  assert.deepEqual(rows, ['COMPLETED|t'], launch.dump(this));
+  assert.deepEqual(pg.query(this.db, 'SELECT run_id, status, completed_at IS NOT NULL FROM parallel_runs'), [`${this.runId}|COMPLETED|t`]);
+  assert.deepEqual(verification.statusHistory(this.db, this.runId), ['STARTED', 'RUNNING', 'COMPLETED']);
 });
 
 Then(literal('実行ログに "parallel_run status changed from=RUNNING to=COMPLETED" が出る'), function () {
-  const expected = withRunId(this, ' INFO parallel_run status changed from=RUNNING to=COMPLETED run_id=<run_id>');
-  assert.ok(launch.executionLog(this).split('\n').some((line) => line.endsWith(expected)), launch.executionLog(this));
+  const log = executionLog(this);
+  const relay = log.indexOf(`relay finished run_id=${this.runId} `);
+  const completed = log.indexOf(`parallel_run status changed from=RUNNING to=COMPLETED run_id=${this.runId}`);
+  assert.ok(relay !== -1 && completed > relay, log);
 });
 
-// ---- facade_sh は parallel_runs の更新に失敗しても exitcode.txt の値で終了する ----
-
+// 検証の受け持ちが RUNNING にした後で、参照名の接続先を、つながらない場所(空のディレクトリのソケット)に替える
 Given(literal('RAPID_CROSSCHECK_MODE=background で、中継後に管理 DB が停止している'), function () {
-  useFlags(this, 'RAPID_CROSSCHECK_MODE=background');
-  launch.startManagementDb(this);
-  writeResultStub(this, { stopDb: pg.dataDir() });
+  this.flags = useManagementDb(this);
+  const nowhere = path.join(this.workDir, 'no-socket');
+  fs.mkdirSync(nowhere);
+  this.stopDb = [
+    'until grep -q "from=STARTED to=RUNNING" "$RELAY_GATE_LOG_DIR/facade.sh.log" 2>/dev/null; do sleep 0.1; done',
+    `printf '[${CONN_REF}]\\nhost=${nowhere}\\ndbname=stopped\\n' >'${this.pgServiceFile}'`,
+  ];
 });
 
 Given(literal('スタブ runner は exitcode.txt に 0 を書く'), function () {
-  writeResultStub(this, {
-    files: { 'stdout.log': Buffer.from('relayed out\n'), 'stderr.log': Buffer.from('relayed err\n'), 'exitcode.txt': Buffer.from('0\n') },
-  });
+  assignBlue(this, publishing('blue out\\n', 'blue err\\n', 0, this.stopDb));
 });
 
 Then(literal('終了コード 0 で終了し、実行ログに "ERROR management db update failed table=parallel_runs run_id=<run_id>" が出る'), function () {
-  launch.assertExit(this, 0);
-  assert.ok(fs.existsSync(`${this.relayStub}.db-stopped`), 'the stub runner should have stopped the management db');
-  const lines = launch.executionLog(this).split('\n');
-  // 止める前の RUNNING への更新は済んでいて、失敗したのは中継後の COMPLETED への更新だけ
-  assert.ok(lines.some((line) => line.includes(' INFO parallel_run status changed from=STARTED to=RUNNING ')), lines.join('\n'));
-  const expected = withRunId(this, ' ERROR management db update failed table=parallel_runs run_id=<run_id>');
-  assert.equal(lines.filter((line) => line.endsWith(expected)).length, 1, lines.join('\n'));
-  assert.ok(!lines.some((line) => line.includes('to=COMPLETED')), lines.join('\n'));
-  // 中継内容は変わらない(管理 DB のエラーを標準エラーに混ぜない)
-  assert.deepEqual(this.resultRaw.stdout, Buffer.from('relayed out\n'));
-  assert.deepEqual(this.resultRaw.stderr, Buffer.from('relayed err\n'));
+  assert.deepEqual(this.result, { status: 0, stdout: 'blue out\n', stderr: 'blue err\n' });
+  const log = executionLog(this);
+  assert.equal(log.split('\n').filter((line) => line.endsWith(` ERROR management db update failed table=parallel_runs run_id=${this.runId}`)).length, 1, log);
+  assert.ok(!log.includes(`from=RUNNING to=COMPLETED run_id=${this.runId}`), log);
+  assert.deepEqual(verification.statusHistory(this.db, this.runId), ['STARTED', 'RUNNING']);
+});
+
+// ---- 状態行 ----
+
+Given(literal('スタブ runner が blue/stderr.log に "e1\\n"、exitcode.txt に 6 を書き、outcome.txt は書かない'), function () {
+  assignBlue(this, publishing('', 'e1\\n', 6));
+});
+
+Then(literal('終了コード 6 で終了し、保存した stderr は blue/stderr.log と cmp で一致する'), function () {
+  assert.equal(this.result.status, 6, dump(this));
+  assert.equal(this.result.stderr, fs.readFileSync(blueFile(this, 'stderr.log'), 'utf8'));
+  assert.equal(this.result.stderr, 'e1\n');
+});
+
+Given(/^foreground のスタブ runner が outcome\.txt に (\S+)、exitcode\.txt に 6 を書いて終わる$/, function (state) {
+  assignBlue(this, publishing('', 'e1\\n', 6, [`echo ${state} >"$dir/outcome.txt"`]));
+});
+
+Then(/^終了コード 6 で終了し、stderr の最後の行が "relay-gate: status=(\S+) rerun=(\S+)" で始まる$/, function (state, rerun) {
+  assert.equal(this.result.status, 6, dump(this));
+  assert.ok(lastStderrLine(this).startsWith(`relay-gate: status=${state} rerun=${rerun} `), dump(this));
+});
+
+Given(literal('スタブ runner が exitcode.txt に 10 を書き、outcome.txt は書かない'), function () {
+  assignBlue(this, publishing('', '', 10));
+});
+
+Then(literal('終了コード 10 で終了し、状態行は出ない'), function () {
+  assert.equal(this.result.status, 10, dump(this));
+  assertNoStatusLine(this);
+});
+
+// ---- 結果を公開できない ----
+
+Given(
+  literal(
+    '成果物の置き場は、スタブ runner が blue/stdout.log.tmp に "part" を書いたあとで書き込みできなくなり、スタブ runner は exitcode.txt を公開できずに終了コード 4 で終わる',
+  ),
+  function () {
+    assert.notEqual(process.getuid(), 0, 'environment: root can write anywhere; run the tests as a non-root user');
+    assignBlue(this, [STARTED, 'printf part >"$dir/stdout.log.tmp"', `printf '%s' "$dir" >'${this.workDir}/locked'`, 'chmod 555 "$dir"', 'exit 4']);
+  },
+);
+
+Then(literal('終了コード 4 で、stdout は "part"、stderr は "warn: runner result is not saved; output may be incomplete path:" で始まる 1 行である'), function () {
+  this.relayLockedDir = fs.readFileSync(path.join(this.workDir, 'locked'), 'utf8');
+  assert.equal(this.result.status, 4, dump(this));
+  assert.equal(this.result.stdout, 'part');
+  assert.match(this.result.stderr, /^warn: runner result is not saved; output may be incomplete path:[^\n]*\n$/);
 });

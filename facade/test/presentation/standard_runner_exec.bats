@@ -62,6 +62,27 @@ write_ssh_stub() {
 	chmod +x "$FAKE_BIN/ssh"
 }
 
+# 記録の置き場を確かめる接続に「残せる」と答え、片づけには何もせず成功する(スタブの本文)
+ANSWER_RECORD='case "${*: -1}" in *relay-gate-record=*) echo relay-gate-record=yes; exit 0 ;; *"rm -f"*) exit 0 ;; esac'
+
+# 接続先のシェルの代わりに、最後の引数を sh で実行するスタブ。引数の本文はその前に行う($cmd = 最後の引数)
+write_remote_stub() {
+	REMOTE_HOME="$BATS_TEST_TMPDIR/remote-home"
+	mkdir -p "$REMOTE_HOME"
+	write_ssh_stub 'cmd="${*: -1}"' "$@" "HOME='$REMOTE_HOME' exec sh -c \"\$cmd\""
+}
+
+# 記録した ssh の用事の並び
+ssh_purposes() {
+	awk '
+		/^call$/ { if (seen) print purpose; seen = 1; purpose = "launch" }
+		/relay-gate-record=/ { purpose = "prepare" }
+		/relay-gate-stop=/ { purpose = "stop" }
+		/rm -f "\$d\/pid"/ { purpose = "cleanup" }
+		END { print purpose }
+	' "$SSH_RECORD" | tr '\n' ' ' | sed 's/ $//'
+}
+
 # PATH の先頭に置く RDB クライアント CLI(psql)のスタブ。呼び出しを記録して失敗する
 write_psql_stub() {
 	{
@@ -292,10 +313,10 @@ arg=[a]" ]
 
 # ---- SSH 実行(ssh は PATH の先頭のスタブ。実ホストへ接続しない) ----
 
-@test "実行フェーズ_SSH実行の行の場合_sshを-nと-o BatchMode=yesだけを付けてuser@hostへ1回起動し出力と終了コードを成果物にすること" {
+@test "実行フェーズ_SSH実行の行の場合_記録を確かめてから契約の起動引数で1回だけ起動し出力と終了コードを成果物にすること" {
 	# Arrange
 	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_7" "$ROW_SSH_7"
-	write_ssh_stub 'echo done' 'exit 0'
+	write_ssh_stub "$ANSWER_RECORD" 'echo done' 'exit 0'
 
 	# Act
 	run_normal green --mode background
@@ -305,14 +326,13 @@ arg=[a]" ]
 	dir="$(role_dir green)"
 	require_exec_phase "$dir"
 	[ "$status" -eq 0 ]
-	[ "$(grep -c '^call$' "$SSH_RECORD")" = "1" ]
-	[ "$(sed -n 's/^arg=//p' "$SSH_RECORD" | sed -n 1p)" = "-n" ]
-	[ "$(sed -n 's/^arg=//p' "$SSH_RECORD" | sed -n 2p)" = "-o" ]
-	[ "$(sed -n 's/^arg=//p' "$SSH_RECORD" | sed -n 3p)" = "BatchMode=yes" ]
-	[ "$(sed -n 's/^arg=//p' "$SSH_RECORD" | sed -n 4p)" = "batch@host-green-01" ]
-	sed -n 's/^arg=//p' "$SSH_RECORD" | sed -n 5p | grep -qF "cd /var/app/work && /opt/app/bin/job001.sh"
-	# -n と -o BatchMode=yes のほかにオプションは無い
-	[ "$(grep -c '^arg=-' "$SSH_RECORD")" = "2" ]
+	[ "$(ssh_purposes)" = "prepare launch cleanup" ]
+	# どの接続も、接続先の前に付ける起動引数は同じで、ほかにオプションは無い
+	[ "$(grep -cxF 'arg=batch@host-green-01' "$SSH_RECORD")" = 3 ]
+	[ "$(grep -A 10 '^call$' "$SSH_RECORD" | grep '^arg=' | sort | uniq -c | awk '{ print $1 $2 }' | tr '\n' ' ')" = \
+		"3arg=-n 12arg=-o 3arg=BatchMode=yes 3arg=ConnectTimeout=30 3arg=ServerAliveCountMax=4 3arg=ServerAliveInterval=15 3arg=batch@host-green-01 " ]
+	grep -q '^arg=.*; cd /var/app/work && exec setsid -w sh -c ' "$SSH_RECORD"
+	grep -q ' "$d" /opt/app/bin/job001.sh$' "$SSH_RECORD"
 	[ "$(cat "$dir/stdout.log")" = "done" ]
 	assert_single_line "$dir/exitcode.txt" 0
 	[ -f "$dir/started-at.txt" ]
@@ -322,10 +342,10 @@ arg=[a]" ]
 }
 
 @test "実行フェーズ_SSH実行で引数に空白と単一引用符がある場合_接続先のシェルが解釈しても1引数ずつ実装へ届くこと" {
-	# Arrange(スタブは接続先のシェルの代わりに、接続先より後ろの引数を空白でつないだ文字列を sh -c で実行する(ssh と同じ渡し方))
+	# Arrange(スタブは接続先のシェルの代わりに、最後の引数を sh -c で実行する)
 	write_impl 'echo "argc=$#"' 'for a in "$@"; do echo "arg=[$a]"; done'
 	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_7" "JOB001,host-green-01,batch,$WORK_DIR,$IMPL,$CELL_FIXED_P2_P3,60"
-	write_ssh_stub 'shift 4' 'exec sh -c "$*"'
+	write_remote_stub
 
 	# Act
 	run_normal green --mode background -- "it's" 'a;b'
@@ -349,7 +369,7 @@ arg=[a;b]" ]
 	# Act
 	run_normal green --mode background
 
-	# Assert(ssh の 255 は 6 に読み替える)
+	# Assert(ssh の 255 は 6 に読み替える。実装を起動する前なので started-at.txt は無い)
 	local dir
 	dir="$(role_dir green)"
 	require_exec_phase "$dir"
@@ -360,6 +380,139 @@ arg=[a;b]" ]
 	[ "$(tail -n 1 "$dir/stderr.log")" = "error: ssh failed host=host-green-01 user=batch exit_code=6" ]
 	grep -qF "Connection refused" "$dir/stderr.log"
 	assert_no_tmp "$dir"
+	[ ! -e "$dir/started-at.txt" ]
+	[ ! -e "$dir/outcome.txt" ]
+	[ "$(ssh_purposes)" = "prepare" ]
+}
+
+@test "実行フェーズ_sshがPATHに無い場合_起動前の失敗として6であること" {
+	# Arrange(ssh 以外のコマンドだけを置いた PATH)
+	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_7" "$ROW_SSH_7"
+	local file
+	for file in /usr/bin/* /bin/*; do
+		[ "${file##*/}" = ssh ] || ln -sf "$file" "$FAKE_BIN/"
+	done
+	RUNNER_PATH="$FAKE_BIN"
+
+	# Act
+	run_normal green --mode background
+
+	# Assert
+	[ "$status" -eq 6 ]
+	[ "$(cat "$(role_dir green)/stderr.log")" = "error: ssh failed host=host-green-01 user=batch exit_code=6" ]
+	[ ! -e "$(role_dir green)/started-at.txt" ]
+}
+
+@test "実行フェーズ_起動のsshが255で終わった場合_実装自身の255でも結果不明とし接続先の記録を残すこと" {
+	# Arrange
+	write_impl 'echo part' 'exit 255'
+	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_7" "JOB001,host-green-01,batch,$WORK_DIR,$IMPL,[],60"
+	write_remote_stub
+
+	# Act
+	run_normal green --mode background
+
+	# Assert
+	local dir
+	dir="$(role_dir green)"
+	[ "$status" -eq 6 ]
+	assert_single_line "$dir/outcome.txt" result-unknown
+	assert_single_line "$dir/exitcode.txt" 6
+	[ "$(cat "$dir/stdout.log")" = part ]
+	[ "$(tail -n 1 "$dir/stderr.log")" = "warn: output may be incomplete after ssh disconnect" ]
+	assert_single_line "$REMOTE_HOME/.relay-gate/$RUN_ID/green/exitcode" 255
+	[[ "$(cat "$REMOTE_HOME/.relay-gate/$RUN_ID/green/pid")" =~ ^[0-9]+\ [0-9]+\ [0-9a-f-]+$ ]]
+	[ "$(ssh_purposes)" = "prepare launch" ]
+	grep -qF " WARN ssh disconnected; result unknown run_id=$RUN_ID role=green host=host-green-01 user=batch" "$RUNNER_LOG"
+}
+
+@test "実行フェーズ_SSH先の終了コードを受け取れた場合_接続先の記録を消しほかの記録は残すこと" {
+	# Arrange
+	write_impl 'exit 3'
+	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_7" "JOB001,host-green-01,batch,$WORK_DIR,$IMPL,[],60"
+	write_remote_stub
+	mkdir -p "$REMOTE_HOME/.relay-gate/$RUN_ID/blue"
+
+	# Act
+	run_normal green --mode background
+
+	# Assert
+	[ "$status" -eq 3 ]
+	[ "$(ls "$REMOTE_HOME/.relay-gate/$RUN_ID")" = blue ]
+	[ "$(grep -c ' WARN ' "$RUNNER_LOG")" = 0 ]
+}
+
+@test "実行フェーズ_接続先の記録を消せない場合_終了コードを変えずWARNを残すこと" {
+	# Arrange
+	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_7" "$ROW_SSH_7"
+	write_ssh_stub 'case "${*: -1}" in *"rm -f"*) exit 255 ;; esac' "$ANSWER_RECORD" 'exit 4'
+
+	# Act
+	run_normal green --mode background
+
+	# Assert
+	[ "$status" -eq 4 ]
+	assert_single_line "$(role_dir green)/exitcode.txt" 4
+	grep -qF " WARN remote implementation record is not removed run_id=$RUN_ID role=green" "$RUNNER_LOG"
+}
+
+@test "実行フェーズ_記録なしの実行でSSHが切れた場合_記録を確かめず警告と結果不明の状態行を標準エラーに出すこと" {
+	# Arrange
+	write_job_map "$CONFIG_DIR/blue-job-map.csv" "$HEADER_7" "$ROW_SSH_7"
+	write_ssh_stub 'echo part' 'exit 255'
+	EXTRA_ENV+=(RELAY_GATE_RECORD=off)
+
+	# Act
+	run_normal blue --mode foreground
+
+	# Assert
+	[ "$status" -eq 6 ]
+	[ "$output" = part ]
+	[ "$stderr" = "warn: output may be incomplete after ssh disconnect
+relay-gate: status=result-unknown rerun=check run_id=$RUN_ID next: list-anomalies.sh" ]
+	[ "$(ssh_purposes)" = launch ]
+}
+
+# 停止の要求を実装の実行中に置いて、runner の終わりを待つ
+stop_remote_run() {
+	write_impl "trap '' TERM" 'echo "$$" >"$0.pid"' 'while :; do sleep 0.1; done'
+	write_job_map "$CONFIG_DIR/blue-job-map.csv" "$HEADER_7" "JOB001,host-blue-01,batch,$WORK_DIR,$IMPL,[],60"
+	echo STOP_TIMEOUT_SEC=1 >"$CONFIG_DIR/job-runtime.env"
+	(
+		while [ ! -s "$IMPL.pid" ]; do sleep 0.1; done
+		: >"$(role_dir blue)/stop-requested.txt"
+	) 3>&- &
+	run_normal blue --mode foreground
+}
+
+@test "実行フェーズ_SSH先の実装の停止を求められた場合_別の接続からTERMとKILLで止めaborted_txtを公開すること" {
+	# Arrange
+	write_remote_stub
+
+	# Act
+	stop_remote_run
+
+	# Assert
+	[ "$status" -eq 6 ]
+	[ -e "$(role_dir blue)/aborted.txt" ]
+	[ ! -e "$(role_dir blue)/exitcode.txt" ]
+	[ "$(ssh_purposes)" = "prepare launch stop" ]
+	[ -z "$(ps -o stat= -p "$(cat "$IMPL.pid")" | grep -v Z)" ]
+}
+
+@test "実行フェーズ_SSH先へつながらず停止を確かめられない場合_停止未確認とし実装を止めたことにしないこと" {
+	# Arrange
+	write_remote_stub 'case "$cmd" in *relay-gate-stop=*) exit 255 ;; esac'
+
+	# Act
+	stop_remote_run
+
+	# Assert
+	kill -KILL -- "-$(cut -d ' ' -f 1 "$REMOTE_HOME/.relay-gate/$RUN_ID/blue/pid")"
+	[ "$status" -eq 6 ]
+	assert_single_line "$(role_dir blue)/outcome.txt" stop-unconfirmed
+	assert_single_line "$(role_dir blue)/exitcode.txt" 6
+	[ ! -e "$(role_dir blue)/aborted.txt" ]
 }
 
 # ---- 速報クロスチェック有効判定 ----

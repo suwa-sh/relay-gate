@@ -12,12 +12,12 @@
 #   SLOT_LAUNCH_PLAN_FOREGROUND … foreground で起動する slot(0 か 1 つ。無ければ空)
 SLOT_LAUNCH_PLAN_BACKGROUND=()
 SLOT_LAUNCH_PLAN_FOREGROUND=""
-# 起動する slot すべて(起動する順。background すべて → foreground)
+# 起動する slot すべて(起動する順。foreground → background すべて)
 SLOT_LAUNCH_PLAN_ORDER=()
 
 # 計算ルール「起動計画」と条件「slot 起動可否判定」「slot 起動順序」:
 # background 集合 = {slot : mode=background}、foreground = {slot : mode=foreground}、off は除外。
-# 起動の順は background をすべて(blue → green)→ foreground
+# 起動の順は foreground → background をすべて(blue → green)
 # 引数: blue_mode green_mode
 plan_slot_launch() {
   local -a slots=(blue green) modes=("$1" "$2")
@@ -31,10 +31,11 @@ plan_slot_launch() {
       "$FEATURE_FLAG_MODE_FOREGROUND") SLOT_LAUNCH_PLAN_FOREGROUND="${slots[index]}" ;;
     esac
   done
-  SLOT_LAUNCH_PLAN_ORDER=(${SLOT_LAUNCH_PLAN_BACKGROUND[@]+"${SLOT_LAUNCH_PLAN_BACKGROUND[@]}"})
   if [ -n "$SLOT_LAUNCH_PLAN_FOREGROUND" ]; then
-    SLOT_LAUNCH_PLAN_ORDER+=("$SLOT_LAUNCH_PLAN_FOREGROUND")
+    SLOT_LAUNCH_PLAN_ORDER=("$SLOT_LAUNCH_PLAN_FOREGROUND")
   fi
+  # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
+  SLOT_LAUNCH_PLAN_ORDER+=(${SLOT_LAUNCH_PLAN_BACKGROUND[@]+"${SLOT_LAUNCH_PLAN_BACKGROUND[@]}"})
 }
 
 # slot の実行モード(起動計画から)
@@ -58,6 +59,16 @@ SLOT_LAUNCH_RUN_ID=""
 slot_launch_run_id() {
   # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
   SLOT_LAUNCH_RUN_ID="$1-$2-$3"
+}
+
+# 渡された run_id が、run_id の形式({yyyymmddThhmmss}-{job_id}-{8 桁 hex})で、中央の job_id が JOB_ID と一致するか
+# (解析は先頭 15 文字と末尾 8 文字で行う。契約 shared_rules.run_id)
+# 引数: run_id job_id
+slot_launch_run_id_is_valid() {
+  if [ "${LC_ALL:-}" != C ]; then
+    local LC_ALL=C
+  fi
+  [[ "$1" =~ ^[0-9]{8}T[0-9]{6}-(.+)-[0-9a-f]{8}$ ]] && [ "${BASH_REMATCH[1]}" = "$2" ]
 }
 
 # 8 桁 hex 乱数の形(小文字の 16 進 8 桁)

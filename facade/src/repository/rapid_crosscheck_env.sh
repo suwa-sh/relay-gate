@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # repository: RapidCrosscheckEnvRecord(速報クロスチェック設定 rapid-crosscheck.env の読み取り。RDB には触れない)。
+# 読み取りの規則は env 形式の設定ファイルに共通で、housekeep.env の検査(usecase/validate_housekeep.sh)も RAPID_CROSSCHECK_ENV_VALUES で使う。
 # 仕様: docs/specs/latest/適用構成業務/適用構成定義フロー/クロスチェックのジョブマップと比較定義を定義する/spec.md
 #       「データフロー」repository 行(KEY=VALUE。入力の守備範囲は CLI 契約 config_input_rules)
 #       _cross-cutting/api/cli-command-contract.yaml config_input_rules(env_files / rules / snapshot / internal_failure)
@@ -13,6 +14,7 @@
 #     複製・バイト点検は slot ジョブマップと同じ関数(repository/job_map_repo.sh)を使う(同じ規則を二重に実装しない)
 # 読み込み結果(グローバル):
 #   RAPID_CROSSCHECK_ENV_KEYS             … env に現れたキー(出現順・重複なし。--verbose の info に使う)
+#   RAPID_CROSSCHECK_ENV_VALUES           … 「k:キー」→ 値(env 解析後。同じキーの重複があれば空)
 #   RAPID_CROSSCHECK_ENV_HAS_COMPARE_COMMAND … RAPID_COMPARE_COMMAND が現れたか(true|false)
 #   RAPID_CROSSCHECK_ENV_COMPARE_COMMAND  … RAPID_COMPARE_COMMAND の値(env 解析後。同じキーの重複があれば空)
 #   RAPID_CROSSCHECK_ENV_DB_CONN_REF      … RAPID_DB_CONN_REF の値(管理 DB 接続の参照名。env 解析後。同じキーの重複があれば空。
@@ -36,6 +38,7 @@ RAPID_CROSSCHECK_ENV_BLANKS=$' \t'
 
 rapid_crosscheck_env_reset() {
   RAPID_CROSSCHECK_ENV_KEYS=()
+  declare -gA RAPID_CROSSCHECK_ENV_VALUES=()
   RAPID_CROSSCHECK_ENV_HAS_COMPARE_COMMAND=false
   RAPID_CROSSCHECK_ENV_COMPARE_COMMAND=""
   RAPID_CROSSCHECK_ENV_DB_CONN_REF=""
@@ -48,16 +51,16 @@ rapid_crosscheck_env_reset() {
 }
 
 # env を読み込む(複製 → バイト点検 → 行の読み取り → 複製の削除)。
-# 複製は正常終了・失敗・シグナル(HUP / INT / TERM は複製を削除して 129 / 130 / 143)のいずれでも削除し、
+# 複製は正常終了・失敗・シグナル(HUP / INT / TERM は複製を削除して 6)のいずれでも削除し、
 # 呼び出し元の trap は読み込みの後に元へ戻す(job_map_repo_load と同じ扱い)。
 # 引数: path(存在・可読性の確認は呼び出し元 usecase の責務)
 rapid_crosscheck_env_read() {
   local path="$1" saved_traps status=0
   rapid_crosscheck_env_reset
   saved_traps="$(trap -p "${JOB_MAP_REPO_TRAP_SIGNALS[@]}")"
-  trap 'job_map_repo_remove_snapshot; exit 129' HUP
-  trap 'job_map_repo_remove_snapshot; exit 130' INT
-  trap 'job_map_repo_remove_snapshot; exit 143' TERM
+  trap 'job_map_repo_on_signal HUP' HUP
+  trap 'job_map_repo_on_signal INT' INT
+  trap 'job_map_repo_on_signal TERM' TERM
   if job_map_repo_create_snapshot "$path"; then
     rapid_crosscheck_env_read_snapshot "$JOB_MAP_REPO_SNAPSHOT" || status=$?
   else
@@ -71,8 +74,8 @@ rapid_crosscheck_env_read() {
     RAPID_CROSSCHECK_ENV_FAILED_COMMANDS="${failed_commands:+$failed_commands,}rm"
     status="$RAPID_CROSSCHECK_ENV_STATUS_COMMAND_FAILED"
   fi
-  trap - "${JOB_MAP_REPO_TRAP_SIGNALS[@]}"
-  eval "$saved_traps"
+  job_map_repo_restore_traps "$saved_traps"
+  job_map_repo_raise_deferred_signals
   return "$status"
 }
 
@@ -121,14 +124,13 @@ rapid_crosscheck_env_read_snapshot() {
     else
       key_lines["k:$key"]+=",$line_number"
     fi
+    rapid_crosscheck_env_trim "${line#*=}"
+    rapid_crosscheck_env_unquote "$RAPID_CROSSCHECK_ENV_TRIMMED"
+    RAPID_CROSSCHECK_ENV_VALUES["k:$key"]="$RAPID_CROSSCHECK_ENV_UNQUOTED"
     if [ "$key" = "$RAPID_CROSSCHECK_ENV_COMPARE_COMMAND_KEY" ]; then
-      rapid_crosscheck_env_trim "${line#*=}"
-      rapid_crosscheck_env_unquote "$RAPID_CROSSCHECK_ENV_TRIMMED"
       RAPID_CROSSCHECK_ENV_HAS_COMPARE_COMMAND=true
       RAPID_CROSSCHECK_ENV_COMPARE_COMMAND="$RAPID_CROSSCHECK_ENV_UNQUOTED"
     elif [ "$key" = "$RAPID_CROSSCHECK_ENV_DB_CONN_REF_KEY" ]; then
-      rapid_crosscheck_env_trim "${line#*=}"
-      rapid_crosscheck_env_unquote "$RAPID_CROSSCHECK_ENV_TRIMMED"
       RAPID_CROSSCHECK_ENV_DB_CONN_REF="$RAPID_CROSSCHECK_ENV_UNQUOTED"
     fi
   done <"$snapshot"
@@ -148,6 +150,7 @@ rapid_crosscheck_env_read_snapshot() {
     fi
   done
   if [ "${#RAPID_CROSSCHECK_ENV_DUPLICATE_KEYS[@]}" -gt 0 ]; then
+    RAPID_CROSSCHECK_ENV_VALUES=()
     RAPID_CROSSCHECK_ENV_HAS_COMPARE_COMMAND=false
     RAPID_CROSSCHECK_ENV_COMPARE_COMMAND=""
     RAPID_CROSSCHECK_ENV_DB_CONN_REF=""

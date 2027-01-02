@@ -30,7 +30,7 @@ x_cli_commands:
         description: "info を実行ログに出す(stderr には出さない)"
     stdin: "なし"
     stdout: "foreground 実装の標準出力そのまま。background / 速報 / run_id / relay-gate の info は含まない"
-    stderr: "foreground 実装の標準エラーそのまま。relay-gate 側のエラーのみ error: で始まる"
+    stderr: "foreground 実装の標準エラーそのまま。relay-gate 側のエラーのみ error: で始まる。relay-gate の都合で終わったときだけ、最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... が 1 行付く"
     exit_codes:
       - code: "実装の終了コード(0-255)"
         meaning: "foreground 実装の結果。運用者は 0 = 成功、非 0 = 失敗と判定する"
@@ -38,5 +38,7 @@ x_cli_commands:
         meaning: "relay-gate の設定・引数検証エラー(両 slot foreground / foreground 無し等。実装は未起動)"
       - code: 6
         meaning: "relay-gate の実行エラー(成果物ディレクトリを確認)"
+      - code: "6(状態行あり)"
+        meaning: "結果不明 / 停止未確認 / 中断。標準エラーの最後の状態行の rerun と next に従う(値は仮置き)"
 async_events: []
 schemas: []

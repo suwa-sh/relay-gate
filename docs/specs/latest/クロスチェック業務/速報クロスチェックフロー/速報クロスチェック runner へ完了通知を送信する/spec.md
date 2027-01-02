@@ -2,13 +2,13 @@
 
 ## 概要
 
-blue / green の slot runner が Runner Result(exitcode.txt)を公開した直後に、自系統の公開 function `<RAPID_CROSSCHECK_RUNNER> blue-completed|green-completed --run-id --job-id --exit-code` を起動して完了結果を一方向に通知する。完了通知で DB に入れる値は run_id / job_id / exit_code だけで、成果物のファイルパス(URI)は渡さない(worker は別ネットワークセグメントで動きファイルパスを読めないため、比較ツールへ渡す値は依頼レコードの値だけとする)。送信先の実体は feature flag の `RAPID_CROSSCHECK_RUNNER`(速報クロスチェック runner の実体。値が相対パスのときは設定ファイルのあるディレクトリを基準に解決した絶対パス。CLI 契約 `config_files.feature-flag.env.runner_path_resolution`)で解決し、facade / background-rerun が環境変数で slot runner へ渡す。runner は相手側の状態や比較依頼の要否を判断せず、自 slot の中止状態(aborted.txt の有無)も判断しない(中止後に実装が走り切って exitcode.txt を公開した場合も通常どおり通知する。条件「完了通知の系統独立」)。`RAPID_CROSSCHECK_MODE` が off 以外(foreground / background。両値の挙動は同じ)のときだけ通知し、off のときは完了通知を送信せず、速報管理 DB への接続・書き込みも行わない。完了通知の送信失敗は自動検知せず、slot runner は実行ログに警告を残して Runner Result と終了コードを変更しない(条件「完了通知失敗の扱い」)。受信側(tier-rapid-crosscheck)は速報クロスチェック設定(rapid-crosscheck.env。情報「速報クロスチェック設定」)の管理 DB 接続参照名で管理 DB に接続し、引数を検証して rapid_runs の自系統の status / completed_at を更新する(両系成功判定と依頼作成は UC「両系成功時に速報比較依頼を作成する」)。
+background の slot runner は Runner Result(exitcode.txt)を公開した直後に、foreground の分は検証の受け持ちが foreground の exitcode.txt を確かめてから、自系統の公開 function `<RAPID_CROSSCHECK_RUNNER> blue-completed|green-completed --run-id --job-id --exit-code` を起動して完了結果を一方向に通知する。完了通知で DB に入れる値は run_id / job_id / exit_code だけで、成果物のファイルパス(URI)は渡さない(worker は別ネットワークセグメントで動きファイルパスを読めないため、比較ツールへ渡す値は依頼レコードの値だけとする)。送信先の実体は feature flag の `RAPID_CROSSCHECK_RUNNER`(速報クロスチェック runner の実体。値が相対パスのときは設定ファイルのあるディレクトリを基準に解決した絶対パス。CLI 契約 `config_files.feature-flag.env.runner_path_resolution`)で解決し、facade / background-rerun が環境変数で slot runner へ渡す。runner は相手側の状態や比較依頼の要否を判断せず、自 slot の中止状態(aborted.txt の有無)も判断しない(中止後に実装が走り切って exitcode.txt を公開した場合も通常どおり通知する。条件「完了通知の系統独立」)。`RAPID_CROSSCHECK_MODE` が off 以外(foreground / background。両値の挙動は同じ)のときだけ通知し、off のときは完了通知を送信せず、速報管理 DB への接続・書き込みも行わない。完了通知の送信失敗は送信時には自動検知せず(見回りが比較の抜けとして知らせる)、通知を送る側は実行ログに警告を残して Runner Result と終了コードを変更しない(条件「完了通知失敗の扱い」)。受信側(tier-rapid-crosscheck)は速報クロスチェック設定(rapid-crosscheck.env。情報「速報クロスチェック設定」)の管理 DB 接続参照名で管理 DB に接続し、引数を検証して rapid_runs の自系統の status / completed_at を更新する(両系成功判定と依頼作成は UC「両系成功時に速報比較依頼を作成する」)。
 
 ## データフロー
 
 ```mermaid
 graph LR
-  subgraph FACADE["tier-facade(slot runner)"]
+  subgraph FACADE["tier-facade(background は slot runner、foreground は検証の受け持ち)"]
     F_UC["usecase\nPublishRunnerResult(run_id, role, exit_code)"]
     F_Dom["domain\nRapidModeGuard(環境変数 RAPID_CROSSCHECK_MODE)"]
     F_Repo["repository\nRunnerResultRecord"]
@@ -40,7 +40,7 @@ graph LR
 
 | レイヤー | データモデル | 変換内容 |
 |---------|------------|---------|
-| facade usecase | PublishRunnerResult | exitcode.txt 公開後、RapidModeGuard が off 以外(foreground / background)のときだけ gateway を呼ぶ。RAPID_CROSSCHECK_MODE / RAPID_CROSSCHECK_RUNNER は facade / background-rerun が feature-flag.env から環境変数で渡す(runner 自身は feature-flag.env を読まない) |
+| facade usecase | PublishRunnerResult | exitcode.txt 公開後(foreground の分は検証の受け持ちが公開を確かめた後)、RapidModeGuard が off 以外(foreground / background)のときだけ gateway を呼ぶ。RAPID_CROSSCHECK_MODE / RAPID_CROSSCHECK_RUNNER は facade / background-rerun が feature-flag.env から環境変数で渡す(runner 自身は feature-flag.env を読まない) |
 | facade gateway | SlotCompletedNotice(run_id, job_id, exit_code) | 引数へシリアライズして `$RAPID_CROSSCHECK_RUNNER <role>-completed` を同期起動。終了コードを実行ログに記録し、slot runner 自身の終了コードには反映しない(条件「完了通知失敗の扱い」) |
 | rapid presentation | SlotCompletedArgs | サブコマンド・引数の検証(欠落・形式・exit_code 整数) |
 | rapid domain | SlotResult | exit_code 0 → SUCCEEDED、非 0 → FAILED |
@@ -51,7 +51,7 @@ graph LR
 ```mermaid
 sequenceDiagram
   actor Sched as ジョブスケジューラ
-  box rgb(230,240,255) tier-facade(slot runner)
+  box rgb(230,240,255) tier-facade(slot runner / 検証の受け持ち)
     participant FUC as usecase (publish_runner_result)
     participant FDom as domain (rapid_mode_enabled)
     participant FGW as gateway (notify_slot_completed)
@@ -66,7 +66,8 @@ sequenceDiagram
   participant FS as FS(成果物)
   participant DB as 管理 DB(RDB。内部データストア)
 
-  Sched-)FUC: (facade 経由で起動済みの slot runner が実装実行を終える)
+  Note over Sched,FUC: background の分は slot runner が、foreground の分は検証の受け持ちが送る
+  Sched-)FUC: (facade 経由で起動済みの実装の実行が終わる)
   FUC->>FS: exitcode.txt を .tmp → mv で公開
   FUC->>FDom: rapid_mode_enabled(環境変数 RAPID_CROSSCHECK_MODE)
   alt 速報クロスチェック有効判定: off
@@ -92,7 +93,7 @@ sequenceDiagram
     FGW->>FUC: 実行ログ INFO notify finished exit_code=0
     alt 完了通知失敗の扱い: 通知先が非 0 で終了
       FGW->>FUC: 実行ログ WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N
-      FUC-->>Sched: Runner Result と終了コードは exitcode.txt のまま(自動再通知・自動検知はしない)
+      FUC-->>Sched: Runner Result と終了コードは exitcode.txt のまま(自動再通知はしない。通知の抜けは見回りが比較の抜けとして知らせる)
     end
   end
 ```
@@ -114,8 +115,8 @@ sequenceDiagram
 |--------|----------|----------|---------|-------------|
 | 速報クロスチェック有効判定 | `RAPID_CROSSCHECK_MODE` が off 以外(foreground / background)のとき通知を送り、速報管理 DB に完了結果を書き込む(foreground と background の挙動は同じ)。off なら gateway を呼ばず、管理 DB の接続設定が無くても slot 実行は成功する | tier-facade | publish_runner_result(usecase) | RAPID_CROSSCHECK_MODE=off では通知しない / RAPID_CROSSCHECK_MODE=foreground でも background と同じく通知する |
 | 完了通知の系統独立 | runner は自系統のサブコマンド(blue → blue-completed、green → green-completed)だけを起動し、相手側の rapid_runs 列や依頼の存在を参照しない。自 slot の中止状態(aborted.txt の有無)も判断せず、中止後に実装が走り切って exitcode.txt を公開した場合も通常どおり通知する(比較依頼の要否は受信側 dispatcher が条件「中止済み run の比較依頼作成除外」で判断する) | tier-facade / tier-rapid-crosscheck | notify_slot_completed / register_completion | green 未完了でも blue の通知は完結する / aborted.txt がある slot でも完了通知は通常どおり送る |
-| Runner Result 完備条件 | 通知の exit_code は公開済み exitcode.txt の値と一致させる。3 ファイルの公開(mv 完了)後にのみ通知する | tier-facade | publish_runner_result | blue の完了通知が rapid_runs に登録される |
-| 完了通知失敗の扱い | 通知の失敗(RAPID_CROSSCHECK_RUNNER の非 0 終了)は自動検知しない。slot runner は実行ログに `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` を残し、Runner Result(stdout.log / stderr.log / exitcode.txt)と終了コードは実装スクリプトの exitcode のまま変更しない(stderr.log へは追記しない。foreground slot では facade が stderr.log を中継するため、追記するとジョブスケジューラへの応答が変わる)。復旧は運用者が速報クロスチェック runner(RAPID_CROSSCHECK_RUNNER)を同一引数で再実行する(受信側は先勝ちの冪等で完了結果は一度だけ登録される)。自動再通知は行わない | tier-facade | notify_slot_completed(gateway) | 通知先が終了コード 6 でも Runner Result は変わらない / 通知失敗を運用者が同じ引数の再実行で復旧する / 通知失敗はハング検知で自動検知されない |
+| Runner Result 完備条件 | 通知の exit_code は公開済み exitcode.txt の値と一致させる。3 ファイルの公開(mv 完了)後に通知する。foreground の通知条件は CLI 契約の shared_rules.verification_worker.settled に従う | tier-facade | publish_runner_result | blue の完了通知が rapid_runs に登録される |
+| 完了通知失敗の扱い | 通知の失敗(RAPID_CROSSCHECK_RUNNER の非 0 終了と時間切れ)は、送信時には自動検知せず、見回りが比較の抜け(kind=compare-missing)として知らせる。foreground の分は検証の受け持ちが送る。通知を送る側は実行ログに `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=N` を残し、Runner Result(stdout.log / stderr.log / exitcode.txt)と終了コードは実装スクリプトの exitcode のまま変更しない(stderr.log へは追記しない。foreground slot では facade が stderr.log を中継するため、追記するとジョブスケジューラへの応答が変わる)。復旧は運用者が速報クロスチェック runner(RAPID_CROSSCHECK_RUNNER)を同一引数で再実行する(受信側は先勝ちの冪等で完了結果は一度だけ登録される)。自動再通知は行わない | tier-facade | notify_slot_completed(gateway) | 通知先が終了コード 6 でも Runner Result は変わらない / 通知失敗を運用者が同じ引数の再実行で復旧する / 通知失敗は見回りが比較の抜けとして知らせる |
 | 速報結果の位置付け | 完了通知の成否・速報側の結果は slot runner の終了コード・ジョブスケジューラ応答に影響しない | tier-facade | notify_slot_completed(gateway) | 通知先が終了コード 6 でも Runner Result は変わらない |
 | 速報と確報のモデル分離 | 受信側は rapid_runs のみを更新する。final_crosscheck_requests には触れない | tier-rapid-crosscheck | register_completion | blue の完了通知が rapid_runs に登録される |
 
@@ -149,7 +150,7 @@ sequenceDiagram
 | 情報 | 速報クロスチェック設定 | 受信側が rapid-crosscheck.env を読む。属性: 管理 DB 接続参照名(RAPID_DB_CONN_REF。値は置かず参照名のみ)、lease 期間(秒。RAPID_LEASE_SEC)、worker の poll 間隔(秒。RAPID_POLL_INTERVAL_SEC)。本 UC は管理 DB 接続参照名だけを使う(tier-rapid-crosscheck) |
 | 条件 | 速報クロスチェック有効判定 | 適用 |
 | 条件 | 完了通知の系統独立 | 適用(自 slot の中止状態(aborted.txt)も判断しない) |
-| 条件 | 完了通知失敗の扱い | 適用(送信失敗は自動検知しない。復旧は運用者の同一引数再実行) |
+| 条件 | 完了通知失敗の扱い | 適用(送信時には自動検知せず、見回りが比較の抜けとして知らせる。復旧は運用者の同一引数再実行) |
 | 画面 | slot runner 完了通知出力(→ CLI 出力) | 速報クロスチェック runner の stdout / stderr / 終了コード(実行ログにのみ残る) |
 | イベント | 完了結果の速報管理 DB 書き込み | rapid_runs の UPDATE |
 | 内部データストア | ジョブキュー兼管理 DB(RDB) | 書き込み先(relay-gate 内部の構成要素。外部システムではない) |
@@ -159,7 +160,7 @@ sequenceDiagram
 | REQ ID | SPEC ID | 対応 BDD Scenario |
 |--------|---------|-----------------|
 | REQ-001 | SPEC-001-01 | blue の完了通知が rapid_runs に登録される(SPEC-005-01) ※ AC「完了通知は RAPID_CROSSCHECK_RUNNER へ送る」の実行側。完了通知先 RAPID_CROSSCHECK_RUNNER |
-| REQ-005 | SPEC-005-01 | blue の完了通知が rapid_runs に登録される(SPEC-005-01) / green 未完了でも blue の通知は完結する(SPEC-005-01) / aborted.txt がある slot でも完了通知は通常どおり送る(SPEC-005-01) / 通知先が終了コード 6 でも Runner Result は変わらない(SPEC-005-01) / 通知失敗を運用者が同じ引数の再実行で復旧する(SPEC-005-01) / 通知失敗はハング検知で自動検知されない(SPEC-005-01) |
+| REQ-005 | SPEC-005-01 | blue の完了通知が rapid_runs に登録される(SPEC-005-01) / green 未完了でも blue の通知は完結する(SPEC-005-01) / aborted.txt がある slot でも完了通知は通常どおり送る(SPEC-005-01) / 通知先が終了コード 6 でも Runner Result は変わらない(SPEC-005-01) / 通知失敗を運用者が同じ引数の再実行で復旧する(SPEC-005-01) / 通知失敗は見回りが比較の抜けとして知らせる(SPEC-005-01) |
 | REQ-005 | SPEC-005-06 | 設定された参照名で管理 DB に接続して完了結果を登録する(SPEC-005-06) ※ AC「設定された参照名で管理 DB に接続し…」の接続参照名側。lease / poll 側は UC「速報比較依頼を claim する」 |
 | REQ-005 | SPEC-005-04 | blue の完了通知が rapid_runs に登録される(SPEC-005-01) / RAPID_CROSSCHECK_MODE=foreground でも background と同じく通知する(SPEC-005-04) / RAPID_CROSSCHECK_MODE=off では通知しない(SPEC-005-04) ※ 1 件目は background で通知・DB 書き込みを行う経路 |
 
@@ -177,7 +178,7 @@ Feature: 速報クロスチェック runner へ完了通知を送信する
     And rapid_runs に run_id=20260830T113000-JOB001-3f9a1c2e, blue_status=NULL, green_status=NULL の行がある
     And facade/20260830T113000-JOB001-3f9a1c2e/blue/exitcode.txt の中身が `0` である
     When blue runner が実装実行を終えて Runner Result を公開する
-    Then blue runner は `/opt/relay-gate/rapid-crosscheck-runner.sh blue-completed --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --exit-code 0` を起動する(送信先は環境変数 RAPID_CROSSCHECK_RUNNER の値。成果物のファイルパスは引数に含まれない)
+    Then 検証の受け持ちは `/opt/relay-gate/rapid-crosscheck-runner.sh blue-completed --run-id 20260830T113000-JOB001-3f9a1c2e --job-id JOB001 --exit-code 0` を起動する(送信先は環境変数 RAPID_CROSSCHECK_RUNNER の値。成果物のファイルパスは引数に含まれない)
     And rapid_runs の blue_status は `SUCCEEDED`、blue_completed_at はローカル ISO 8601(タイムゾーン指示子なし)の値である
     And green_status は NULL のままである
 
@@ -185,7 +186,7 @@ Feature: 速報クロスチェック runner へ完了通知を送信する
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=background RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh が定義されている
     And 速報クロスチェック設定 $RELAY_GATE_CONFIG_DIR/rapid-crosscheck.env に `RAPID_DB_CONN_REF=relaygate-db` の行があり、認証情報の値は含まれない
     And rapid_runs に run_id=20260830T113000-JOB001-3f9a1c2e, blue_status=NULL の行がある
-    When blue runner が exit_code=0 で実装実行を終えて完了通知を送る
+    When blue(foreground)が exit_code=0 で実装実行を終え、検証の受け持ちが完了通知を送る
     Then 速報クロスチェック runner は参照名 `relaygate-db` から解決した接続情報で管理 DB に接続し、rapid_runs.blue_status は `SUCCEEDED` になる
     And 速報クロスチェック runner の終了コードは 0 で、rapid-crosscheck.env 以外から接続先を解決しない
 
@@ -198,9 +199,9 @@ Feature: 速報クロスチェック runner へ完了通知を送信する
 
   Scenario: green 未完了でも blue の通知は完結する(SPEC-005-01)
     Given RAPID_CROSSCHECK_MODE=background で run_id=20260830T113000-JOB001-3f9a1c2e の green slot が RUNNING である
-    When blue runner が exit_code=3 で完了通知を送る
+    When blue(foreground)が exit_code=3 で終わり、検証の受け持ちが完了通知を送る
     Then rapid-crosscheck-runner.sh は終了コード 0 で終了し rapid_runs.blue_status は `FAILED` になる
-    And blue runner は green の状態を参照せず、blue runner の終了コードは exitcode.txt の `3` のままである
+    And 検証の受け持ちは green の状態を参照せず、blue runner の終了コードは exitcode.txt の `3` のままである
 
   Scenario: aborted.txt がある slot でも完了通知は通常どおり送る(SPEC-005-01)
     Given RAPID_CROSSCHECK_MODE=background RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh で run_id=20260830T113000-JOB001-3f9a1c2e の green slot(background)に対して運用者が abort-green を実行し、facade/20260830T113000-JOB001-3f9a1c2e/green/aborted.txt が公開されている
@@ -235,10 +236,11 @@ Feature: 速報クロスチェック runner へ完了通知を送信する
     Then 終了コードは 0 で rapid_runs.green_status は `SUCCEEDED` になり、green の Runner Result と業務ジョブのジョブスケジューラ応答は変わらない
     And 同じコマンドをもう 1 回実行しても終了コードは 0 で rapid_runs の green_* 列は変わらない(先勝ち。完了結果は一度だけ登録される)
 
-  Scenario: 通知失敗はハング検知で自動検知されない(SPEC-005-01)
+  Scenario: 通知失敗は見回りが比較の抜けとして知らせる(SPEC-005-01)
     Given run_id=20260830T113000-JOB001-3f9a1c2e の green(background)の完了通知が終了コード 6 で失敗し、rapid_runs.green_status が NULL、facade/20260830T113000-JOB001-3f9a1c2e/green/exitcode.txt が `0` である
     When ジョブスケジューラが hang-detector.sh を起動する
-    Then green の監視対象は exitcode.txt=0 により正常終了と判定され、通知失敗を理由にした alert 行は出ない(条件「完了通知失敗の扱い」: 自動検知しない。復旧は運用者の同一引数再実行)
+    Then green の監視対象は exitcode.txt=0 により正常終了と判定される
+    And blue の exitcode.txt も `0` なので、stderr に "alert: level=warning kind=compare-missing run_id=20260830T113000-JOB001-3f9a1c2e" で始まる行が 1 行出る(復旧は運用者の同一引数再実行)
 ```
 
 ## ティア別仕様

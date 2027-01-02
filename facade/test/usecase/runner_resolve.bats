@@ -44,7 +44,8 @@ resolve_green() {
 assert_failure_files() {
 	local code="$1" line="$2"
 	[ "$resolve_status" -eq "$code" ]
-	[ -f "$ROLE_DIR/started-at.txt" ]
+	# 実装を起動していないので started-at.txt は書かない(契約 artifact_layout)
+	[ ! -e "$ROLE_DIR/started-at.txt" ]
 	[ -f "$ROLE_DIR/stdout.log" ]
 	[ ! -s "$ROLE_DIR/stdout.log" ]
 	[ "$(sed -n 1p "$ROLE_DIR/stderr.log")" = "$line" ] || {
@@ -235,7 +236,6 @@ assert_failure_files() {
 	[ "$(wc -l <"$ROLE_DIR/stderr.log" | tr -d ' ')" = "1" ]
 	grep -qE " ERROR job_id=JOB999 not found in job map slot=green map=$GREEN_MAP\$" "$RUNNER_LOG"
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "1" ]
-	grep -qE '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$' "$ROLE_DIR/started-at.txt"
 }
 
 @test "resolve_execution_target_解決に失敗した場合_プロセスのstdoutとstderrに出さないこと" {
@@ -507,7 +507,7 @@ assert_failure_files() {
 
 # ---- テスト用の現在時刻 ----
 
-@test "resolve_execution_target_RELAY_GATE_NOWがある場合_started-at_txtにその値を書き実行ログにWARNを残すこと" {
+@test "resolve_execution_target_RELAY_GATE_NOWがある場合_started-at_txtを書かず実行ログにWARNを残すこと" {
 	# Arrange
 	export RELAY_GATE_NOW="2026-08-30T11:30:05Z"
 
@@ -516,7 +516,7 @@ assert_failure_files() {
 
 	# Assert
 	[ "$resolve_status" -eq 2 ]
-	[ "$(cat "$ROLE_DIR/started-at.txt")" = "2026-08-30T11:30:05Z" ]
+	[ ! -e "$ROLE_DIR/started-at.txt" ]
 	grep -qE " WARN test clock injected now=2026-08-30T11:30:05Z\$" "$RUNNER_LOG"
 }
 
@@ -588,7 +588,7 @@ assert_failure_files() {
 	grep -qE " WARN runner result already published run_id=$RUN_ID role=green\$" "$RUNNER_LOG"
 }
 
-@test "resolve_execution_target_started-at_txtだけがある場合_上書きして4ファイルを揃えること" {
+@test "resolve_execution_target_started-at_txtだけがある場合_書き換えずに3ファイルを揃えること" {
 	# Arrange
 	mkdir -p "$ROLE_DIR"
 	printf 'old\n' >"$ROLE_DIR/started-at.txt"
@@ -597,8 +597,10 @@ assert_failure_files() {
 	resolve_green JOB001 green
 
 	# Assert
-	assert_failure_files 2 "error: job map not found slot=green map=$GREEN_MAP"
-	[ "$(cat "$ROLE_DIR/started-at.txt")" != "old" ]
+	[ "$resolve_status" -eq 2 ]
+	[ "$(cat "$ROLE_DIR/stderr.log")" = "error: job map not found slot=green map=$GREEN_MAP" ]
+	[ "$(cat "$ROLE_DIR/exitcode.txt")" = "2" ]
+	[ "$(cat "$ROLE_DIR/started-at.txt")" = "old" ]
 }
 
 @test "resolve_execution_target_成果物ディレクトリに書けない場合_実行ログにERRORを残して6でexitcode_txtが無いこと" {
@@ -842,7 +844,7 @@ assert_aborted_slot_untouched() {
 
 # ---- テスト用の現在時刻(引数の違反の経路。attempt 3) ----
 
-@test "runner_resolve_reject_invocation_RELAY_GATE_NOWがある場合_started-at_txtにその値を書き実行ログにWARNを残すこと" {
+@test "runner_resolve_reject_invocation_RELAY_GATE_NOWがある場合_started-at_txtを書かず実行ログにWARNを残すこと" {
 	# Arrange
 	export RELAY_GATE_NOW="2026-08-30T11:30:05Z"
 
@@ -852,7 +854,6 @@ assert_aborted_slot_untouched() {
 
 	# Assert
 	assert_failure_files 2 "error: option required option=--job-id"
-	[ "$(cat "$ROLE_DIR/started-at.txt")" = "2026-08-30T11:30:05Z" ]
 	[ "$(grep -c ' WARN test clock injected now=2026-08-30T11:30:05Z$' "$RUNNER_LOG")" = "1" ]
 }
 

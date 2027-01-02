@@ -46,6 +46,8 @@
 - **設定ファイルの読み込み(共通規約の参照)**: 読む設定ファイル(env / CSV)の入力の守備範囲は CLI 契約 `config_input_rules` に従う(形式(UTF-8 / LF)から外れた NUL バイト・不正な文字コード・BOM・CR と、env の invalid line・同じキーが 2 行以上ある設定(`error: duplicate key key=<KEY> lines=<n1,n2,...> path: ...`。どちらの行の値も使わない。報告の順は `config_input_rules.env_files`)は契約と同文の error 行で拒否して終了コード 2、読み込みは 1 時点の内容だけで判定、補助コマンドの失敗は終了コード 6。値は本 tier に複写しない。判定する BDD は UC「slot ごとのジョブマップを定義する」に置く)。stdout / stderr / 実行ログに出す任意入力の制御文字は `ui-design.md`「制御文字の表記」の可視表記にする。bash の最低版は 5.0(契約 `conventions.runtime_prerequisites`)
 - **バリデーション**: presentation で上表の形式検証(サブコマンド・run_id・job_id・exit_code。成果物のファイルパスは受け取らない)
 - **確認プロンプト**: なし
+- **値の検査**: `--run-id` / `--job-id` が形式(CLI 契約 shared_rules.run_id)に合わなければ `error: invalid value option=--run-id|--job-id value=...`(2)。管理 DB には接続しない
+- **終了コードの置き場**: 通知された終了コードは状態(SUCCEEDED / FAILED)に直して rapid_runs に登録する。終了コードの値そのものは、同じ run の slot_executions.exit_code に残る(rapid_runs に終了コードの列は無い。USDM SPEC-011-02 の「blue / green の終了コード」はこの列で参照する)
 - **冪等性(先勝ち。契約 idempotency と同じ)**: `UPDATE rapid_runs SET blue_status=?, blue_completed_at=? WHERE run_id=? AND blue_status IS NULL`。同一 run_id + role の 2 回目以降の通知は更新 0 行となり、既存値を変更せず終了コード 0(stderr には何も出さず、実行ログに `INFO completion already registered` を残す)。通知値が既存値と異なっても既存値を保持する(同一 run の同一 role が異なる結果で通知されることは Runner Result Contract 上あり得ない)。運用者が通知失敗の復旧として同じ引数で再実行する場合もこの規則で安全
 - **エラーハンドリング**: DB 失敗は gateway が非 0 を返し usecase が 1 回ログして presentation が 6 を返す
 - **クラッシュ耐性**: 本 UPDATE は dispatcher(UC「両系成功時に速報比較依頼を作成する」)の判定・INSERT と同一トランザクション内で行う。COMMIT 前に落ちれば自系統列は NULL のまま(通知が届かなかったのと同じ)。COMMIT 後は自系統列と完了状況・依頼が揃って確定する。再通知は冪等

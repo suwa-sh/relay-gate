@@ -1,0 +1,39 @@
+uc: "コンテナで業務ジョブを見届ける"
+business: "実装切替業務"
+buc: "実装切替ジョブ実行フロー"
+paths: []
+x_cli_commands:
+  - name: "entrypoint.sh"
+    tier: "tier-facade"
+    role: "defines"
+    synopsis: "entrypoint.sh [facade.sh と同じ引数]"
+    invoked_by: "コンテナの最初のプロセス(起動スクリプトの --entrypoint)。コンテナなしでは使わない"
+    args: []
+    options: []
+    stdin: "なし"
+    stdout: "facade.sh の出力をそのまま流す。番人自身は出さない"
+    stderr: "同上。facade が先に消えたときは成果物の場所を 1 行出す。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す"
+    exit_codes:
+      - code: "foreground の終了コード"
+        meaning: "facade が先に消えても、本番の終わりを待って本当の終了コードを返す"
+      - code: "6(結果不明)"
+        meaning: "facade が先に消え、終了コードの記録も無い"
+      - code: "6(停止未確認)"
+        meaning: "停止処理の後に、止まったことを確かめられない"
+      - code: "6(中断)"
+        meaning: "中断して停止を確かめた(TERM / INT)"
+  - name: "facade.sh"
+    tier: "tier-facade"
+    role: "uses"
+    synopsis: "facade.sh [--run-id <run_id>] [--only foreground|background] JOB_ID [PARAM...]"
+    invoked_by: "entrypoint.sh(コンテナの中)"
+    args: []
+    options: []
+    stdin: "なし"
+    stdout: "foreground slot の stdout.log を無加工中継"
+    stderr: "foreground slot の stderr.log を無加工中継"
+    exit_codes:
+      - code: "foreground の exitcode.txt の値"
+        meaning: "契約は UC「slot 実行モードを選択して runner を起動する」が定義する"
+async_events: []
+schemas: []

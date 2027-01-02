@@ -9,8 +9,8 @@ bats_require_minimum_version 1.5.0
 setup() {
 	local src="$BATS_TEST_DIRNAME/../../src" name
 	for name in domain/cli_field domain/feature_flag domain/relay_gate_clock domain/parallel_run domain/slot_execution \
-		gateway/filesystem_adapter gateway/execution_log gateway/rdb_client repository/runner_result_repo \
-		repository/parallel_run_repo presentation/scheduler_response usecase/relay_foreground_result; do
+		gateway/filesystem_adapter gateway/run_lock gateway/execution_log gateway/rdb_client repository/runner_result_repo \
+		repository/parallel_run_repo presentation/scheduler_response usecase/relay_foreground_result usecase/run_verification; do
 		# shellcheck source=/dev/null
 		source "$src/$name.sh"
 	done
@@ -45,7 +45,12 @@ STUB
 # 引数: rapid_crosscheck_mode [conn_ref]
 relay() {
 	RELAY_STATUS=0
-	relay_foreground_result "$RUN_ID" blue "$ROLE_DIR" "$1" "${2:-}" >"$OUT" 2>"$ERR" || RELAY_STATUS=$?
+	relay_foreground_result "$RUN_ID" blue "$ROLE_DIR" >"$OUT" 2>"$ERR" || RELAY_STATUS=$?
+	if [ "$RELAY_FOREGROUND_RESULT_RELAYED" = true ] && parallel_run_completes_on_relay "$1"; then
+		relay_gate_clock_now
+		relay_gate_clock_format_datetime "$RELAY_GATE_CLOCK_EPOCH"
+		LAUNCH_SLOTS_RUN_ID="$RUN_ID" LAUNCH_SLOTS_CONN_REF="$2" run_verification_complete "$RELAY_GATE_CLOCK_TEXT"
+	fi
 }
 
 @test "relay_foreground_result_RAPID_CROSSCHECK_MODEがoffの場合_2ファイルを無加工で流しexitcodeの値を返して管理DBへ触れないこと" {
@@ -151,7 +156,7 @@ artifact_dir: $ROLE_DIR" ]
 
 	# Act
 	RELAY_STATUS=0
-	relay_foreground_result "$RUN_ID" blue "$odd_dir" off "" >"$OUT" 2>"$ERR" || RELAY_STATUS=$?
+	relay_foreground_result "$RUN_ID" blue "$odd_dir" >"$OUT" 2>"$ERR" || RELAY_STATUS=$?
 
 	# Assert(2 行のまま。生のタブを出さない)
 	[ "$RELAY_STATUS" -eq 6 ]
@@ -162,12 +167,31 @@ artifact_dir: $ROLE_DIR" ]
 @test "relay_foreground_result_標準出力へ流せない場合_実行ログにERRORを残しstderr_logは流して終了コードを変えずCOMPLETEDにしないこと" {
 	# Act(標準出力を閉じて起動する。流し始めた後の失敗にあたる)
 	RELAY_STATUS=0
-	relay_foreground_result "$RUN_ID" blue "$ROLE_DIR" background mgmt-db >&- 2>"$ERR" || RELAY_STATUS=$?
+	relay_foreground_result "$RUN_ID" blue "$ROLE_DIR" >&- 2>"$ERR" || RELAY_STATUS=$?
 
 	# Assert
 	[ "$RELAY_STATUS" -eq 4 ]
+	[ "$RELAY_FOREGROUND_RESULT_RELAYED" = false ]
 	cmp "$ERR" "$ROLE_DIR/stderr.log"
 	grep -q " ERROR relay failed run_id=$RUN_ID role=blue file=stdout.log$" "$LOG"
 	grep -q " INFO relay finished run_id=$RUN_ID duration_ms=" "$LOG"
 	[ ! -e "$FAKE_PSQL_LOG.args" ]
+}
+
+@test "run_verification_終了コードと中断の印が両方ある場合_中継か受け取り手の終了を待つこと" {
+	LAUNCH_SLOTS_RUN_DIR="${ROLE_DIR%/*}"
+	RUN_STATE_RELAYED_FILE=relayed.txt
+	RUN_STATE_RECEIVED_FILE=received.txt
+	RUN_STATE_RECEIVER_LOCK_FILE=receiver.lock
+	touch "$ROLE_DIR/aborted.txt"
+	exec 9>"$LAUNCH_SLOTS_RUN_DIR/receiver.lock"
+	flock -x 9
+
+	run -2 run_verification_check_foreground_settled "$ROLE_DIR"
+
+	touch "$LAUNCH_SLOTS_RUN_DIR/received.txt"
+	run -0 run_verification_check_foreground_settled "$ROLE_DIR"
+	rm "$LAUNCH_SLOTS_RUN_DIR/received.txt"
+	touch "$LAUNCH_SLOTS_RUN_DIR/relayed.txt"
+	run -0 run_verification_check_foreground_settled "$ROLE_DIR"
 }

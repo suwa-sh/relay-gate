@@ -8,7 +8,7 @@
 // 後始末(h.cleanup)は select-slot-mode-and-launch-runners.steps.js の After を使う。
 //
 // I/O 境界は実体で検証する(補助は UC BDD と同じ features/uc/steps/support/facade-harness.js を require で使う。複製しない):
-//   - facade/bin/facade.sh を実プロセスとして起動し、facade が両 slot の標準の slot runner(runners/standard-runner.sh)を
+//   - relay-gate.sh を実プロセスとして起動し、facade が両 slot の標準の slot runner(runners/standard-runner.sh)を
 //     runner IF で起動する。relay-gate は Scenario ごとの一時ディレクトリの /opt/relay-gate に配置する(複製。リポジトリには書かない)
 //   - どのジョブマップで解決したかは、標準の slot runner の実行ログの解決の行(job map resolved ... host=... map_version=...)で見る。
 //     ジョブマップごとに map_version の値を変えておき、使われたファイルを見分ける
@@ -126,14 +126,14 @@ function runnerRecord(world, slot, kind) {
 
 // facade が終わった後も動く background の runner を含め、両 slot の runner の終了を待つ
 function waitRunners(world) {
-  for (const slot of SLOTS) {
+  for (const slot of world.retStartedSlots || SLOTS) {
     runnerRecord(world, slot, 'status');
   }
 }
 
 // ジョブスケジューラがジョブを起動する = facade.sh を JOB_ID と PARAM だけで起動する
 function startJob(world) {
-  h.runFacade(world, world.retJobArgs);
+  h.runRelayGate(world, world.retJobArgs);
   waitRunners(world);
 }
 
@@ -254,10 +254,10 @@ function resolvedTarget(world, slot) {
 
 // ---- SPEC-002-03-1(@atdd_SPEC-002-03-1) ----
 
-Given(literal('ジョブスケジューラのジョブ定義が facade の呼び出しと JOB_ID・PARAM だけを持つ'), function () {
+Given(literal('ジョブスケジューラのジョブ定義が起動スクリプトの呼び出しと JOB_ID・PARAM だけを持つ'), function () {
   arrangeStandardRunners(this);
   writeDefaultMaps(this);
-  // ジョブ定義 = `facade.sh JOB001 20260830`。ホスト・実行ユーザー・スクリプトは持たない(持つのはジョブマップ)
+  // ジョブ定義 = `relay-gate.sh JOB001 20260830`。ホスト・実行ユーザー・スクリプトは持たない(持つのはジョブマップ)
   this.retJobArgs = ['JOB001', '20260830'];
 });
 
@@ -265,7 +265,7 @@ When(literal('ジョブを起動する'), function () {
   startJob(this);
 });
 
-Then(literal('facade は JOB_ID を runner に渡し、runner がジョブマップで実行先を解決する'), function () {
+Then(literal('起動スクリプトから呼ばれた facade は JOB_ID を runner に渡し、runner がジョブマップで実行先を解決する'), function () {
   for (const slot of SLOTS) {
     assertInvoked(this, slot);
     assertResolvedFrom(this, slot, `/etc/relay-gate/${slot}-job-map.csv`, `map-${slot}-default`);
@@ -281,6 +281,7 @@ Given(literal('JOB_ID がジョブマップに未定義'), function () {
   // 両 slot のジョブマップにあるのは JOB001 の行だけ。起動するのは JOB999
   writeDefaultMaps(this);
   this.retJobArgs = ['JOB999'];
+  this.retStartedSlots = ['blue'];
 });
 
 When(literal('runner を起動する'), function () {
@@ -288,7 +289,9 @@ When(literal('runner を起動する'), function () {
 });
 
 Then(literal('非 0 の exitcode.txt と原因を含む stderr.log が出力される'), function () {
-  for (const slot of SLOTS) {
+  // 本番(blue)が始まらなかったため、検証の受け持ちは background の green を起動しない
+  assert.equal(fs.readFileSync(path.join(slotDir(this, 'green'), 'skipped.txt'), 'utf8'), 'reason=foreground-not-started\n');
+  for (const slot of this.retStartedSlots) {
     assertInvoked(this, slot);
     const dir = slotDir(this, slot);
     // Runner Result の 3 ファイルが揃う(実装は実行していないため stdout.log は空。書きかけの一時ファイルは残らない)

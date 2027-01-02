@@ -8,6 +8,8 @@
 > 前イベント(`20260908_024000_feedback_slot_status_wording`)では前々イベントの確認推奨項目 #16(条件「slot 実行の状態導出規則」の管理 DB 側文言)が feedback request `20260908_slot_status_wording`(CR-c770d8f0-019。利用者決定 DIST-029 A)で RDRA(event `20260908_011000`)/ USDM(SPEC-005-02 AC9)に取り込まれ、Spec 側の仮採用注記を除去して条件名参照に統一した(下記「解消済み」)。
 > 本イベント(`20260908_062000_feedback_spec_machine_readable`)では、後工程・スキルへの変更要求 SR-001 / SR-002 が distillery 1.15.1 の dist-spec スキーマ(`schema-spec-event.json` の `use_cases[].usdm`、`schema-rdb-schema.json` の `columns[].enum`)で対応済みになったため、feedback request `20260908_spec_machine_readable`(CR-c770d8f0-020 / 021 / 022。利用者決定 2026-09-08 D1 = A / D2 = A)で Spec 側の投入(spec-event.yaml の usdm[] 32 UC、rdb-schema.yaml の enum[] 14 列、cli-command-contract.yaml `shared_rules.state_codes` の derived_from 化)を行い、SR-001 / SR-002 を解消済みへ移した。RDRA への残存変更要望・スキルへの残存変更要求はいずれも無い。
 
+> 2026-12-28 の差分更新(`20261229_130141_feedback_production_first_policy`)では、本番を優先する動き方への変更(CR-PF-001〜008)の要素を先に RDRA へ反映しており、Spec 側から新しく出した変更要望は無い。
+
 ## 変更要望一覧(残存)
 
 残存する RDRA への変更要望は無い(#16 は前イベントで解消済み)。後工程・スキルへの変更要求(SR-*)も残存しない(SR-001 / SR-002 は本イベントで解消済み)。

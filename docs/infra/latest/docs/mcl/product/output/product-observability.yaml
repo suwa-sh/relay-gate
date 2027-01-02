@@ -91,13 +91,13 @@ dashboards:
 alerting:
   rules:
     - id: "alert-health-check"
-      condition: "hang-detector が長時間未完了run(exitcode.txt も aborted.txt も無く経過時間が hang_detect_limit_minutes 超過)を新たに検知(ハング疑いだけなら hang-detector は警告終了)。aborted.txt がある対象は中止済みとして終端し通知しない。通知済みの異常は再通知しない(RAPID_CROSSCHECK_MODE=off では成果物ルート配下の通知済みの印で判定)"
+      condition: "hang-detector が長時間未完了run(exitcode.txt も aborted.txt も無く経過時間が hang_detect_limit_minutes 超過)を新たに検知(検証側の異常だけなら hang-detector は既定で正常終了し、異常の一覧に残す)。aborted.txt がある対象は中止済みとして終端し通知しない。通知済みの異常は再通知しない(RAPID_CROSSCHECK_MODE=off では成果物ルート配下の通知済みの印で判定)"
       severity: "warning"
-      channel: "ジョブスケジューラの障害通知(hang-detector の警告終了。詳細は標準エラーの 1 件 1 行)"
+      channel: "異常の一覧(list-anomalies.sh)と標準エラーの 1 件 1 行。設定で、任意の通知コマンドと警告終了も選べる"
     - id: "alert-error-rate"
       condition: "run_exit_code非0、またはクロスチェック不一致検知(中止済み run(並行稼働実行 ABORTED または対象 slot の slot 実行 ABORTED)で速報比較依頼を作成しなかった warning、abort-blue / abort-green による未着手依頼の ABORTED 化(競合窓の保険)、abort-rapid-crosscheck による REQUESTED / CLAIMED / RUNNING 依頼の ABORTED 化、worker が条件付き UPDATE 0 件で比較を開始しなかった事象は対象外)"
       severity: "error"
-      channel: "ジョブスケジューラの障害通知(hang-detector が background 実行エラー・速報クロスチェック異常を 1 件でも新たに見つけたら失敗で終える。詳細は標準エラーの 1 件 1 行)。業務ジョブ自身の非 0 終了はそのジョブの障害通知で届く"
+      channel: "異常の一覧(list-anomalies.sh)と標準エラーの 1 件 1 行。設定で、任意の通知コマンドと警告終了も選べる。本番に関わる異常(受け取り手が消えた・途中で消えた・結果不明・停止未確認)は、hang-detector の失敗としてジョブスケジューラの障害通知で届く。業務ジョブ自身の非 0 終了はそのジョブの障害通知で届く"
     - id: "alert-backup-failure"
       condition: "日次pg_basebackupが失敗、またはWALアーカイブが停止"
       severity: "error"

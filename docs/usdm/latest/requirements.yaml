@@ -1,15 +1,14 @@
 version: "1.0"
-event_id: "20261116_013000_feedback_standard_runner_job_map_location"
-created_at: "2026-11-16T01:30:00"
-source: "docs/usdm/events/ を順に適用したスナップショット(既存スナップショットに feedback 20261116_standard_runner_job_map_location の増分 20261116_013000_feedback_standard_runner_job_map_location を適用。CR-65b09d93-001 標準の slot runner の正式な提供を REQ-001 と REQ-013 へ、CR-65b09d93-002 feature flag に slot ジョブマップの場所を書く任意の 2 キーを REQ-001 と REQ-004 の仕様文と受け入れ基準へ反映)"
+event_id: "20261230_050000_feedback_background_order_minimal"
+created_at: "2026-12-30T05:00:00"
+source: "docs/usdm/events/ を順に適用したスナップショット(20261230_040000_feedback_background_order までのスナップショットに、REQ-018 を小さくする増分 20261230_050000_feedback_background_order_minimal を適用)"
 system_name: "relay-gate 並行稼働実行基盤"
-last_updated: "2026-11-16T01:30:00"
-last_event_id: "20261116_013000_feedback_standard_runner_job_map_location"
+last_updated: "2026-12-30T05:00:00"
+last_event_id: "20261230_050000_feedback_background_order_minimal"
 feedback_request:
-  feedback_request_id: "20261116_standard_runner_job_map_location"
-  input_sha256: "733163f9092ac7055b410880c40f85fd312b2684f25fb0fb20d8d3412626822a"
-  request_ids: ["CR-65b09d93-001","CR-65b09d93-002"]
-  work_unit_ids: ["CR-65b09d93-001#1","CR-65b09d93-002#1"]
+  feedback_request_id: "20261230_background_order_minimal"
+  request_ids: ["CR-BO-002"]
+  work_unit_ids: ["CR-BO-002#1"]
 
 requirements:
   - id: "REQ-001"
@@ -20,7 +19,7 @@ requirements:
       - id: "SPEC-001-01"
         specification: "facade は feature flag 設定を読み込み、slot(blue / green)ごとの実行モード(foreground / background / off)を選択する。feature flag 設定は、元の方針資料の設定契約の 9 キー(BLUE_MODE / GREEN_MODE / RAPID_CROSSCHECK_MODE、BLUE_IMPL / GREEN_IMPL、BLUE_RUNNER / GREEN_RUNNER / RAPID_CROSSCHECK_RUNNER / RAPID_CROSSCHECK_WORKER。各キーの要否はこれまでの規則のまま)に、slot ジョブマップの場所を書く任意の 2 キー(blue 用と green 用に 1 つずつ。キー名は仕様で確定する。推奨は BLUE_JOB_MAP_CSV / GREEN_JOB_MAP_CSV)を加えた構成とする。任意の 2 キーを書かない設定(元の方針資料のしくみの資料にある 9 キーだけの設定例)は、そのまま通る。未知のキーとして扱うのは、9 キーと任意の 2 キーのどちらでもないキーとする。任意の 2 キーの値の扱いは SPEC-004-01 に従う"
         acceptance_criteria:
-          - "Given feature flag 設定に BLUE_MODE=foreground, GREEN_MODE=background が定義されている When ジョブスケジューラが facade を起動する Then blue が foreground、green が background として起動される"
+          - "Given feature flag 設定に BLUE_MODE=foreground, GREEN_MODE=background が定義されている When ジョブスケジューラが業務ジョブを起動する Then blue が foreground、green が background として起動される"
           - "Given slot の実行モードが off である When facade を起動する Then その slot の runner は起動されない"
           - "Given 確報クロスチェックの制御設定は feature flag に含まれない When facade を起動する Then facade は確報クロスチェックを起動しない"
           - "Given 元資料の 9 キー(BLUE_MODE / GREEN_MODE / RAPID_CROSSCHECK_MODE / BLUE_IMPL / GREEN_IMPL / BLUE_RUNNER / GREEN_RUNNER / RAPID_CROSSCHECK_RUNNER / RAPID_CROSSCHECK_WORKER)で feature flag 設定を書く When 設定を検証する Then 未知キーの警告は出ない"
@@ -30,9 +29,9 @@ requirements:
           - "Given 元資料の 9 キーだけを書き、slot ジョブマップの場所を書くキーが無い feature flag 設定 When 設定を検証する Then ジョブマップの場所を書くキーが無いことを理由とするエラーも警告も出ない"
           - "Given 元資料の 9 キーと任意の 2 キーのどちらでもないキーを書いた feature flag 設定 When 設定を検証する Then そのキーについて未知キーの警告が出る"
         feedback_source:
-          feedback_request_id: "20261116_standard_runner_job_map_location"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-65b09d93-002#1"
+            - "CR-PF-003#1"
         affected_models:
           - type: "information"
             action: "add"
@@ -127,15 +126,23 @@ requirements:
             target: "適用構成定義フロー"
 
   - id: "REQ-002"
-    requirement: "facade は background slot を先に起動してから foreground slot を起動し、foreground の結果だけを待機してジョブスケジューラへ返すこと"
-    reason: "foreground が長時間実行中でも background slot を同時に実行させ、並行稼働の実行時間を延ばさないため。またジョブスケジューラとの契約(標準出力・標準エラー・終了コード)を維持するため"
+    requirement: "facade は foreground slot を先に起動し、background slot と速報クロスチェックの不備や遅れに影響されずに、foreground の結果だけを待機して呼び出し元へ返すこと"
+    reason: "本番の実行と結果を、検証側と管理 DB の不具合から守るため。foreground の実行中に background slot も同時に実行させ、並行稼働の実行時間を延ばさないため。またジョブスケジューラとの契約(標準出力・標準エラー・終了コード)を維持するため"
     priority: "must"
     specifications:
       - id: "SPEC-002-01"
-        specification: "facade は (1) background の blue・green slot をすべて起動して PID と成果物ディレクトリを確定し、(2) foreground slot を起動し(この時点では待機しない)、(3) すべての slot を起動してから foreground の PID だけを待機する、という順序を固定する"
+        specification: "facade は (1) foreground slot を起動し、(2) 検証の受け持ち(管理 DB への登録、background slot の起動、foreground 側の完了通知)を別のプロセスとして切り離して起動し、(3) その成否と完了を待たずに foreground の PID だけを待機する、という順序を固定する。background slot は foreground が始まったことを確かめてから起動する。成果物の置き場に書けないときは、記録をあきらめ、foreground だけを動かして出力をそのまま流す。検証の受け持ちに必要な設定の不備、管理 DB の停止、background slot の起動失敗では、foreground を止めず、応答も変えない。foreground slot の設定の不備、ジョブマップに JOB_ID が無いこと、foreground がちょうど 1 slot でないことは、これまでどおりエラーで終わる"
         acceptance_criteria:
-          - "Given BLUE_MODE=foreground, GREEN_MODE=background When facade を起動する Then green が先に background 起動され、その後 blue が起動され、facade は blue の終了のみを待機する"
+          - "Given BLUE_MODE=foreground, GREEN_MODE=background When facade を起動する Then blue が先に起動され、その後 green が background で起動され、facade は blue の終了のみを待機する"
+          - "Given 管理 DB が停止している When 並行稼働モードで facade を起動する Then blue の標準出力・標準エラー・終了コードがそのまま返り、その回の速報比較依頼は作られない"
+          - "Given green の runner の実体が無い When 並行稼働モードで facade を起動する Then blue の結果がそのまま返り、green を起動できなかったことが異常の一覧に残る"
+          - "Given 管理 DB が接続後に応答しない When blue が終了する Then 管理 DB の応答を待たずに blue の結果が返る"
           - "Given foreground slot が長時間実行中 When 実行状況を確認する Then background slot は foreground と同時に実行されている"
+          - "Given 成果物の置き場に書けない When 起動する Then foreground の実装が動いて結果が返り、記録できなかったことが標準エラーに出る"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-001#1"
         affected_models:
           - type: "buc"
             action: "modify"
@@ -144,15 +151,15 @@ requirements:
             action: "add"
             target: "slot 起動順序の固定"
       - id: "SPEC-002-02"
-        specification: "facade は foreground slot の Runner Result(stdout.log / stderr.log / exitcode.txt)を、そのまま標準出力・標準エラー・終了コードとしてジョブスケジューラへ中継する"
+        specification: "facade は foreground slot の Runner Result(stdout.log / stderr.log / exitcode.txt)を、そのまま標準出力・標準エラー・終了コードとしてジョブスケジューラへ中継する。relay-gate の都合で終わったとき(結果不明、停止未確認、中断、relay-gate 自身のエラー)だけ、終了コードを 6 とし、標準エラーの最後に、状態・再実行してよいか・run_id・次のコマンドを 1 行で足す(relay-gate が自分で返す終了コードは 0 / 2 / 3 / 6 だけとする)。実装の終了コードは変換せずに返す。実装が非 0 で終わっただけのときは何も足さない"
         acceptance_criteria:
           - "Given foreground slot が終了し 3 ファイルが揃った When facade が応答する Then stdout.log が標準出力、stderr.log が標準エラー、exitcode.txt の値が終了コードとしてジョブスケジューラへ返る"
           - "Given 速報クロスチェックが失敗した When foreground の結果を確認する Then ジョブスケジューラへの応答は変わらない"
           - "Given facade が応答した When ジョブスケジューラ応答の内容を確認する Then 標準出力・標準エラー・終了コードだけで応答時刻を持たず、実行日時の履歴はジョブスケジューラが保持する"
         feedback_source:
-          feedback_request_id: "20260905_todo_resolution"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-c770d8f0-007#1"
+            - "CR-PF-008#1"
         affected_models:
           - type: "information"
             action: "add"
@@ -164,9 +171,13 @@ requirements:
             action: "modify"
             target: "ジョブスケジューラ応答"
       - id: "SPEC-002-03"
-        specification: "ジョブスケジューラは facade に JOB_ID [PARAM...] だけを渡す。facade は比較対象や実装固有の起動方式を判断せず、slot と mode の選択と foreground 結果の応答だけを行う"
+        specification: "業務ジョブの入口は起動スクリプト(relay-gate.sh)の 1 つとする(2026-12-29 利用者決定)。ジョブスケジューラや運用者は、起動スクリプトに JOB_ID [PARAM...] だけを渡し、facade を直接呼ばない。ジョブ定義は、コンテナのあるなしによらず同じにする。facade は起動スクリプト(コンテナでは番人)から呼ばれる内部の部品とし、起動スクリプトは facade に、run_id と受け持ち(本番だけ・検証だけ)を追加のオプションで渡せる。facade は比較対象や実装固有の起動方式を判断せず、slot と mode の選択と foreground 結果の応答だけを行う"
         acceptance_criteria:
-          - "Given ジョブスケジューラのジョブ定義が facade の呼び出しと JOB_ID・PARAM だけを持つ When ジョブを起動する Then facade は JOB_ID を runner に渡し、runner がジョブマップで実行先を解決する"
+          - "Given ジョブスケジューラのジョブ定義が起動スクリプトの呼び出しと JOB_ID・PARAM だけを持つ When ジョブを起動する Then 起動スクリプトから呼ばれた facade は JOB_ID を runner に渡し、runner がジョブマップで実行先を解決する"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-003#1"
         affected_models:
           - type: "business_policy"
             action: "add"
@@ -178,11 +189,17 @@ requirements:
     priority: "must"
     specifications:
       - id: "SPEC-003-01"
-        specification: "runner は <FACADE_RUN_DIR>/<FACADE_RUN_ROLE>/ 配下に started-at.txt、stdout.log、stderr.log、exitcode.txt を出力する。exitcode.txt は数値だけを 1 行で保持し、runner の終了コードは exitcode.txt と一致する。3 ファイルは実行終了後に揃えて公開する"
+        specification: "runner は <FACADE_RUN_DIR>/<FACADE_RUN_ROLE>/ 配下に started-at.txt、stdout.log、stderr.log、exitcode.txt を出力する。exitcode.txt は数値だけを 1 行で保持し、runner の終了コードは exitcode.txt と一致する。3 ファイルは実行終了後に揃えて公開する。成果物の置き場に書けないときは、foreground の実装を止めず、記録をあきらめて、実装の出力と終了コードをそのまま返し、書けなかったことを標準エラーで知らせる。実行の途中や終了後に書けなくなったときは、保存できた分の出力と実装の本当の終了コードを返し、同じように知らせる"
         acceptance_criteria:
           - "Given slot 実行が終了した When 成果物ディレクトリを確認する Then stdout.log、stderr.log、exitcode.txt が揃って存在し、exitcode.txt は数値 1 行である"
           - "Given runner が終了した When runner の終了コードを確認する Then exitcode.txt の値と一致する"
           - "Given role の起動時 When 成果物ディレクトリを確認する Then started-at.txt に起動時刻が記録されている"
+          - "Given 成果物の置き場に書けない When foreground を起動する Then 実装の出力と終了コードがそのまま返り、記録できなかったことが標準エラーに出る"
+          - "Given foreground の実行中に成果物の置き場へ書けなくなった When 実装が終わる Then 実装の終了コードと、保存できた分の出力が返り、出力が欠けている場合があることが標準エラーに出る"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-001#1"
         affected_models:
           - type: "information"
             action: "modify"
@@ -191,9 +208,17 @@ requirements:
             action: "add"
             target: "Runner Result Contract"
       - id: "SPEC-003-02"
-        specification: "起動失敗、ジョブマップ未定義、SSH 失敗などの異常でも、runner は可能な限り 3 ファイルを出力する"
+        specification: "起動失敗、ジョブマップ未定義、SSH 失敗などの異常でも、runner は可能な限り 3 ファイルを出力する。SSH 先の実装を起動した後に接続が切れたときは、つなぎ直さずに「結果不明」で終え、終了コード 6 と標準エラーの 1 行で確認を促す。実装が成功していても 6 が返る。自動で起動し直さない。本当の終了コードは接続先の記録に残し、異常の一覧で見られるようにする"
         acceptance_criteria:
           - "Given JOB_ID がジョブマップに未定義 When runner を起動する Then 非 0 の exitcode.txt と原因を含む stderr.log が出力される"
+          - "Given SSH 先で実装の実行中に接続が切れた When runner が切断に気づく Then つなぎ直さずに、終了コード 6 と結果不明を表す標準エラーの 1 行で終わり、実装は起動し直されていない"
+          - "Given 接続が切れたあと、SSH 先の実装が終了コード 0 で終わった When 異常の一覧を見る Then その行の終了コードに 0 が出る"
+          - "Given 実装の実行中に runner が強制終了され、実装は終了コード 0 で終わった When facade が結果を確かめる Then 終了コード 0 と実装の出力が返る"
+          - "Given SSH の通信が黙って途切れた When 一定の時間が過ぎる Then 切断とみなして結果不明で終わる"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-006#1"
         affected_models:
           - type: "business_policy"
             action: "modify"
@@ -342,19 +367,20 @@ requirements:
     priority: "must"
     specifications:
       - id: "SPEC-005-01"
-        specification: "blue / green runner は完了時に速報クロスチェック runner(dispatcher)へ系統ごとの公開 function(blue-completed / green-completed)で run_id、job_id、終了コード(exit_code)を通知する。通知に成果物ディレクトリや artifact_uri などのファイルパスは含めない(runner と worker は別ネットワークセグメントで動き、worker はファイルパスを渡されても読めないため、worker に必要な情報は管理 DB の依頼レコードに含める)。runner は相手側の状態や比較依頼を判断しない。自 slot の中止状態(aborted.txt の有無)も判断せず、実装が走り切って exitcode.txt を公開したときは通常どおり完了通知を送る"
+        specification: "background の runner は完了時に、foreground の分は検証の受け持ちが foreground の exitcode.txt の公開後に、速報クロスチェック runner(dispatcher)へ系統ごとの公開 function(blue-completed / green-completed)で run_id、job_id、終了コード(exit_code)を通知する。通知には時間制限を付け、foreground の応答を待たせない。通知に成果物ディレクトリや artifact_uri などのファイルパスは含めない(runner と worker は別ネットワークセグメントで動き、worker はファイルパスを渡されても読めないため、worker に必要な情報は管理 DB の依頼レコードに含める)。runner は相手側の状態や比較依頼を判断しない。自 slot の中止状態(aborted.txt の有無)も判断せず、実装が走り切って exitcode.txt を公開したときは通常どおり完了通知を送る"
         acceptance_criteria:
           - "Given blue が完了した When blue runner が完了通知を送る Then 速報クロスチェック runner に blue-completed(run_id, job_id, exit_code) が届き、rapid_run の blue 側完了結果(状態と終了コード)が登録され、成果物 URI は登録されない"
           - "Given 完了通知の引数 When 引数の一覧を確認する Then run_id・job_id・exit_code だけで、成果物ディレクトリや artifact_uri を指定する引数は無い"
           - "Given green が未完了 When blue runner が完了通知を送る Then blue runner は green の状態を参照せず終了する"
           - "Given 完了通知の送信が失敗した When slot runner が終了する Then 終了コードは実装スクリプトの exitcode のままで、Runner Result は変更されず、実行ログに警告が残る"
           - "Given 運用者が同一引数で速報クロスチェック runner を再実行して完了通知を再送した When 完了結果を確認する Then 完了結果は一度だけ登録される(冪等・先勝ち)"
-          - "Given 完了通知の送信が失敗した When ハング検知が実行される Then 通知失敗は自動検知しない(スコープ外)"
+          - "Given blue と green がともに終了コード 0 で終わったが、完了通知の失敗で速報比較依頼が無い When 見回りが実行される Then 比較の抜けとして異常の一覧に残る"
           - "Given abort-blue で中止した後に実装が走り切り exitcode.txt が公開された When blue runner が終了する Then blue runner は中止状態を判断せず通常どおり完了通知(blue-completed)を送る"
         feedback_source:
-          feedback_request_id: "20261010_104636_impl_feedback_dcd8234d"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-dcd8234d-007#1"
+            - "CR-PF-001#1"
+            - "CR-PF-007#1"
         affected_models:
           - type: "buc"
             action: "add"
@@ -673,7 +699,7 @@ requirements:
             target: "比較ツール終了コード"
 
   - id: "REQ-008"
-    requirement: "ハング検知が background 実行(background slot と速報比較依頼)を定期監視し、ジョブスケジューラの実行結果に現れない background 異常を、ハング検知ジョブ自身の終了結果と標準エラーで運用者へ知らせること"
+    requirement: "ハング検知(見回り)が background 実行(background slot と速報比較依頼)と、foreground のうち呼び出し元に結果が届かない実行を定期監視し、見つけた異常を、ハング検知ジョブ自身の終了結果と標準エラー、異常の一覧、任意の通知コマンドで運用者へ知らせること"
     reason: "background slot と速報クロスチェックはジョブスケジューラのジョブステータスに現れないため、ハング・異常終了・比較 NG を別経路で検知する必要がある。知らせる経路をハング検知ジョブ自身の終了結果にすることで、relay-gate 独自の送信手段を持たずに、ジョブスケジューラの既存のジョブ監視・障害通知で運用者へ届けられる"
     priority: "must"
     feedback_source:
@@ -682,11 +708,19 @@ requirements:
         - "CR-e4ea8aaa-001#1"
     specifications:
       - id: "SPEC-008-01"
-        specification: "ハング検知スクリプトはジョブスケジューラの定期ジョブ(5 分ごとなど)として起動され、未完了の background role について started-at.txt と execution-spec.json の hang_detect_limit_minutes から経過時間を判定する。exitcode.txt があり終了コード 0 なら対象外、非 0 なら background 実行エラーとして通知、exitcode.txt がなく経過時間が上限以内なら継続監視、上限超過ならハング疑いとして通知する"
+        specification: "ハング検知スクリプトはジョブスケジューラの定期ジョブ(5 分ごとなど)として起動され、未完了の background role について started-at.txt と execution-spec.json の hang_detect_limit_minutes から経過時間を判定する。exitcode.txt があり終了コード 0 なら対象外、非 0 なら background 実行エラーとして通知、exitcode.txt がなく経過時間が上限以内なら継続監視、上限超過ならハング疑いとして通知する。foreground は経過時間では判定せず、受け取り手が消えた実行、途中で消えた実行、結果不明、停止未確認の 4 つを、ロック・exitcode.txt・受け取り済みの印だけで判定する。管理 DB に接続できない回も、ファイルで分かる異常は判定する"
         acceptance_criteria:
+          - "Given foreground の実行中に起動スクリプトが強制終了された When 見回りが実行される Then 受け取り手が消えた実行として知らされ、実行は止められない"
+          - "Given foreground の runner が exitcode.txt を書く前に消えた When 見回りが実行される Then 途中で消えた実行として知らされる"
+          - "Given 管理 DB が停止している When 見回りが実行される Then ファイルで分かる異常は知らされる"
           - "Given background role の exitcode.txt がなく経過時間が hang_detect_limit_minutes を超過 When 検知ジョブが実行される Then ハング疑いとして通知される"
           - "Given background role の exitcode.txt が非 0 When 検知ジョブが実行される Then background 実行エラーとして通知される"
           - "Given exitcode.txt が 0 When 検知ジョブが実行される Then 通知されない"
+          - "Given 結果不明を知らせたあとに、運用者が中止を記録した When 見回りが繰り返し実行される Then その結果不明は再び知らされず、異常の一覧からも外れる"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-007#1"
         affected_models:
           - type: "buc"
             action: "add"
@@ -710,7 +744,7 @@ requirements:
         acceptance_criteria:
           - "Given ハング疑いを通知した実行がその後正常終了した When 監視記録を確認する Then 警告時の経過時間が記録されている"
           - "Given RAPID_CROSSCHECK_MODE=off When 検知ジョブが実行される Then 管理 DB なしで slot 成果物を走査して監視する"
-          - "Given ハング疑いを通知した速報比較依頼がその後 FAILED または比較 NG になった When 検知ジョブが実行される Then 監視状態は比較異常通知済みへ遷移し、その依頼の error の行が標準エラーに出て、検知ジョブは失敗を表す終了コードで終わる"
+          - "Given ハング疑いを通知した速報比較依頼がその後 FAILED または比較 NG になった When 検知ジョブが実行される Then 監視状態は比較異常通知済みへ遷移し、その依頼の warning の行が標準エラーに出て、検証側の異常だけなら検知ジョブは終了コード 0 で終わる"
           - "Given ハング疑いを通知した background slot がその後 ABORTED になった When 検知ジョブが実行される Then 監視記録は中止済みとして正常終了で終端し、以後再判定されない"
           - "Given バリエーション「監視状態」と状態モデル「監視状態」 When 値集合を比較する Then 同じ 6 値である"
         feedback_source:
@@ -768,9 +802,9 @@ requirements:
             action: "modify"
             target: "適用構成文書"
       - id: "SPEC-008-06"
-        specification: "ハング検知定期ジョブの管理 DB 接続参照名は、基盤適用設計者が所有するハング検知定期ジョブ設定(hang-detector 用 env 設定ファイル)で定義する。認証情報は値を置かず参照名のみとする。ハング検知定期ジョブ設定は、通知の宛先・送信コマンド・件名など、ハング検知ジョブの終了結果以外の手段で異常を送るための項目を持たない"
+        specification: "ハング検知定期ジョブの管理 DB 接続参照名は、基盤適用設計者が所有するハング検知定期ジョブ設定(hang-detector 用 env 設定ファイル)で定義する。認証情報は値を置かず参照名のみとする。ハング検知定期ジョブ設定は、任意の通知コマンド(SPEC-008-07)の場所だけを持ち、通知の宛先・件名の項目を持たない"
         acceptance_criteria:
-          - "Given ハング検知定期ジョブ設定 When 設定項目を確認する Then 通知の宛先・送信コマンド・件名に関する項目は無く、管理 DB 接続参照名がある"
+          - "Given ハング検知定期ジョブ設定 When 設定項目を確認する Then 管理 DB 接続参照名と任意の通知コマンドの項目があり、通知の宛先・件名の項目は無い"
           - "Given 設定所有区分 When ハング検知定期ジョブ設定の所有者を確認する Then 基盤適用設計者である"
           - "Given ハング検知定期ジョブ設定 When 内容を確認する Then 認証情報の値は含まれず管理 DB 接続の参照名だけがある"
         feedback_source:
@@ -794,21 +828,21 @@ requirements:
             action: "modify"
             target: "background 実行監視フロー"
       - id: "SPEC-008-07"
-        specification: "ハング検知は、その回の見回りで新たに見つけた background 異常を、ハング検知ジョブ自身の終了結果で知らせる。運用者にはジョブスケジューラの既存のジョブ監視・障害通知で届く。見回り・判定・監視記録の保存は SPEC-008-01〜03 のまま続け、自動中止・自動再実行をしない(SPEC-008-04)。新たな異常が無ければ終了コード 0 で終わる。注意(ハング疑い)は警告終了、異常(background 実行エラー・速報クロスチェック異常)は失敗として終了コードで区別し、同じ回に両方を見つけた場合は失敗で終わる。警告終了の値は確報の比較 NG と同じ考え方(ジョブステータスが警告終了になる値)とし、具体的な値は CLI 契約で確定する。見つけた異常は標準エラーに 1 件 1 行で出し、行には対象(run_id と role、または速報比較依頼)、段階(warning / error)、経過時間を含める。通知済みの異常は次回以降の見回りで再び知らせず、その判定は監視記録の遷移規則を使う。RAPID_CROSSCHECK_MODE=off では監視記録の代わりに、ハング検知が成果物ルート配下へ通知済みの印をファイルで残し、同じ規則で判定する。印は Runner Result の契約ファイル(stdout.log / stderr.log / exitcode.txt / execution-spec.json / started-at.txt / aborted.txt)とは別のファイルにし、一時ファイルからのリネームで書く。印の置き場所とファイル名は仕様で確定する。通知の判定が終わったあとで監視記録または印の保存に失敗した場合は、その異常を次回も知らせる(知らせ漏れより重複を選ぶ)。経過時間の傾向の確認は、ハング検知ジョブの出力と監視記録で行う"
+        specification: "ハング検知は、その回の見回りで新たに見つけた background 異常を、ハング検知ジョブ自身の終了結果で知らせる。運用者にはジョブスケジューラの既存のジョブ監視・障害通知で届く。見回り・判定・監視記録の保存は SPEC-008-01〜03 のまま続け、自動中止・自動再実行をしない(SPEC-008-04)。新たな異常が無ければ終了コード 0 で終わる。本番に関わる異常(SPEC-008-01 の foreground の 5 つ)と見回り自体の不具合は、失敗で終わる。検証側の異常(ハング疑い・background 実行エラー・速報クロスチェック異常・比較の抜け・検証が始まらない・管理 DB の停止)だけなら終了コード 0 で終わり、異常の一覧に残す。検証側の異常だけの回を警告終了にする設定も選べる。警告終了の値は確報の比較 NG と同じ考え方(ジョブステータスが警告終了になる値)とし、具体的な値は CLI 契約で確定する。見つけた異常は標準エラーに 1 件 1 行で出し、行には対象(run_id と role、または速報比較依頼)、段階(warning / error)、経過時間を含める。通知済みの異常は次回以降の見回りで再び知らせない。通知済みかどうかは、管理 DB の有無によらず、ハング検知が成果物ルート配下へ残す通知済みの印のファイルで判定する。監視記録は傾向の確認に使う。印は Runner Result の契約ファイル(stdout.log / stderr.log / exitcode.txt / execution-spec.json / started-at.txt / aborted.txt)とは別のファイルにし、一時ファイルからのリネームで書く。印の置き場所とファイル名は仕様で確定する。通知の判定が終わったあとで印の保存に失敗した場合は、その異常を次回も知らせる(知らせ漏れより重複を選ぶ)。監視記録だけの保存に失敗した場合は知らせ直さず、次に保存できる見回りで保存する。経過時間の傾向の確認は、ハング検知ジョブの出力と監視記録で行う"
         acceptance_criteria:
           - "Given 新たな background 異常が無い When ハング検知ジョブが実行される Then 終了コード 0 で終わり、標準エラーに異常の行は出ない"
-          - "Given 新たに見つけた異常がハング疑いだけである When ハング検知ジョブが実行される Then ジョブステータスが警告終了になる終了コードで終わり、標準エラーにハング疑いの対象ごとに warning の行が 1 行ずつ出る"
-          - "Given background 実行エラーまたは速報クロスチェック異常を新たに見つけた When ハング検知ジョブが実行される Then 0 とも警告終了の値とも異なる失敗を表す終了コードで終わり、標準エラーに異常の対象ごとに error の行が 1 行ずつ出る"
-          - "Given 同じ見回りでハング疑いと background 実行エラーを新たに見つけた When ハング検知ジョブが実行される Then 失敗を表す終了コードで終わり、標準エラーに warning の行と error の行がそれぞれ 1 件 1 行で出る"
+          - "Given 新たに見つけた異常がハング疑いだけである When ハング検知ジョブが既定の設定で実行される Then 終了コード 0 で終わり、異常の一覧に残り、標準エラーにハング疑いの対象ごとに warning の行が 1 行ずつ出る"
+          - "Given background 実行エラーまたは速報クロスチェック異常だけを新たに見つけた When ハング検知ジョブが既定の設定で実行される Then 終了コード 0 で終わり、異常の一覧に残り、標準エラーに異常の対象ごとに warning の行が 1 行ずつ出る"
+          - "Given 同じ見回りでハング疑いと、受け取り手が消えた foreground の実行を新たに見つけた When ハング検知ジョブが実行される Then 失敗を表す終了コードで終わり、標準エラーにそれぞれ 1 件 1 行で出る"
           - "Given ハング検知ジョブが標準エラーに出した異常の行 When 行の内容を確認する Then 対象(run_id と role、または速報比較依頼)、段階(warning / error)、経過時間が含まれる"
           - "Given 管理 DB を使う設定(RAPID_CROSSCHECK_MODE が off 以外)で、前回の見回りで通知した異常の状態がその後変わっていない When 2 回目の見回りでハング検知ジョブが実行される Then 同じ異常の行は標準エラーに出ず、ほかに新たな異常が無ければ終了コード 0 で終わる"
           - "Given RAPID_CROSSCHECK_MODE=off で、前回の見回りで通知した異常の状態がその後変わっていない When 2 回目の見回りでハング検知ジョブが実行される Then 同じ異常の行は標準エラーに出ず、ほかに新たな異常が無ければ終了コード 0 で終わる"
           - "Given RAPID_CROSSCHECK_MODE=off で異常を通知した When 成果物ルート配下を確認する Then 通知済みの印が残っており、Runner Result の契約ファイル(stdout.log / stderr.log / exitcode.txt / execution-spec.json / started-at.txt / aborted.txt)の内容は変わっていない"
-          - "Given 異常を通知したが、その回の監視記録(RAPID_CROSSCHECK_MODE=off では通知済みの印)の保存に失敗した When 次の見回りでハング検知ジョブが実行される Then 同じ異常の行が再び標準エラーに出て、その段階に応じた終了コードで終わる"
+          - "Given 異常を通知したが、その回の通知済みの印の保存に失敗した When 次の見回りでハング検知ジョブが実行される Then 同じ異常の行が再び標準エラーに出て、その段階に応じた終了コードで終わる"
         feedback_source:
-          feedback_request_id: "20261101_mail_removal_housekeeping"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-e4ea8aaa-001#1"
+            - "CR-PF-008#1"
         affected_models:
           - type: "buc"
             action: "modify"
@@ -871,24 +905,28 @@ requirements:
             action: "add"
             target: "リラン対象 role"
       - id: "SPEC-009-04"
-        specification: "foreground slot 実行と確報クロスチェックは background-rerun を使用せず、ジョブスケジューラの正規ジョブを直接再実行する"
+        specification: "foreground slot 実行と確報クロスチェックは background-rerun を使用せず、ジョブスケジューラの正規ジョブ(手作業で動かすジョブは同じ起動スクリプト)を直接再実行する。再実行してよいかは、異常の一覧で業務処理の状態と終了コードを確かめて、運用者が決める。relay-gate は起動を止めない(SPEC-017-01)"
         acceptance_criteria:
           - "Given foreground がエラー終了した When 復旧する Then ジョブスケジューラの正規ジョブを再実行する"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-004#1"
         affected_models:
           - type: "business_policy"
             action: "add"
             target: "foreground と確報はジョブスケジューラで再実行"
 
   - id: "REQ-010"
-    requirement: "運用者が、プロセス停止を確認した上で、background slot 実行・速報比較依頼・確報比較依頼を明示的に ABORTED へ遷移させられること"
-    reason: "ハング検知は自動中止しないため、リラン前に RUNNING を ABORTED にする明示操作が必要。プロセス停止の確認を運用者に委ねることで二重実行を防ぐ"
+    requirement: "運用者が、foreground と background の slot 実行を実際に止め、止まったことを確かめた上で ABORTED にできること。速報比較依頼と確報比較依頼は、プロセス停止を確認した上で明示的に ABORTED へ遷移させられること"
+    reason: "ハング検知は自動中止しないため、リラン前に RUNNING を ABORTED にする明示操作が必要。slot 実行は relay-gate が停止を確かめ、確かめられないときと比較依頼では運用者が確かめることで、二重実行を防ぐ"
     priority: "must"
     specifications:
       - id: "SPEC-010-01"
-        specification: "abort-blue / abort-green は --run-id を受け取り、対象 slot が background かつ RUNNING のときだけ中止できる。foreground または off の場合は状態を変更せずエラー終了する。中止時は成果物ディレクトリに aborted.txt(中止日時 1 行)を書き、RAPID_CROSSCHECK_MODE が off 以外なら管理 DB の状態も ABORTED に更新する。slot 実行の状態はファイル正本(exitcode.txt があれば SUCCEEDED(0)/ FAILED(非 0)、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING)から導出する。対象 run に REQUESTED で未着手(worker が claim していない)の速報比較依頼があれば、それも ABORTED にする。これは両系の完了通知で速報比較依頼が REQUESTED で作成された後に運用者が slot を中止した場合の競合窓を塞ぐ保険であり、速報クロスチェック runner(dispatcher)側の中止済み run 判定と併用する。CLAIMED / RUNNING の依頼は abort-blue / abort-green では変更せず、REQUESTED / CLAIMED / RUNNING の速報比較依頼の明示中止は abort-rapid-crosscheck で行う"
+        specification: "abort-blue / abort-green は --run-id を受け取り、対象 slot が RUNNING のときだけ中止できる。off の場合は状態を変更せずエラー終了する。foreground を中止したときは、同じ run の background slot も中止する。対象の処理(ローカルの処理と SSH 先の処理)を止め、止まったことを確かめてから、成果物ディレクトリに aborted.txt(中止日時 1 行)を書く。確かめられなければ aborted.txt を書かず「停止未確認」とする。中止時は、RAPID_CROSSCHECK_MODE が off 以外なら管理 DB の状態も ABORTED に更新する。slot 実行の状態はファイル正本(exitcode.txt があれば SUCCEEDED(0)/ FAILED(非 0)、無く aborted.txt があれば ABORTED、どちらも無ければ RUNNING)から導出する。結果不明・停止未確認の slot は、終了コードのファイルがあっても、中止まで RUNNING とみなす。対象 run に REQUESTED で未着手(worker が claim していない)の速報比較依頼があれば、それも ABORTED にする。これは両系の完了通知で速報比較依頼が REQUESTED で作成された後に運用者が slot を中止した場合の競合窓を塞ぐ保険であり、速報クロスチェック runner(dispatcher)側の中止済み run 判定と併用する。CLAIMED / RUNNING の依頼は abort-blue / abort-green では変更せず、REQUESTED / CLAIMED / RUNNING の速報比較依頼の明示中止は abort-rapid-crosscheck で行う"
         acceptance_criteria:
           - "Given green が background かつ RUNNING When abort-green --run-id を実行し yes と答える Then green slot が ABORTED になる"
-          - "Given blue が foreground When abort-blue --run-id を実行する Then 状態を変更せずエラー終了する"
+          - "Given blue が foreground かつ RUNNING で、green が background かつ RUNNING When abort-blue --run-id を実行して yes と答える Then blue と green の処理が止まり、両方の slot が ABORTED になる"
           - "Given RAPID_CROSSCHECK_MODE=off で background slot が RUNNING(exitcode.txt も aborted.txt も無い) When abort-blue を実行して yes と答える Then aborted.txt が書かれ、background-rerun で同じ run をリランできる"
           - "Given exitcode.txt が無く aborted.txt がある slot When 状態を導出する Then ABORTED と判定され、ハング検知は中止済みとして監視記録を終端する"
           - "Given RAPID_CROSSCHECK_MODE=background で background slot を中止した When 管理 DB を確認する Then aborted.txt の書き込みに加えて管理 DB の状態も ABORTED になっている"
@@ -896,10 +934,9 @@ requirements:
           - "Given CLAIMED または RUNNING の速報比較依頼がある run When abort-blue または abort-green を実行して yes と答える Then slot は ABORTED になるが依頼の状態は変更されない"
           - "Given 両系の完了通知で速報比較依頼が REQUESTED で作成された直後 When 運用者が abort-blue または abort-green で slot を中止して yes と答える Then slot と依頼の両方が ABORTED になり、その後の完了通知でも速報比較依頼は再作成されない"
         feedback_source:
-          feedback_request_id: "20260907_abort_consistency"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-c770d8f0-017#1"
-            - "CR-c770d8f0-018#1"
+            - "CR-PF-005#1"
         affected_models:
           - type: "buc"
             action: "add"
@@ -972,10 +1009,17 @@ requirements:
             action: "modify"
             target: "速報クロスチェック"
       - id: "SPEC-010-03"
-        specification: "各中止スクリプトは現在状態を表示後、「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」と対話確認し、yes 以外なら状態を変更せず終了する。スクリプト自身はプロセス・Pod・SSH 接続先の処理を停止しない"
+        specification: "各中止スクリプトは現在状態を表示後に対話確認し、yes 以外なら状態を変更せず終了する。abort-blue / abort-green は「対象ジョブを停止しますか？ [yes/no]」と確認し、yes なら処理を止めて停止を確かめる。止まったことを確かめられず「停止未確認」になった slot への再実行と、比較依頼の中止では、これまでどおり「対象ジョブのプロセスは強制終了してありますか？ [yes/no]」と確認し、状態だけを変える。TERM と INT(Ctrl+C)を受けたときも、同じ停止処理を行う。端末の切断(HUP)では実行を続ける"
         acceptance_criteria:
           - "Given 中止スクリプトを起動 When 確認に no と答える Then 状態は変更されず終了する"
-          - "Given 中止スクリプトを起動 When yes と答える Then スクリプトはプロセスを停止せず、状態だけを ABORTED に更新する"
+          - "Given RUNNING の slot に abort-blue または abort-green を起動 When yes と答える Then 処理が止まり、止まったことを確かめてから ABORTED になる"
+          - "Given SSH 先に接続できず停止を確かめられない When abort-blue または abort-green で yes と答える Then aborted.txt は書かれず、停止未確認として終わる"
+          - "Given foreground の実行中に facade が TERM または INT を受けた When 停止処理が終わる Then 実装と同じ run の background slot が止まっている"
+          - "Given 端末から起動した foreground の実行中 When 端末が切断される Then 実装は最後まで動き、結果が残る"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-005#1"
         affected_models:
           - type: "business_policy"
             action: "add"
@@ -1049,15 +1093,15 @@ requirements:
             action: "delete"
             target: "対象カタログ"
       - id: "SPEC-011-04"
-        specification: "run_id は {ローカルタイムゾーンの yyyymmddThhmmss}-{job_id}-{8 桁 hex 乱数} の形式で facade が発行する(例 20260830T203000-JOB001-3f9a1c2e)。時刻部はホストのローカルタイムゾーンとし、タイムゾーン指示子は付けない。成果物ディレクトリ名と管理 DB の run_id は同じ値とする"
+        specification: "run_id は {ローカルタイムゾーンの yyyymmddThhmmss}-{job_id}-{8 桁 hex 乱数} の形式で起動スクリプトが発行し(例 20260830T203000-JOB001-3f9a1c2e)、facade はそれをオプションで受け取って、本番と検証で同じ値を使う。渡されなければ facade が同じ形式で発行する。時刻部はホストのローカルタイムゾーンとし、タイムゾーン指示子は付けない。成果物ディレクトリ名と管理 DB の run_id は同じ値とする"
         acceptance_criteria:
           - "Given run を開始した When 成果物ディレクトリ名と管理 DB の parallel_run.run_id を確認する Then 同じ値である"
           - "Given RAPID_CROSSCHECK_MODE=off(管理 DB なし) When facade が run を開始する Then facade 単独で run_id を発行できる"
           - "Given 発行された run_id When 形式を検証する Then yyyymmddThhmmss-{job_id}-8 桁 hex に一致し、時刻部はローカルタイムゾーンで末尾に Z を含まない"
         feedback_source:
-          feedback_request_id: "20260905_todo_resolution"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-c770d8f0-003#1"
+            - "CR-PF-003#1"
         affected_models:
           - type: "information"
             action: "modify"
@@ -1112,7 +1156,7 @@ requirements:
             target: "並行稼働実行(parallel_run)"
 
   - id: "REQ-012"
-    requirement: "relay-gate は UI 画面を持たず、運用者への提示は CLI の標準出力・標準エラー・終了コードだけで行い、実行履歴・監査はジョブスケジューラの責務としてログファイルだけを残すこと"
+    requirement: "relay-gate は UI 画面を持たず、運用者への提示は CLI の標準出力・標準エラー・終了コードと、設定に書かれた任意の通知コマンドの起動だけで行い、実行履歴・監査はジョブスケジューラの責務としてログファイルだけを残すこと"
     reason: "エアーギャップ環境のオンプレミス Linux でシェルスクリプトと RDB だけで構成し、運用者の既存手段(ジョブスケジューラの実行履歴・ジョブ監視・障害通知)に統合するため"
     priority: "must"
     feedback_source:
@@ -1121,15 +1165,19 @@ requirements:
         - "CR-e4ea8aaa-001#1"
     specifications:
       - id: "SPEC-012-01"
-        specification: "すべてのスクリプトは CLI として起動され、結果を標準出力・標準エラー・終了コードで返す。ハング検知の通知もハング検知ジョブの終了コードと標準エラーで行い(SPEC-008-07)、運用者はジョブスケジューラの障害通知を受けて静観または対処を判断する。relay-gate は CLI の出力以外の通知送信手段を持たない"
+        specification: "すべてのスクリプトは CLI として起動され、結果を標準出力・標準エラー・終了コードで返す。ハング検知の通知もハング検知ジョブの終了コードと標準エラーで行い(SPEC-008-07)、運用者はジョブスケジューラの障害通知を受けて静観または対処を判断する。片付いていない異常は、いつでも一覧のコマンドで見られる。一覧は、業務処理がいま動いているか、止まっているか、不明かと、本当の終了コードも示し、接続先につながらなくても長く待たせない。終了コードが分かった異常も、分かってから 7 日(仮置き)は一覧に残す。障害通知の無い環境のために、設定に書かれた通知コマンドを 1 つだけ起動できる(任意)。relay-gate 自身はメールなどの送信手段と宛先を持たず、送り方は通知コマンドに任せる"
         acceptance_criteria:
           - "Given 任意のスクリプトを起動 When 結果を確認する Then GUI を必要とせず標準出力・標準エラー・終了コードで判定できる"
-          - "Given background 異常を検知 When ジョブスケジューラでハング検知ジョブの結果を確認する Then 警告終了または失敗のジョブステータスと、標準エラーの warning / error の行で異常を判定できる"
-          - "Given relay-gate の設定ファイル一式 When 通知の宛先・送信コマンドなど CLI の出力以外で運用者へ知らせるための設定項目を探す Then 存在しない"
+          - "Given background 異常を検知 When ジョブスケジューラでハング検知ジョブの結果を確認する Then 標準エラーの行と異常の一覧で異常を判定でき、ジョブステータスが失敗になるのは本番に関わる異常と見回り自体の不具合のときだけである"
+          - "Given 結果不明の実行の業務処理が、接続先でまだ動いている When 異常の一覧を見る Then その行に、動いていることと、終わるまで再実行を待つことが出る"
+          - "Given 結果不明の実行の接続先につながらない When 異常の一覧を見る Then 長く待たされずに一覧が出て、その行の業務処理の状態は不明になる"
+          - "Given 結果不明の実行の業務処理が、接続先で終了コード 0 で終わっている When 異常の一覧を見る Then その行に、止まっていることと終了コード 0 が出る"
+          - "Given 見回りが結果不明の終了コードを確かめた翌日で、同じジョブの次の回の実行も終わっている When 異常の一覧を見る Then 前の結果不明の行が、終了コードとともに残っている"
+          - "Given relay-gate の設定ファイル一式 When 通知に関する設定項目を探す Then 任意の通知コマンドの項目だけがあり、宛先・件名の項目は無い"
         feedback_source:
-          feedback_request_id: "20261101_mail_removal_housekeeping"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-e4ea8aaa-001#1"
+            - "CR-PF-008#1"
         affected_models:
           - type: "business_policy"
             action: "delete"
@@ -1261,27 +1309,29 @@ requirements:
             action: "modify"
             target: "監視記録"
       - id: "SPEC-014-03"
-        specification: "実行の単位を消す条件は、単位内のすべての構成要素(並行稼働実行、各 slot、速報比較依頼)が終端していることとする。管理 DB を使う設定では、並行稼働実行が COMPLETED / ABORTED、すべての slot 実行が SUCCEEDED / FAILED / ABORTED、すべての速報比較依頼が SUCCEEDED / FAILED / ABORTED であること。RAPID_CROSSCHECK_MODE=off で管理 DB の行が無い実行は成果物だけで判定し、execution-spec.json で起動対象になっている slot(mode が off の slot は含まない)のすべてで、成果物ディレクトリに exitcode.txt または aborted.txt があること。起動対象の slot の成果物ディレクトリが無い場合や execution-spec.json が無い実行は、終わっていないものとして残し、標準エラーに warn を出す。速報比較依頼だけのリランで作られた run は成果物を持たないため、管理 DB の行だけで判定する。1 つでも終わっていない構成要素(RUNNING、CLAIMED、REQUESTED、slot の終了ファイルが無い)があれば、経過日数にかかわらず単位ごと残す。管理 DB に接続しないときの扱いは SPEC-014-08 に従う"
+        specification: "実行の単位を消す条件は、単位内のすべての構成要素(並行稼働実行、各 slot、速報比較依頼)が終端していることとする。管理 DB を使う設定では、並行稼働実行が COMPLETED / ABORTED、すべての slot 実行が SUCCEEDED / FAILED / ABORTED、すべての速報比較依頼が SUCCEEDED / FAILED / ABORTED であること。RAPID_CROSSCHECK_MODE=off で管理 DB の行が無い実行は成果物だけで判定し、execution-spec.json で起動対象になっている slot(mode が off の slot は含まない)のすべてで、成果物ディレクトリに exitcode.txt または aborted.txt があること。起動対象の slot の成果物ディレクトリが無い場合や execution-spec.json が無い実行は、終わっていないものとして残し、標準エラーに warn を出す。速報比較依頼だけのリランで作られた run は成果物を持たないため、管理 DB の行だけで判定する。1 つでも終わっていない構成要素(RUNNING、CLAIMED、REQUESTED、slot の終了ファイルが無い。途中で消えた foreground を除く)があれば、経過日数にかかわらず単位ごと残す。結果不明・停止未確認で終わった slot は、exitcode.txt があるため終端しているものとして扱う。管理 DB に接続しないときの扱いは SPEC-014-08 に従う"
         acceptance_criteria:
           - "Given 並行稼働実行は COMPLETED(foreground の中継は終わった)だが background slot が RUNNING のまま、ほかの構成要素の終了日時から保持日数を過ぎた実行 When ハウスキープを実行する Then その実行の成果物と管理 DB の行は残る"
           - "Given 並行稼働実行は COMPLETED だが速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれかのまま、ほかの構成要素の終了日時から保持日数を過ぎた実行 When ハウスキープを実行する Then その実行の成果物と管理 DB の行は残る"
           - "Given RAPID_CROSSCHECK_MODE=off で管理 DB の行が無く、execution-spec.json に記録された速報クロスチェックのモードが off で、execution-spec.json で起動対象のすべての slot の成果物ディレクトリに exitcode.txt または aborted.txt があり、その更新時刻の最も遅いものから保持日数を過ぎた実行 When ハウスキープを実行する Then その実行の成果物ディレクトリと通知済みの印が無くなる"
           - "Given RAPID_CROSSCHECK_MODE=off で管理 DB の行が無く、起動対象のすべての slot が終了しているが、その最も遅い更新時刻から保持日数以内の実行 When ハウスキープを実行する Then その実行の成果物ディレクトリは残る"
-          - "Given RAPID_CROSSCHECK_MODE=off で管理 DB の行が無く、起動対象の slot のいずれかの成果物ディレクトリに exitcode.txt も aborted.txt も無い実行 When ハウスキープを実行する Then 経過日数にかかわらずその実行の成果物ディレクトリは残る"
+          - "Given RAPID_CROSSCHECK_MODE=off で管理 DB の行が無く、起動対象の slot のいずれかの成果物ディレクトリに exitcode.txt も aborted.txt も無い実行(途中で消えた foreground を除く)When ハウスキープを実行する Then 経過日数にかかわらずその実行の成果物ディレクトリは残る"
           - "Given 管理 DB の行が無く、execution-spec.json に記録された速報クロスチェックのモードが off で、execution-spec.json で mode が off の slot があり、その slot の成果物ディレクトリが無く、起動対象のほかの slot はすべて終了して保持日数を過ぎた実行 When ハウスキープを実行する Then その実行の成果物ディレクトリは無くなる"
           - "Given 管理 DB の行が無く、execution-spec.json が無いか、起動対象の slot の成果物ディレクトリが無い成果物ディレクトリ When ハウスキープを実行する Then その成果物ディレクトリは残り、標準エラーに warn の行が出る"
           - "Given 速報比較依頼だけのリランで作られた run を含むリランの親子で、すべての管理 DB の行が終端し、最も遅い終了日時から保持日数を過ぎた When ハウスキープを実行する Then その run を含む親子すべての管理 DB の行と成果物が無くなる"
           - "Given 速報比較依頼だけのリランで作られた run の速報比較依頼が RUNNING である When ハウスキープを実行する Then その run とリランの親子の管理 DB の行と成果物は、経過日数にかかわらず残る"
+          - "Given foreground が結果不明で終わり、exitcode.txt の更新時刻から保持日数を過ぎた実行 When ハウスキープを実行する Then その実行の成果物は無くなる"
+          - "Given foreground が exitcode.txt も aborted.txt も残さずに消え、running.lock の更新時刻から保持日数を過ぎた実行 When ハウスキープを実行する Then その実行の成果物は無くなる"
         feedback_source:
-          feedback_request_id: "20261103_housekeeping_followups"
+          feedback_request_id: "20261228_production_first_policy"
           work_unit_ids:
-            - "CR-f3b8a1d0-001#1"
+            - "CR-PF-004#1"
         affected_models:
           - type: "business_policy"
             action: "add"
             target: "ハウスキープの削除判定"
       - id: "SPEC-014-04"
-        specification: "経過日数の基準は、単位内の構成要素の終了日時のうち最も遅いものとする。管理 DB の行は completed_at、成果物だけの slot は exitcode.txt または aborted.txt の更新時刻を使い、開始日時は使わない。確報比較依頼は、管理 DB に接続する設定で、終端状態(SUCCEEDED / FAILED / ABORTED)で、completed_at から保持日数を過ぎたものを依頼ごとに消す。RAPID_CROSSCHECK_MODE=off でも、確報クロスチェックを使う設置(確報クロスチェック worker の設定がある設置)ではハウスキープ設定の管理 DB 接続参照名が必須のため(SPEC-014-07)、確報比較依頼は同じ規則で消す(管理 DB に接続しないときは SPEC-014-08 のとおり消さない)"
+        specification: "経過日数の基準は、単位内の構成要素の終了日時のうち最も遅いものとする。管理 DB の行は completed_at、成果物だけの slot は exitcode.txt または aborted.txt の更新時刻、途中で消えた foreground は running.lock の更新時刻を使い、開始日時は使わない。確報比較依頼は、管理 DB に接続する設定で、終端状態(SUCCEEDED / FAILED / ABORTED)で、completed_at から保持日数を過ぎたものを依頼ごとに消す。RAPID_CROSSCHECK_MODE=off でも、確報クロスチェックを使う設置(確報クロスチェック worker の設定がある設置)ではハウスキープ設定の管理 DB 接続参照名が必須のため(SPEC-014-07)、確報比較依頼は同じ規則で消す(管理 DB に接続しないときは SPEC-014-08 のとおり消さない)"
         acceptance_criteria:
           - "Given 開始日時とほかの構成要素の終了日時は保持日数より古いが、最も遅い構成要素の終了日時が保持日数以内の実行 When ハウスキープを実行する Then その実行の成果物と管理 DB の行は残る"
           - "Given 管理 DB に接続する設定で、終端状態の確報比較依頼のうち、completed_at から保持日数を過ぎた依頼と過ぎていない依頼がある When ハウスキープを実行する Then 過ぎた依頼だけが無くなり、過ぎていない依頼は残る"
@@ -1367,3 +1417,169 @@ requirements:
           - type: "business_policy"
             action: "modify"
             target: "ハウスキープの削除判定"
+  - id: "REQ-015"
+    requirement: "relay-gate は、コンテナの中でもコンテナなしでも同じ動きをし、窓口(facade)だけが異常終了しても foreground の実装を最後まで動かして結果を残すこと"
+    reason: "標準の動かし方はコンテナなしとし、コンテナ(Podman、Docker など。どれを使うかはまだ決めていない)も、同じ動きのまま選べるようにするため(2026-12-29 利用者決定)。コンテナの最初のプロセスが窓口だと、窓口の異常終了で本番も止まるため"
+    priority: "must"
+    specifications:
+      - id: "SPEC-015-01"
+        specification: "relay-gate の本体は、コンテナの中かどうかで動きを変えない。コンテナの操作コマンドを呼ぶのは、ホストで動く起動スクリプトと、検証側の再実行(background-rerun.sh)だけとする。検証側の再実行は、起動スクリプトと同じ設定を読み、コンテナを使う設定では、検証用のコンテナを作ってその中で runner を起動する。起動スクリプトは、facade だけが先に消えたときも本番の終わりを待ち、本番の本当の終了コードを返す。relay-gate は、プログラム本体・番人・使うコマンドの一覧・起動とマウントの決まり・Containerfile のテンプレート・起動スクリプト・作成ガイドを持つ。起動スクリプトは正式な提供物とし、環境の差は設定で合わせる。イメージ・土台・タグ・保管は利用側が持つ。コマンドをイメージに同梱するかどうかは、利用側がイメージを作るときに任意で選ぶ"
+        acceptance_criteria:
+          - "Given コンテナを使わない環境 When 業務ジョブを起動する Then 番人なしで、これまでと同じ結果が返る"
+          - "Given コンテナを使わず起動スクリプトから起動した本番の実行中 When facade だけを強制終了する Then 本番の終わりを待って、本番の本当の終了コードが返る"
+          - "Given コンテナなしで動いている業務ジョブ When 起動スクリプトの設定だけをコンテナに変える Then ジョブ定義を変えずにコンテナで動き、同じ形の結果が返る"
+          - "Given 業務処理のイメージに relay-gate のイメージを読み取り専用で重ねたコンテナ When 業務ジョブを起動する Then コンテナなしと同じ形の成果物が、マウントした置き場に残る"
+          - "Given コンテナを使う設定で、検証側の実行が失敗して終わった run When 検証側の再実行を起動する Then 検証用のコンテナの中で runner が起動し、新しい run_id の成果物がマウントした置き場に残る"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-002#1"
+        affected_models:
+          - type: "external_system"
+            action: "modify"
+            target: "ジョブスケジューラ"
+          - type: "buc"
+            action: "modify"
+            target: "実装切替ジョブ実行フロー"
+          - type: "condition"
+            action: "add"
+            target: "起動先の切り替え"
+      - id: "SPEC-015-02"
+        specification: "番人は、コンテナの最初のプロセスとして、facade を起動する、終わりを待つ、停止を伝える、終了コードを返す、の 4 つだけを行う。facade が異常終了しても実装の終了を待って、foreground の本当の終了コードを返す。このときの出力は成果物の置き場に残す。検証側の終了は待たない。検証は起動スクリプトが別のコンテナで動かし、1 つのコンテナだけで起動したときは検証を動かさずに異常として知らせる。TERM と INT を受けたら停止処理につなぎ、HUP では実行を続ける。停止の対象は自分が起動した処理だけとする。relay-gate のコマンドを同梱したときは、実装を起動する前に PATH を元の値へ戻す"
+        acceptance_criteria:
+          - "Given 番人のもとで foreground の実行中 When facade を強制終了する Then 実装は最後まで動き、番人の終了コードは実装の終了コードと一致する"
+          - "Given 同梱したコマンドを使う構成 When 実装から PATH を見る Then 業務処理のイメージの元の値である"
+          - "Given 番人のもとで本番と検証を別のコンテナで動かし、検証が終わらない When 本番の実装が終わる Then 検証の終了を待たずに本番の終了コードが返る"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "実装切替ジョブ実行フロー"
+          - type: "condition"
+            action: "modify"
+            target: "slot 起動順序"
+          - type: "condition"
+            action: "modify"
+            target: "ジョブスケジューラ応答の決定"
+      - id: "SPEC-015-03"
+        specification: "作成ガイドは、relay-gate が使うコマンドの一覧(必ず要るもの、SSH 先を使うときの ssh、管理 DB を使うときの psql)と、足りないものの名前を出して 0 以外で終わる確認の行を載せる。Containerfile のテンプレートは同じ確認の行を持ち、足りなければイメージの作成を失敗させる。コンテナを使わない導入でも、同じ一覧と行で確かめられる。調べるための専用のコマンドは提供しない。作成ガイドと構築手順には、版を入れ替えたらスモークテストとして業務ジョブを 1 つ動かすことと、設定やジョブマップを変えるたびに validate-config.sh を通すことを明記する"
+        acceptance_criteria:
+          - "Given 土台のイメージに flock が無い When Containerfile のテンプレートでイメージを作る Then flock の名前が出て、イメージの作成が失敗する"
+          - "Given コンテナを使わないサーバーに flock が無い When 作成ガイドの確認の行を実行する Then flock の名前が出て、0 以外で終わる"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "実装切替ジョブ実行フロー"
+  - id: "REQ-017"
+    requirement: "同じジョブの重なりを relay-gate では止めず、ジョブスケジューラの多重起動の制御に任せること"
+    reason: "本番の通り道を薄くするため(2026-12-29 利用者決定)。重なりの確認の仕組みが壊れたり、判断を誤ったりして、本番の起動を妨げることを避けるため"
+    priority: "must"
+    specifications:
+      - id: "SPEC-017-01"
+        specification: "facade と runner は、同じ JOB_ID と同じ引数の実行が動いているかを確かめず、起動を止めない。手作業の起動とスケジューラの起動が重なれば、どちらも動く。run_id は起動ごとに別なので、成果物と記録は混ざらない。結果不明の後にもう一度起動しても止めない。二重に動くと困るジョブは、ジョブスケジューラの多重起動の制御で防ぎ、手作業で起動する前に異常の一覧で前の業務処理の状態を確かめる"
+        acceptance_criteria:
+          - "Given 同じ JOB_ID と引数の foreground が実行中 When もう一度起動する Then 2 つ目の実装も起動され、それぞれの成果物が別の run_id で残る"
+          - "Given 前回が結果不明で終わった When 同じ JOB_ID と引数で起動する Then 実装が起動される"
+        feedback_source:
+          feedback_request_id: "20261228_production_first_policy"
+          work_unit_ids:
+            - "CR-PF-004#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "実装切替ジョブ実行フロー"
+          - type: "condition"
+            action: "add"
+            target: "結果不明の判定"
+          - type: "condition"
+            action: "modify"
+            target: "slot 実行の状態導出規則"
+  - id: "REQ-018"
+    requirement: "background slot を本番の実績と同じ順番で動かし、前の検証側の結果を使うジョブの速報比較・確報比較が、順番の入れ替わりだけで食い違わないようにすること"
+    reason: "ジョブスケジューラは本番の終わりだけを見て次のジョブを起動するため、検証側が本番より遅いと、前の検証側が終わる前に次の検証側が動き、正しい新実装でも比較が食い違う。並行で動かしてよいかはジョブスケジューラの定義にしかなく relay-gate には渡らないため、本番の実績を使う(2026-12-30 利用者決定)"
+    priority: "should"
+    specifications:
+      - id: "SPEC-018-01"
+        specification: "background slot は、本番(foreground)の実績と同じ順番で動かす。自分の本番が始まる前に本番が終わっていた実行を前の実行とし、その検証側が終わるのを待ってから実装を起動する。本番が重なっていた実行は待たない。待つのは検証の受け持ちだけで、本番の開始・結果の返却・完了通知は遅らせない。前後の判定は成果物の置き場の記録だけで行い、管理 DB が止まっていても働く。待つ時間には上限を設け、順番の制御そのものを設定で切れるようにする"
+        acceptance_criteria:
+          - "Given 前のジョブの本番が終わってから次のジョブの本番が始まり、前のジョブの検証側がまだ動いている When 次のジョブの検証側を起動する Then 次の本番の結果は待たずに返り、次の検証側の実装は前の検証側が終わってから始まる"
+          - "Given 前のジョブの本番と次のジョブの本番が重なっており、前のジョブの検証側がまだ動いている When 次のジョブの検証側を起動する Then 次の検証側の実装は前の検証側を待たずに始まる"
+          - "Given 検証側の順番の制御を切った設定で、前のジョブの検証側がまだ動いている When 次のジョブの検証側を起動する Then 次の検証側の実装は前の検証側を待たずに始まる"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "実装切替ジョブ実行フロー"
+          - type: "condition"
+            action: "modify"
+            target: "slot 起動順序"
+          - type: "condition"
+            action: "add"
+            target: "検証側の順番"
+      - id: "SPEC-018-02"
+        specification: "前の検証側が正常に終わらなかったとき、または上限まで待っても終わらないときも、次の検証側を起動して、成功しなかった前の実行を記録に残す"
+        acceptance_criteria:
+          - "Given 前のジョブの検証側が失敗している When 次のジョブの検証側を起動する Then 次の検証側の実装は動き、成功しなかった前の実行が記録に残る"
+          - "Given 前のジョブの検証側が、待つ上限を過ぎても終わらない When 次のジョブの検証側を起動する Then 次の検証側の実装は動き、前が終わらなかったことが記録に残る"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "condition"
+            action: "add"
+            target: "検証側の順番"
+      - id: "SPEC-018-03"
+        specification: "前の検証側を待っている間は、検証の未開始として知らせない。前の検証側の失敗でやり直すときは、前のジョブから順に通常のリランを使う。リランはほかの検証側を待たず、順番は運用者が決める"
+        acceptance_criteria:
+          - "Given 次のジョブの検証側が、前の検証側の終わりを待っている When 見回りを動かす Then 待っている検証側は異常として知らせない"
+          - "Given 前のジョブの検証側が失敗し、次のジョブの検証側がそのまま動いた When 前のジョブから順に検証側をリランする Then どちらの検証側も正常に終わる"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "condition"
+            action: "modify"
+            target: "検証側の順番"
+          - type: "buc"
+            action: "modify"
+            target: "background 側リランフロー"
+      - id: "SPEC-018-04"
+        specification: "確報クロスチェックは、起動したときに動いている検証側が終わるのを上限まで待ってから、依頼を登録する。成功していない検証側があれば、その名前を標準エラーに出す。比較ツールの終了コードは変えない。待たない設定にもできる"
+        acceptance_criteria:
+          - "Given 検証側がまだ動いている When 確報クロスチェックを起動する Then 検証側が終わってから、確報比較依頼が登録される"
+          - "Given 検証側が失敗している When 確報クロスチェックを起動する Then 成功していない検証側の run_id が標準エラーに出て、終了コードは比較ツールのままである"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "確報クロスチェックフロー"
+          - type: "information"
+            action: "modify"
+            target: "確報クロスチェック worker 設定"
+      - id: "SPEC-018-05"
+        specification: "速報比較結果の参照で、検証側を動かしたときに成功していなかった前の実行を示し、差分が前の検証の失敗によるかもしれないことを分かるようにする"
+        acceptance_criteria:
+          - "Given 前の検証側が失敗したまま動いた検証側の速報比較が終わっている When 速報比較結果を参照する Then 成功していなかった前の実行の run_id が出る"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "速報クロスチェックフロー"

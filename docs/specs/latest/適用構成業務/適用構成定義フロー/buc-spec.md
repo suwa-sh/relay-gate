@@ -12,7 +12,7 @@
 | [slot runner の実体スクリプトを割り当てる](slot%20runner%20の実体スクリプトを割り当てる/spec.md) | 基盤適用設計者(提供者)/ 現行実装・新実装(外部) | 起動方式・ホスト・OS・プロトコルを閉じ込めた runner 実体を BLUE_RUNNER / GREEN_RUNNER に割り当てる。ローカル実行と SSH 実行で足りる slot には relay-gate が提供する標準の slot runner(`runners/standard-runner.sh`。1 つの実体を両 slot に割り当てる)をそのまま割り当て、特殊な接続の slot だけ自作の runner を割り当てる。runner IF と Runner Result Contract への適合を検証する | slot runner 割当、feature flag 設定、適用構成文書 |
 | [slot ごとのジョブマップを定義する](slot%20ごとのジョブマップを定義する/spec.md) | 基盤適用設計者(提供者)/ リモート実行ホスト(外部) | slot ごとに JOB_ID → host・user(ローカル実行では省略可)・work_dir・script・fixed_params(JSON 配列を格納する CSV セル)・hang_detect_limit_minutes(+ 末尾の任意列 credential_ref / map_version)を CSV(1 行目ヘッダー、1 行 1 job_id)で定義し `validate-config.sh --job-map` で検証する。実装版の列は持たない | ジョブマップ、ハング検知上限設定、適用構成文書 |
 | [クロスチェックのジョブマップと比較定義を定義する](クロスチェックのジョブマップと比較定義を定義する/spec.md) | 基盤適用設計者(提供者)/ 比較ツール(外部) | 速報クロスチェック設定(rapid-crosscheck.env)に速報の比較ツール起動コマンドを 1 行で定義し `validate-config.sh --rapid-crosscheck` で検証する。確報クロスチェック worker 設定(final-crosscheck.env)の比較ツール起動コマンドは `--final-crosscheck` で検証する。検証は起動コマンドのコマンド部分が絶対パスで実行可能であること(速報は `{job_id}` を含むこと)を確認する | 速報クロスチェック設定、確報クロスチェック worker 設定、適用構成文書 |
-| [切り替えた運用モードで業務ジョブを実行する](切り替えた運用モードで業務ジョブを実行する/spec.md) | 運用者(受益者)/ ジョブスケジューラ(外部) | 定義済みの設定に基づき、ジョブ定義を変更せずに各運用モードで業務ジョブを実行し、ジョブスケジューラ応答とハング検知ジョブの異常終了の知らせを受け取る。読む UC で状態を変更しない | feature flag 設定、ジョブ起動要求、ジョブスケジューラ応答、監視記録 |
+| [切り替えた運用モードで業務ジョブを実行する](切り替えた運用モードで業務ジョブを実行する/spec.md) | 運用者(受益者)/ ジョブスケジューラ(外部) | 定義済みの設定に基づき、ジョブ定義を変更せずに各運用モードで業務ジョブを実行し、ジョブスケジューラ応答とハング検知ジョブの異常終了の知らせと異常の一覧で異常を確かめる。入口は起動スクリプト(relay-gate.sh)の 1 つで、コンテナを使うかどうかは、その設定 1 か所で人が選ぶ。読む UC で状態を変更しない | feature flag 設定、ジョブ起動要求、ジョブスケジューラ応答、監視記録 |
 
 feature flag / runner 割当 / slot ジョブマップ / 速報・確報の比較ツール起動コマンド / 運用はいずれも tier-facade が検証する。
 

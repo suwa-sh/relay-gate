@@ -2,7 +2,7 @@
 
 ## 変更概要
 
-`background-rerun.sh` の `--role blue / green` 通過後の処理を定義する。新 run_id 発行 → (off 以外)parallel_runs INSERT(STARTED)→ execution-spec.json の復元コピー → (off 以外)slot_executions INSERT(RUNNING、pid=NULL)→ slot runner 起動 → (off 以外)slot_executions UPDATE(pid)→ parallel_runs UPDATE(RUNNING)→ 終了コード 0。slot_executions の順序は facade.sh と同じ「起動前 INSERT → 起動後 pid UPDATE」(契約 facade.sh idempotency / runner IF idempotency)。最新ジョブマップの repository は呼ばない(LP-018)。feature-flag.env は background-rerun が読み、runner へは環境変数で渡す。feature-flag.env から読むキーの範囲、起動の前に検査すること・しないこと、検査の順、runner の起動失敗の扱いは、CLI 契約 `background-rerun.sh` の `feature_flag_reading` に従う(起動の前に runner の実体を検査せず、起動に失敗したら終了コード 6)。
+`background-rerun.sh` の `--role blue / green` 通過後の処理を定義する。新 run_id 発行 → (off 以外)parallel_runs INSERT(STARTED)+ rapid_runs INSERT → execution-spec.json の復元コピー → (off 以外)slot_executions INSERT(RUNNING、pid=NULL)→ slot runner 起動 → (off 以外)slot_executions UPDATE(pid)→ parallel_runs UPDATE(RUNNING)→ 終了コード 0。slot_executions の順序は facade.sh と同じ「起動前 INSERT → 起動後 pid UPDATE」(契約 facade.sh idempotency / runner IF idempotency)。最新ジョブマップの repository は呼ばない(LP-018)。feature-flag.env は background-rerun が読み、runner へは環境変数で渡す。feature-flag.env から読むキーの範囲、起動の前に検査すること・しないこと、検査の順、runner の起動失敗の扱いは、CLI 契約 `background-rerun.sh` の `feature_flag_reading` に従う(起動の前に runner の実体を検査せず、起動に失敗したら終了コード 6)。
 
 ## コマンド契約
 
@@ -32,7 +32,7 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
   |---|---|---|
   | 1 | `role` | blue / green |
   | 2 | `mode` | `background` |
-  | 3 | `pid` | runner の PID |
+  | 3 | `pid` | runner の PID。コンテナを使うときは、ホストから見たコンテナの最初のプロセスの番号(分からなければ `-`) |
   | 4 | `artifact_dir` | `key: value`。`$RELAY_GATE_ARTIFACT_ROOT/facade/<new_run_id>/<role>` |
   | 5 | `execution_spec` | `key: value`。新 execution-spec.json のパス |
   | 6 | `run_id` | 新 run_id |
@@ -52,9 +52,10 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
 - **確認プロンプト**: なし
 - **処理順序(usecase。「off 以外」は RAPID_CROSSCHECK_MODE が foreground / background のとき)**:
   1. 新 run_id を発行(`facade/<run_id>/` が存在すれば乱数を取り直す。最大 3 回。超過は 6)。新 run ディレクトリは `$RELAY_GATE_ARTIFACT_ROOT/facade/` 直下に run_id 形式の名前で作る。成果物ルート直下の `hang-detector-notified/`(通知済みの印)と `housekeep-pending/`(削除待ち)は読まず、書かず、run として扱わない
-  2. off 以外: `parallel_runs` INSERT(run_id, parent_run_id=source_run_id, job_id, parameters=元の parameters, execution_spec_uri=新 spec パス, status=STARTED, requested_at=now)
+  2. off 以外: `parallel_runs` INSERT(run_id, parent_run_id=source_run_id, job_id, parameters=元の parameters, execution_spec_uri=新 spec パス, status=STARTED, requested_at=now)。同じトランザクションで `rapid_runs` INSERT(リランしない側の slot の status と completed_at は元 run の行から写す。completion_status は、写した値が SUCCEEDED なら ONE_COMPLETED、FAILED なら ANY_FAILED、無ければ PENDING)。元 run の行が管理 DB に無ければ parent_run_id は NULL にし、実行ログに WARN を残す
   3. `facade/<run_id>/` と `facade/<run_id>/<role>/` を作成。元 spec を読み `run_id` / `parent_run_id` / `restored_at` を書き換えて(C1) `execution-spec.json.tmp` に書き `mv` で確定(既存があれば上書きしない → 6)
   4. off 以外: runner 起動「前」に `slot_executions` INSERT(run_id, slot=role, mode=background, pid=NULL, artifact_dir, status=RUNNING, started_at=now)。即時に終了する runner の終端 UPDATE(`WHERE status='RUNNING'`)が INSERT より先に走って 0 件になる競合を防ぐ(facade.sh と同じ規則。round-1 F-004)。INSERT 失敗は runner を起動せず 6
+     元の run の `<role>/rerun-run-id.txt` に新しい run_id を書く(もう一度リランしたら置き換える。書けなければ WARN を残して続ける。off でも書く)
   5. runner を非同期起動し PID を取得する。起動するのは feature-flag.env のリラン対象 role の runner の解決後のパス。起動の失敗(6)に当たるのは、契約 `feature_flag_reading.launch_failure` の定義のとおり、解決後のパスの runner を OS が実行できなかったときだけ(パスに何も無い、ディレクトリなど通常ファイルでない、実行権限が無い、の 3 つ)。runner が動き出した後に runner 自身が終了した場合(すぐに非 0 で終わった場合を含む)は起動の失敗に数えず、runner の終了を待たずに手順 6 以降へ進んで 0 で終わる(結果は runner 自身の Runner Result に残る)。起動の失敗の error 行・残すものは契約 `feature_flag_reading.launch_failure` と同じ内容。環境変数は「内部呼び出し」の項のとおり(off 以外は `RAPID_CROSSCHECK_RUNNER` を含む)。起動に失敗して runner 自身が Runner Result を書けない場合は、**background-rerun の gateway(runner 起動アダプタ)が** `facade/<run_id>/<role>/` に started-at.txt / 空の stdout.log / 失敗理由の stderr.log(`error: runner failed to start ...`)/ `exitcode.txt=6` を一時ファイル → mv で書く(hang-detector は非 0 として background-exec-error を通知する)。runner が起動して自身で書いた場合は上書きしない。off 以外のとき手順 4 の行を `UPDATE slot_executions SET status='FAILED', completed_at=now WHERE run_id=? AND slot=? AND status='RUNNING'` でベストエフォートに閉じる(UPDATE 失敗は実行ログ ERROR のみ。終了コード 6 は不変)
   6. off 以外: `UPDATE slot_executions SET pid=? WHERE run_id=? AND slot=?`(pid UPDATE 失敗は実行ログ `ERROR management db update failed table=slot_executions run_id=...` を残し、終了コードには反映しない。runner は既に起動している)
   7. off 以外: `parallel_runs` UPDATE `status='RUNNING' WHERE run_id=? AND status='STARTED'`(UPDATE 失敗は実行ログ `ERROR management db update failed table=parallel_runs run_id=...` を残し、終了コードには反映しない。runner は既に起動している)
@@ -65,7 +66,7 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
   | 落ちた時点 | 残るもの | 再実行時の振る舞い |
   |---|---|---|
   | 手順 1〜2 の間 | なし | やり直し |
-  | 手順 2 の後 | parallel_runs STARTED(spec なし) | STARTED のまま残る。run-lineage.sh に STARTED として現れる。再実行は別 run_id(仮採用: STARTED 孤児の掃除は手動運用) |
+  | 手順 2 の後 | parallel_runs STARTED と rapid_runs(spec なし) | STARTED のまま残る。run-lineage.sh に STARTED として現れる。再実行は別 run_id(仮採用: STARTED 孤児の掃除は手動運用) |
   | 手順 3 の後 | + execution-spec.json | 同上。runner は起動していない(started-at.txt なし) |
   | 手順 4 の後 | + slot_executions RUNNING(pid=NULL) | 管理レコードは STARTED。runner は起動していない(started-at.txt なし)。hang-detector は成果物走査で started-at.txt が無いため対象外。abort-{role}.sh は成果物ファイルから未起動(`status=-`)と判定し 3 で拒否する(slot_executions の RUNNING 行は残る。仮採用: STARTED 孤児と同じく掃除は手動運用) |
   | 手順 5 の後 | + runner 実行中(started-at.txt) | 管理レコードは STARTED、slot_executions は RUNNING(pid=NULL)。hang-detector は成果物走査で監視できる。runner の終端 UPDATE は行が存在するため成功する。abort-{role}.sh は成果物ファイルから RUNNING と判定して aborted.txt を書き、slot_executions と parallel_runs(STARTED → ABORTED)を併せて ABORTED にできる |
@@ -100,6 +101,19 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
 | started_at | datetime | 起動日時(`RELAY_GATE_NOW` 設定時はその値) | 追加 |
 | completed_at | datetime | 起動失敗時のベストエフォート更新のみ設定 | 追加 |
 
+### rapid_runs
+
+| カラム | 型 | 説明 | 変更種別 |
+|--------|---|------|---------|
+| run_id | string | PK。新 run_id | 追加 |
+| リランしない側の status / completed_at | string / datetime | 元 run の rapid_runs の値。無ければ NULL | 追加 |
+| リランする側の status / completed_at | string / datetime | NULL(完了通知で入る) | 追加 |
+| completion_status | string | `ONE_COMPLETED` / `ANY_FAILED` / `PENDING`(写した値で決まる) | 追加 |
+
+### rerun-run-id.txt(ファイル。元の run の `<role>/`)
+
+新しい run_id の 1 行。何度もリランしたら最後のもの。list-anomalies.sh が、リランの結果を見るために読む。
+
 ### execution-spec.json(ファイル)
 
 | キー | 型 | 説明 | 変更種別 |
@@ -111,6 +125,7 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
 
 ## 設定契約
 
+- **relay-gate.env**(background-rerun.sh と同じディレクトリ。無ければ LAUNCH_WITH=host): `LAUNCH_WITH` / `RELAY_GATE_IMAGE` / `JOB_IMAGE` と slot ごとの指定 / `CONTAINER_ARGS_FILE` と、設定・成果物・実行ログの場所を読む
 - **環境変数**: `RELAY_GATE_CONFIG_DIR`(feature-flag.env / rapid-crosscheck.env の所在)/ `RELAY_GATE_ARTIFACT_ROOT`(`facade/<run_id>/` の親)/ `RELAY_GATE_LOG_DIR`(実行ログ)/ `RELAY_GATE_NOW`(テスト専用の現在時刻注入。契約 `environment_variables.RELAY_GATE_NOW`)
 - **`RELAY_GATE_NOW` の適用先**: 新 run_id の時刻部(プロセスのローカルタイムゾーンへ変換した値。spec の例示は TZ=UTC 前提)、`restored_at`(UTC Z 付きのまま。ローカル変換しない)、`parallel_runs.requested_at`、`slot_executions.started_at`(日時はホストで生成して SQL にバインド値で渡す。RELAY_GATE_NOW 設定時はその変換値。conventions.datetime_generation)。未設定なら実時刻
 - **runner へ引き継ぐ環境変数**: `RELAY_GATE_CONFIG_DIR` / `RELAY_GATE_ARTIFACT_ROOT` / `RELAY_GATE_LOG_DIR` / `RAPID_CROSSCHECK_MODE` の 4 つ(background-rerun が feature-flag.env から解決済みの実効値)に加え、RAPID_CROSSCHECK_MODE が off 以外のとき `RAPID_CROSSCHECK_RUNNER`(完了通知の送信先実体)。`BLUE_IMPL` / `GREEN_IMPL` は渡さない(復元起動では impl_version を spec から読む)。`RELAY_GATE_NOW` は設定時のみ追加で引き継ぐ(値を変えない)。ジョブマップの場所(`BLUE_JOB_MAP_CSV` / `GREEN_JOB_MAP_CSV`)は feature-flag.env から読まず、runner へも渡さない(復元起動の runner はジョブマップを読まない。契約 `config_files.feature-flag.env.job_map_location`)。facade.sh の通常起動と同じ規則(契約 facade.sh notes / runner IF environment。通常起動だけが BLUE_IMPL / GREEN_IMPL とジョブマップの場所を渡す)
@@ -119,6 +134,7 @@ UC「リラン対象を検証する」の tier-ops.md と同一。
 ## ビジネスルール
 
 - 最新のジョブマップを再解決せず元の execution-spec.json から復元する(条件「リランの実行設定復元」、LP-018)
+- relay-gate.env の LAUNCH_WITH が podman / docker のときは、runner を検証用のコンテナの中で起動する。background-rerun.sh 自身はホストで動き、検査・復元・管理 DB の記録をホストで行う。コンテナの作りと起動の失敗の扱いは、契約 `background-rerun.sh` の `container_launch` に従う(条件「runner の起動先」。置き場は仮置き。実機では確かめていない)
 - 新 run の parent_run_id には直前のリラン元 run_id を設定する(条件「リラン系譜の追跡」)
 - リランは常に新しい run_id を発行し、Runner Result を新しい成果物ディレクトリへ出力する(CTP-004、条件「Runner Result 完備条件」)
 - execution-spec.json は一時ファイル → リネームで一度だけ作成する(条件「成果物公開判定」、LP-006 と同じ規則)

@@ -5,7 +5,7 @@ Feature: execution-spec.json を確定保存する
   Scenario: run 開始時に自 slot の節を保存する(SPEC-004-03)
     Given green-job-map.csv のヘッダーが "job_id,host,user,work_dir,script,fixed_params,hang_detect_limit_minutes,credential_ref,map_version" で、JOB001 行が host=host-green-01 user=batch work_dir=/var/app/work script=/opt/app/bin/job001.sh fixed_params="[""--mode"",""full""]" hang_detect_limit_minutes=60 credential_ref=ssh-key-green map_version=map-v3 である
     And feature flag に BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off GREEN_IMPL=green-1.4.0 がある
-    When ジョブスケジューラが facade.sh JOB001 20260830 を実行する
+    When ジョブスケジューラが relay-gate.sh JOB001 20260830 を実行する
     Then facade/<run_id>/execution-spec.json が存在する
     And run 単位キーは run_id=<run_id> parent_run_id=null job_id=JOB001 params=["20260830"] rapid_crosscheck_mode=off である
     And slots.green は mode=foreground host=host-green-01 user=batch script=/opt/app/bin/job001.sh work_dir=/var/app/work fixed_params=["--mode","full"] hang_detect_limit_minutes=60 credential_ref=ssh-key-green map_version=map-v3 impl_version=green-1.4.0 を含む(impl_version は GREEN_IMPL の値)
@@ -15,21 +15,21 @@ Feature: execution-spec.json を確定保存する
   Scenario: ローカル実行と任意列なしのジョブマップでは host / user / credential_ref / map_version を null で保存する(SPEC-004-04)
     Given blue-job-map.csv のヘッダーが "job_id,work_dir,script,fixed_params,hang_detect_limit_minutes" で JOB001 行がある
     And feature flag に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=off BLUE_IMPL=blue-2.9.1 がある
-    When ジョブスケジューラが facade.sh JOB001 を実行する
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行する
     Then slots.blue は host=null user=null credential_ref=null map_version=null impl_version=blue-2.9.1 を含む
 
   Scenario: execution-spec.json の run_id は成果物ディレクトリ名と管理 DB の run_id と同じ値である(SPEC-011-04)
     Given feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background がある
-    When ジョブスケジューラが facade.sh JOB001 を実行する
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行する
     Then facade/<run_id>/execution-spec.json の run_id は <run_id> と等しく、parallel_runs.run_id とも等しい
     And <run_id> は ^[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}$ に一致する
 
   Scenario: blue と green の両方が保存すると両節が揃う
     Given feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background があり両ジョブマップに JOB001 の行(blue は hang_detect_limit_minutes=0、green は 60)がある
-    When ジョブスケジューラが facade.sh JOB001 を実行し両 runner が保存を終える
+    When ジョブスケジューラが relay-gate.sh JOB001 を実行し両 runner が保存を終える
     Then execution-spec.json に slots.blue(mode=foreground hang_detect_limit_minutes=0)と slots.green(mode=background hang_detect_limit_minutes=60)の両方がある
     And run 単位キーは 1 組だけで、rapid_crosscheck_mode=background である
-    And facade/<run_id>/execution-spec.lock は残っていない
+    And facade/<run_id>/execution-spec.lock のロックは外れている
 
   Scenario: 既存の節は上書きしない(SPEC-004-03)
     Given run_id=20260830T113000-JOB001-3f9a1c2e の execution-spec.json に slots.green が host=host-green-01 map_version=map-v3 で保存済みである
@@ -42,7 +42,7 @@ Feature: execution-spec.json を確定保存する
   Scenario: 一時ファイル経由で確定保存する(SPEC-003-03)
     Given green runner が execution-spec.json を保存しようとしている
     When 保存処理が完了する
-    Then facade/<run_id>/execution-spec.json.tmp と execution-spec.lock は存在しない
+    Then facade/<run_id>/execution-spec.json.tmp は存在せず、execution-spec.lock のロックは外れている
     And facade/<run_id>/execution-spec.json は完全な JSON である
 
   Scenario: 復元起動では保存しない(SPEC-009-02)
@@ -63,7 +63,7 @@ Feature: execution-spec.json を確定保存する
     And 実行ログに "ERROR execution-spec write failed run_id=<run_id> role=green path=<path>" が出る
     And 実装スクリプトは起動されない
 
-  Scenario: 残留した古い lock は強制取得する
-    Given facade/<run_id>/execution-spec.lock が 120 秒前の mtime で残っている(前回の runner がクラッシュ)
+  Scenario: 落ちた runner が残した lock のファイルがあっても保存できる
+    Given facade/<run_id>/execution-spec.lock が、誰にも持たれずに残っている(前回の runner がクラッシュ)
     When green runner が保存しようとする
-    Then lock を強制取得して保存を完了し、実行ログに "WARN stale execution-spec lock reclaimed run_id=<run_id> age_seconds=120" が出る
+    Then 待たずに保存を完了し、実行ログに WARN は出ない

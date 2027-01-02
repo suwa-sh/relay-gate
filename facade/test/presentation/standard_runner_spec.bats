@@ -88,7 +88,7 @@ spec_has() {
 	grep -qE "\"$(regex_escape "$key")\"[[:space:]]*:[[:space:]]*$(regex_escape "$value")([[:space:]]*[,}])" "$SPEC_FILE"
 }
 
-@test "保存フェーズ_execution-spec_jsonが無い場合_run単位キーと自slotの節で新規作成し一時ファイルとlockを残さないこと" {
+@test "保存フェーズ_execution-spec_jsonが無い場合_run単位キーと自slotの節で新規作成し一時ファイルを残さずlockが外れていること" {
 	# Arrange
 	write_job_map "$CONFIG_DIR/green-job-map.csv" "$HEADER_9" "$ROW_GREEN_9"
 
@@ -101,7 +101,7 @@ spec_has() {
 	[ -z "$stderr" ]
 	[ -f "$SPEC_FILE" ]
 	[ ! -e "$RUN_DIR/execution-spec.json.tmp" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 	spec_has schema_version '"1"'
 	spec_has run_id "\"$RUN_ID\""
 	spec_has parent_run_id null
@@ -158,7 +158,7 @@ spec_has() {
 	grep -qE '"params"[[:space:]]*:[[:space:]]*\[[[:space:]]*"20260830"[[:space:]]*\]' "$SPEC_FILE"
 	run ! grep -qF '20991231' "$SPEC_FILE"
 	[ "$(grep -oE '"run_id"[[:space:]]*:' "$SPEC_FILE" | wc -l | tr -d ' ')" = "1" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 }
 
 @test "保存フェーズ_自slotの節が既にある場合_内容を変えずに実行ログへslot already existsを出すこと" {

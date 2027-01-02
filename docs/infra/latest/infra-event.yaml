@@ -1,17 +1,17 @@
 version: "1.0"
-event_id: "20261116_020000_feedback_standard_runner_job_map_location"
-created_at: "2026-11-16T02:00:00Z"
-source: "標準の slot runner の正式な提供と、slot ジョブマップの場所を feature flag の任意の 2 キーで書けること(利用者決定 2026-11-16)に基づくインフラ設計の差分更新: 標準の slot runner(ローカル実行と SSH 実行)を facade と同じ実行ホストの配置物として書き、feature flag を 9 キー + 任意の 2 キー、ジョブマップの場所を任意のキーで指定でき無い・空なら固定の名前、と構築手順とインフラ設計に反映する。構築時の検査は存在確認のままで、指定先と配置先が一致することは導入する側が確かめる"
-trigger_event: "arch:20261116_015000_feedback_standard_runner_job_map_location"
-previous_event_ref: "20261105_111000_feedback_single_management_db"
+event_id: "20261229_130139_feedback_production_first_policy"
+created_at: "2026-12-29T13:01:39Z"
+source: "本番の実行を最優先にする大方針(利用者の承認 2026-12-28)に基づくインフラ設計の差分更新: 見回りは本番に関わる異常だけを失敗とし、検証側の異常は異常の一覧と任意の通知コマンドで知らせること、必要なコマンドに flock と setsid を加えること、標準はコンテナなしで、コンテナ(Podman、Docker など)を選べる構成とすることを、入力・ワークロードモデル・実装仕様・監視の記述へ反映する。ホスト・ネットワーク・ミドルウェアは変わらない"
+trigger_event: "arch:20261229_130137_feedback_production_first_policy"
+previous_event_ref: "20261116_020000_feedback_standard_runner_job_map_location"
 feedback_request:
-  feedback_request_id: "20261116_standard_runner_job_map_location"
-  input_sha256: "733163f9092ac7055b410880c40f85fd312b2684f25fb0fb20d8d3412626822a"
-  request_ids: ["CR-65b09d93-001","CR-65b09d93-002"]
-  work_unit_ids: ["CR-65b09d93-001#1","CR-65b09d93-002#1"]
+  feedback_request_id: "20261228_production_first_policy"
+  input_sha256: "f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6"
+  request_ids: ["CR-PF-001","CR-PF-002","CR-PF-003","CR-PF-004","CR-PF-005","CR-PF-006","CR-PF-007","CR-PF-008"]
+  work_unit_ids: ["CR-PF-001#1","CR-PF-002#1","CR-PF-003#1","CR-PF-004#1","CR-PF-005#1","CR-PF-006#1","CR-PF-007#1","CR-PF-008#1"]
 
-arch_event_ref: "20261116_015000_feedback_standard_runner_job_map_location"
-nfr_event_ref: "20261116_014000_feedback_standard_runner_job_map_location"
+arch_event_ref: "20261229_130137_feedback_production_first_policy"
+nfr_event_ref: "20261229_130135_feedback_production_first_policy"
 foundation_context_ref: "foundation-context"
 shared_platform_context_ref: "shared-platform-context"
 
@@ -28,7 +28,7 @@ translation:
 
 mcl_execution:
   status: "completed"
-  completed_at: "2026-11-16T02:00:00Z"
+  completed_at: "2026-12-29T13:01:39Z"
   outputs:
     - path: "docs/mcl/product/input/product-input.yaml"
       status: "generated"

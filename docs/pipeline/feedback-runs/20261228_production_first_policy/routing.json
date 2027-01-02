@@ -1,0 +1,1017 @@
+{
+  "schema_version": "distillery.feedback-routing/v1",
+  "feedback_request_id": "20261228_production_first_policy",
+  "input_sha256": "f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6",
+  "policy": "interactive",
+  "routing_basis": {
+    "ownership_catalog_version": "1.0.0",
+    "ownership_catalog_sha256": "801750c2abe99945a3de9387b82339b2bc96ccb2da564f9923cc0e9b76a2bd39",
+    "routing_policy_version": "1.1.0",
+    "routing_policy_sha256": "3873275bf4adb3d9d7b7c41c22c9463d054a3614df7bbcab7514f0c1e23e166e",
+    "prompt_schema_sha256": "bf7c7f34d7a2fc5976ccd2589a454172a4630e1448c509966b620f88029732c4",
+    "stage_packet_renderer_version": "1",
+    "skipped_stages": [
+      "design_system",
+      "spec_stories"
+    ],
+    "repository_head": "ffe919abdd3efd4f788710491dc3804a2733d6e0",
+    "latest_domain_event_ids": {
+      "requirements": {
+        "rdra/events": "20261116_013000_feedback_standard_runner_job_map_location",
+        "usdm/events": "20261116_013000_feedback_standard_runner_job_map_location"
+      },
+      "quality_attributes": {
+        "nfr/events": "20261116_014000_feedback_standard_runner_job_map_location"
+      },
+      "architecture": {
+        "arch/events": "20261116_015000_feedback_standard_runner_job_map_location"
+      },
+      "infrastructure": {
+        "infra/events": "20261116_020000_feedback_standard_runner_job_map_location"
+      },
+      "design_system": {
+        "design/events": null
+      },
+      "spec": {
+        "specs/events": "20261216_032000_feedback_restart_same_run_execution_target"
+      },
+      "spec_stories": {
+        "design/events": null
+      }
+    },
+    "domain_event_root_snapshots": {
+      "rdra/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "758385a692477c72fdb910828f0f3328da65ea659a5fa76f707933c162707dec",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "a0ccc8f89943b0a769be8be672e1d3cf43c2f3c32a6503a5ef8c801ca22fd9f2"
+      },
+      "usdm/events": {
+        "head_event_id": "20261116_013000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "1282000f4877536f1163b9adadaa58a8f8cb406f48a7dc741d2853befc0e2775",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "8e2c2b393aee48b70ce3eff47aa5f2e196eed6db1a09761a2a75c91ed7c97064",
+        "latest_tree_sha256": "c85fad1166d8725ddf2aa4e1e74932c12fe26eb2420c0f2c1470e97f92f84e7b"
+      },
+      "nfr/events": {
+        "head_event_id": "20261116_014000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "38bb0ee2349828c8a850f4ed85a3f2813526c9c060be368ca21c245e4c1c0cf1",
+        "event_ids": [
+          "20260830_183726_initial_nfr",
+          "20260905_085000_feedback_todo_resolution",
+          "20260907_013000_feedback_todo_followup",
+          "20260907_120000_feedback_abort_consistency",
+          "20260908_013000_feedback_slot_status_wording",
+          "20260921_090000_feedback_impl_feedback_eff24f55",
+          "20261010_201000_feedback_impl_feedback_dcd8234d",
+          "20261101_102000_feedback_impl_feedback_dcd8234d",
+          "20261101_122000_feedback_mail_removal_housekeeping",
+          "20261103_082000_feedback_housekeeping_followups",
+          "20261103_132000_feedback_housekeeping_db_required",
+          "20261115_135000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_014000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "d1aa1df52c9e9d9e880d9b9849c6c10f2532c657565f70af8da17be7065693b2",
+        "latest_tree_sha256": "12490438310ace0b863320236a1aae4659b2f7f60aaf92cbb84bb57b3805d572"
+      },
+      "arch/events": {
+        "head_event_id": "20261116_015000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "0480eec377d4e5171de7f2c280f379eec0d8535ab0b1cbbffbb4dc288f314ab7",
+        "event_ids": [
+          "20260830_184457_initial_arch",
+          "20260830_202427_arch_infra_feedback_20260830_190412_infra_product_design",
+          "20260905_091000_feedback_todo_resolution",
+          "20260907_015000_feedback_todo_followup",
+          "20260907_122000_feedback_abort_consistency",
+          "20260908_015000_feedback_slot_status_wording",
+          "20260921_092000_feedback_impl_feedback_eff24f55",
+          "20261010_202000_feedback_impl_feedback_dcd8234d",
+          "20261101_103000_feedback_impl_feedback_dcd8234d",
+          "20261101_123000_feedback_mail_removal_housekeeping",
+          "20261103_083000_feedback_housekeeping_followups",
+          "20261103_133000_feedback_housekeeping_db_required",
+          "20261115_140000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_015000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "a1c8751a87e69b96af7148ec69704a5989b317882662b86ba02b5411f0c8104f",
+        "latest_tree_sha256": "d60f3ea6cc61bdede57012574e0abe7c18b91176381d2305d1720e8630d0f892"
+      },
+      "infra/events": {
+        "head_event_id": "20261116_020000_feedback_standard_runner_job_map_location",
+        "head_event_sha256": "093f75bf0de2b6bf432bccd8cdf7cbdb002d7eaa85880c2be290d38c8fbff5e9",
+        "event_ids": [
+          "20260830_190412_infra_product_design",
+          "20260905_093000_feedback_todo_resolution",
+          "20260907_021000_feedback_todo_followup",
+          "20260907_124000_feedback_abort_consistency",
+          "20260908_021000_feedback_slot_status_wording",
+          "20260921_094000_feedback_impl_feedback_eff24f55",
+          "20261010_203000_feedback_impl_feedback_dcd8234d",
+          "20261101_104000_feedback_impl_feedback_dcd8234d",
+          "20261101_124000_feedback_mail_removal_housekeeping",
+          "20261103_084000_feedback_housekeeping_followups",
+          "20261103_134000_feedback_housekeeping_db_required",
+          "20261104_091000_feedback_external_review_fixes",
+          "20261104_101000_feedback_rapid_env_deploy_check",
+          "20261105_091000_feedback_final_env_per_segment",
+          "20261105_111000_feedback_single_management_db",
+          "20261115_141000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_020000_feedback_standard_runner_job_map_location"
+        ],
+        "event_set_sha256": "b89c15113e8ee255c81265f99e8a49d0d68b4582ba29da67e0c5b8e6a4387725",
+        "latest_tree_sha256": "4fecf467480b70fb9074010cc475dc5e9275ab6fc71a422ce203e93ae5e4ebd6"
+      },
+      "design/events": {
+        "head_event_id": null,
+        "head_event_sha256": null,
+        "event_ids": [],
+        "event_set_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "latest_tree_sha256": null
+      },
+      "specs/events": {
+        "head_event_id": "20261216_032000_feedback_restart_same_run_execution_target",
+        "head_event_sha256": "501aeaccdd2bd60fd36b3fb3ee86b169f07084df85fd5043fd0ee6aad52bf1bb",
+        "event_ids": [
+          "20260830_202851_spec_generation",
+          "20260905_100000_feedback_todo_resolution",
+          "20260907_024000_feedback_todo_followup",
+          "20260907_131000_feedback_abort_consistency",
+          "20260908_024000_feedback_slot_status_wording",
+          "20260908_062000_feedback_spec_machine_readable",
+          "20260917_050000_feedback_impl_feedback_fd678b04",
+          "20260917_100000_feedback_impl_feedback_fd678b04_cycle2",
+          "20260921_100000_feedback_impl_feedback_eff24f55",
+          "20260923_112000_feedback_impl_feedback_eff24f55_cycle2",
+          "20261010_204000_feedback_impl_feedback_dcd8234d",
+          "20261027_055000_feedback_impl_feedback_dcd8234d",
+          "20261101_105000_feedback_impl_feedback_dcd8234d",
+          "20261101_125000_feedback_mail_removal_housekeeping",
+          "20261103_085000_feedback_housekeeping_followups",
+          "20261103_135000_feedback_housekeeping_db_required",
+          "20261103_151000_feedback_env_duplicate_key",
+          "20261104_092000_feedback_external_review_fixes",
+          "20261104_102000_feedback_rapid_env_deploy_check",
+          "20261105_092000_feedback_external_review_round2",
+          "20261105_112000_feedback_single_management_db",
+          "20261110_153000_feedback_impl_feedback_dcd8234d",
+          "20261115_142000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261115_164000_feedback_runner_relative_path",
+          "20261116_010000_feedback_impl_feedback_fd678b04_cycle4",
+          "20261116_021000_feedback_standard_runner_job_map_location",
+          "20261123_201000_feedback_impl_feedback_7c41c7cd",
+          "20261215_131000_feedback_impl_feedback_43850d68",
+          "20261216_015000_feedback_impl_feedback_5ebe8db7",
+          "20261216_032000_feedback_restart_same_run_execution_target"
+        ],
+        "event_set_sha256": "f3f934a473c5609f71699fe44c9db4052a5b2f5329a4d61c28d41e765b962402",
+        "latest_tree_sha256": "2bc9a1b5e94bfe03a605c0192d95f096af7c8ef0ece1e3cc69c0446a876fa420"
+      }
+    }
+  },
+  "state": "resolved",
+  "requests": [
+    {
+      "request_id": "CR-PF-001",
+      "source": {
+        "byte_span": [
+          1219,
+          3862
+        ],
+        "slice_sha256": "b8db1b0236be1456a3b0d874d4792e50f382dcda29fe381a3f0f74f8f42c941c"
+      },
+      "decision_state": "resolved",
+      "reason": "facade の起動順序と、検証側・管理 DB の不備の扱いを変える要求。起動順序は USDM REQ-002 / SPEC-002-01 と RDRA の条件「slot 起動順序」が定めるため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-002"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-003"
+        },
+        {
+          "kind": "request_text",
+          "value": "foreground slot を先に起動し、そのあとで background slot を起動する。background の起動と失敗を待たずに、foreground の結果を返す。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-002",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-003",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-002-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-003-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-005-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-001",
+          "constraint_key": "foreground-first-and-verification-isolation",
+          "direct_stage": "requirements",
+          "reason": "facade の起動順序と、検証側・管理 DB の不備の扱いを変える要求。起動順序は USDM REQ-002 / SPEC-002-01 と RDRA の条件「slot 起動順序」が定めるため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-002"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-003"
+            },
+            {
+              "kind": "request_text",
+              "value": "foreground slot を先に起動し、そのあとで background slot を起動する。background の起動と失敗を待たずに、foreground の結果を返す。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-001#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-PF-002",
+      "source": {
+        "byte_span": [
+          3862,
+          8145
+        ],
+        "slice_sha256": "4570141d0c0bf25a058dcad810298781defb2ed20bf78894830c49dfa726fd31"
+      },
+      "decision_state": "resolved",
+      "reason": "コンテナの中でも同じ動きをし、番人が本番を見届ける要求。いまの要求(REQ-012 / REQ-013)に当たるものが無く、新しい要求が要るため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-012"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-013"
+        },
+        {
+          "kind": "request_text",
+          "value": "標準はコンテナなしとし、いまの動かし方を変えない。コンテナは選べる形とし、Podman に限らず Docker なども使えるようにする。どれを使うかと具体的な使い方はまだ決めていない(2026-12-29 の利用者決定)。オーケストレーション基盤を前提にしないことは変えない。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-012",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-013",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/arch/latest/arch-design.yaml",
+          "rule": "(^|/)arch(/|$)",
+          "stage": "architecture"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/infra/latest/docs/cloud-context/decisions/product/product-decision-001.yaml",
+          "rule": "(^|/)infra(/|$)",
+          "stage": "infrastructure"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/infra/latest/docs/mcl/product/output/product-workload-model.yaml",
+          "rule": "(^|/)infra(/|$)",
+          "stage": "infrastructure"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-002",
+          "constraint_key": "container-ready-with-guard",
+          "direct_stage": "requirements",
+          "reason": "コンテナの中でも同じ動きをし、番人が本番を見届ける要求。いまの要求(REQ-012 / REQ-013)に当たるものが無く、新しい要求が要るため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-012"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-013"
+            },
+            {
+              "kind": "request_text",
+              "value": "標準はコンテナなしとし、いまの動かし方を変えない。コンテナは選べる形とし、Podman に限らず Docker なども使えるようにする。どれを使うかと具体的な使い方はまだ決めていない(2026-12-29 の利用者決定)。オーケストレーション基盤を前提にしないことは変えない。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-002#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-PF-003",
+      "source": {
+        "byte_span": [
+          8145,
+          10742
+        ],
+        "slice_sha256": "d91c926c218cb1005d67f1862718d7bc6587e2313dea305df29e159d9058d655"
+      },
+      "decision_state": "resolved",
+      "reason": "起動スクリプトを入口にし、run_id を決める要求。run_id の発行者は USDM REQ-011 / SPEC-011-04 が定めるため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-001"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-011"
+        },
+        {
+          "kind": "request_text",
+          "value": "facade は、外から渡された実行 ID を受け取れるようにする。渡されなければ、これまでどおり自分で発行する。形式は変えない。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-001",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-011",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-002-03",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-011-04",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-003",
+          "constraint_key": "launcher-entry-run-id",
+          "direct_stage": "requirements",
+          "reason": "起動スクリプトを入口にし、run_id を決める要求。run_id の発行者は USDM REQ-011 / SPEC-011-04 が定めるため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-001"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-011"
+            },
+            {
+              "kind": "request_text",
+              "value": "facade は、外から渡された実行 ID を受け取れるようにする。渡されなければ、これまでどおり自分で発行する。形式は変えない。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-003#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-PF-004",
+      "source": {
+        "byte_span": [
+          10742,
+          12493
+        ],
+        "slice_sha256": "10582649fdb9cdcac3d1f74c962fb30c1d50dee0de464bc3a8f0055f161bc983"
+      },
+      "decision_state": "resolved",
+      "reason": "同じジョブの重なりと、前回が不明な再実行を起動時に確かめる要求。再実行の決まりは USDM SPEC-009-04 が定め、重なりの確認は新しい要求が要るため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-002"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-003"
+        },
+        {
+          "kind": "request_text",
+          "value": "同じジョブ ID と同じ引数の実行が動いているかは、relay-gate では確かめない。起動も止めない。ジョブスケジューラの多重起動の制御に任せる(2026-12-29 の利用者決定)。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-002",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-003",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-009-04",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/slot 実行モードを選択して runner を起動する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-004",
+          "constraint_key": "same-job-overlap-and-unknown-previous-run",
+          "direct_stage": "requirements",
+          "reason": "同じジョブの重なりと、前回が不明な再実行を起動時に確かめる要求。再実行の決まりは USDM SPEC-009-04 が定め、重なりの確認は新しい要求が要るため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-002"
+            },
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-003"
+            },
+            {
+              "kind": "request_text",
+              "value": "同じジョブ ID と同じ引数の実行が動いているかは、relay-gate では確かめない。起動も止めない。ジョブスケジューラの多重起動の制御に任せる(2026-12-29 の利用者決定)。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-004#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-PF-005",
+      "source": {
+        "byte_span": [
+          12493,
+          14408
+        ],
+        "slice_sha256": "d22409c3d8d8871c5e2857fdc1e72885106a61853988582b6c1c80f666545de7"
+      },
+      "decision_state": "resolved",
+      "reason": "中断を本番と SSH 先の処理まで届け、停止を確かめる要求。中止の対象と、スクリプトがプロセスを止めないことは USDM REQ-010 / SPEC-010-01 / SPEC-010-03 が定めるため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-010"
+        },
+        {
+          "kind": "request_text",
+          "value": "中断の入口は、中断コマンド、TERM、INT(Ctrl+C)の 3 つとし、同じ停止処理につなぐ。端末の切断(HUP)では、本番を続ける。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-010",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-010-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-010-03",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実行復旧業務/実行中止フロー/実行を ABORTED へ遷移させる/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実行復旧業務/実行中止フロー/現在状態を確認して停止確認に応答する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-005",
+          "constraint_key": "stop-request-reaches-the-real-process",
+          "direct_stage": "requirements",
+          "reason": "中断を本番と SSH 先の処理まで届け、停止を確かめる要求。中止の対象と、スクリプトがプロセスを止めないことは USDM REQ-010 / SPEC-010-01 / SPEC-010-03 が定めるため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-010"
+            },
+            {
+              "kind": "request_text",
+              "value": "中断の入口は、中断コマンド、TERM、INT(Ctrl+C)の 3 つとし、同じ停止処理につなぐ。端末の切断(HUP)では、本番を続ける。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-005#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-PF-006",
+      "source": {
+        "byte_span": [
+          14408,
+          16528
+        ],
+        "slice_sha256": "ca5d110793ab9b2a2972e1599ee37979a7861f63405eb85b95cf6d4a33966344"
+      },
+      "decision_state": "resolved",
+      "reason": "接続が切れたときに、失敗と決めずに結果を確かめる要求。異常時の結果の出し方は USDM REQ-003 / SPEC-003-02 が定めるため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-003"
+        },
+        {
+          "kind": "request_text",
+          "value": "SSH 先と手元に、「実行中」と「終了コード」の小さな記録を残す。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-003",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-003-02",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-006",
+          "constraint_key": "confirm-result-after-disconnection",
+          "direct_stage": "requirements",
+          "reason": "接続が切れたときに、失敗と決めずに結果を確かめる要求。異常時の結果の出し方は USDM REQ-003 / SPEC-003-02 が定めるため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-003"
+            },
+            {
+              "kind": "request_text",
+              "value": "SSH 先と手元に、「実行中」と「終了コード」の小さな記録を残す。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-006#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-PF-007",
+      "source": {
+        "byte_span": [
+          16528,
+          18932
+        ],
+        "slice_sha256": "0cb3203f236217a8d1c6cdae0b7e42933074f1d9c1e9f2cef09722c869d571dd"
+      },
+      "decision_state": "resolved",
+      "reason": "見回りの対象に本番側の異常を加える要求。見回りの対象は USDM REQ-008 / SPEC-008-01 が定めるため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-008"
+        },
+        {
+          "kind": "request_text",
+          "value": "本番側も次の 4 つを見つける: 受け取り手が消えた実行、途中で消えた実行、結果不明とその続報、停止未確認。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-008",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-008-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-008-04",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/クロスチェック業務/速報クロスチェックフロー/速報クロスチェック runner へ完了通知を送信する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-007",
+          "constraint_key": "watch-foreground-anomalies",
+          "direct_stage": "requirements",
+          "reason": "見回りの対象に本番側の異常を加える要求。見回りの対象は USDM REQ-008 / SPEC-008-01 が定めるため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-008"
+            },
+            {
+              "kind": "request_text",
+              "value": "本番側も次の 4 つを見つける: 受け取り手が消えた実行、途中で消えた実行、結果不明とその続報、停止未確認。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-007#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    },
+    {
+      "request_id": "CR-PF-008",
+      "source": {
+        "byte_span": [
+          18932,
+          21883
+        ],
+        "slice_sha256": "b3bbbd66743252005cbafa60c1b32778023809dff3c91840faf76580824457d1"
+      },
+      "decision_state": "resolved",
+      "reason": "知らせ方を 3 つにし、失敗で知らせる範囲を絞る要求。通知の手段と終わり方は USDM SPEC-008-07 と REQ-012 / SPEC-012-01 が定めるため、要求が最上流の所有者",
+      "evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-012"
+        },
+        {
+          "kind": "request_text",
+          "value": "知らせ方は、見回りの終了コード、異常の一覧を見るコマンド、任意の通知コマンド(設定に 1 つ)とする。メールなどの送り方は、通知コマンドの側に任せる。"
+        },
+        {
+          "kind": "user_decision",
+          "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+        }
+      ],
+      "deterministic_ownership_evidence": [
+        {
+          "kind": "related_id_prefix",
+          "value": "REQ-012",
+          "rule": "REQ-",
+          "stage": "requirements"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-002-02",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-008-07",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_id_prefix",
+          "value": "SPEC-012-01",
+          "rule": "SPEC-",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        },
+        {
+          "kind": "related_path_pattern",
+          "value": "docs/specs/latest/実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する/spec.md",
+          "rule": "(^|/)specs?(/|$)",
+          "stage": "spec"
+        }
+      ],
+      "confidence": "high",
+      "ambiguity_kind": null,
+      "stop_flags": [],
+      "candidates": [],
+      "resolution": {
+        "status": "not_required"
+      },
+      "work_units": [
+        {
+          "request_id": "CR-PF-008",
+          "constraint_key": "three-notification-channels-and-exit-codes",
+          "direct_stage": "requirements",
+          "reason": "知らせ方を 3 つにし、失敗で知らせる範囲を絞る要求。通知の手段と終わり方は USDM SPEC-008-07 と REQ-012 / SPEC-012-01 が定めるため、要求が最上流の所有者",
+          "evidence": [
+            {
+              "kind": "related_id_prefix",
+              "value": "REQ-012"
+            },
+            {
+              "kind": "request_text",
+              "value": "知らせ方は、見回りの終了コード、異常の一覧を見るコマンド、任意の通知コマンド(設定に 1 つ)とする。メールなどの送り方は、通知コマンドの側に任せる。"
+            },
+            {
+              "kind": "user_decision",
+              "value": "2026-12-28 利用者決定: 本番を最優先にする大方針(判断 1〜7)と、その仕様への反映"
+            }
+          ],
+          "id": "CR-PF-008#1",
+          "required_closure_stages": [
+            "requirements",
+            "quality_attributes",
+            "architecture",
+            "infrastructure",
+            "spec"
+          ]
+        }
+      ]
+    }
+  ]
+}

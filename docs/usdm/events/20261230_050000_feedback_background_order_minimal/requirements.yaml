@@ -1,0 +1,95 @@
+version: "1.0"
+event_id: "20261230_050000_feedback_background_order_minimal"
+created_at: "2026-12-30T05:00:00"
+source: "利用者の決定(2026-12-30。検証側の順番の制御を必要最小限にする。REQ-018 の書き直しだけ)"
+system_name: "relay-gate 並行稼働実行基盤"
+last_updated: "2026-12-30T05:00:00"
+last_event_id: "20261230_050000_feedback_background_order_minimal"
+feedback_request:
+  feedback_request_id: "20261230_background_order_minimal"
+  request_ids: ["CR-BO-002"]
+  work_unit_ids: ["CR-BO-002#1"]
+
+requirements:
+  - id: "REQ-018"
+    requirement: "background slot を本番の実績と同じ順番で動かし、前の検証側の結果を使うジョブの速報比較・確報比較が、順番の入れ替わりだけで食い違わないようにすること"
+    reason: "ジョブスケジューラは本番の終わりだけを見て次のジョブを起動するため、検証側が本番より遅いと、前の検証側が終わる前に次の検証側が動き、正しい新実装でも比較が食い違う。並行で動かしてよいかはジョブスケジューラの定義にしかなく relay-gate には渡らないため、本番の実績を使う(2026-12-30 利用者決定)"
+    priority: "should"
+    specifications:
+      - id: "SPEC-018-01"
+        specification: "background slot は、本番(foreground)の実績と同じ順番で動かす。自分の本番が始まる前に本番が終わっていた実行を前の実行とし、その検証側が終わるのを待ってから実装を起動する。本番が重なっていた実行は待たない。待つのは検証の受け持ちだけで、本番の開始・結果の返却・完了通知は遅らせない。前後の判定は成果物の置き場の記録だけで行い、管理 DB が止まっていても働く。待つ時間には上限を設け、順番の制御そのものを設定で切れるようにする"
+        acceptance_criteria:
+          - "Given 前のジョブの本番が終わってから次のジョブの本番が始まり、前のジョブの検証側がまだ動いている When 次のジョブの検証側を起動する Then 次の本番の結果は待たずに返り、次の検証側の実装は前の検証側が終わってから始まる"
+          - "Given 前のジョブの本番と次のジョブの本番が重なっており、前のジョブの検証側がまだ動いている When 次のジョブの検証側を起動する Then 次の検証側の実装は前の検証側を待たずに始まる"
+          - "Given 検証側の順番の制御を切った設定で、前のジョブの検証側がまだ動いている When 次のジョブの検証側を起動する Then 次の検証側の実装は前の検証側を待たずに始まる"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "実装切替ジョブ実行フロー"
+          - type: "condition"
+            action: "modify"
+            target: "slot 起動順序"
+          - type: "condition"
+            action: "add"
+            target: "検証側の順番"
+      - id: "SPEC-018-02"
+        specification: "前の検証側が正常に終わらなかったとき、または上限まで待っても終わらないときも、次の検証側を起動して、成功しなかった前の実行を記録に残す"
+        acceptance_criteria:
+          - "Given 前のジョブの検証側が失敗している When 次のジョブの検証側を起動する Then 次の検証側の実装は動き、成功しなかった前の実行が記録に残る"
+          - "Given 前のジョブの検証側が、待つ上限を過ぎても終わらない When 次のジョブの検証側を起動する Then 次の検証側の実装は動き、前が終わらなかったことが記録に残る"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "condition"
+            action: "add"
+            target: "検証側の順番"
+      - id: "SPEC-018-03"
+        specification: "前の検証側を待っている間は、検証の未開始として知らせない。前の検証側の失敗でやり直すときは、前のジョブから順に通常のリランを使う。リランはほかの検証側を待たず、順番は運用者が決める"
+        acceptance_criteria:
+          - "Given 次のジョブの検証側が、前の検証側の終わりを待っている When 見回りを動かす Then 待っている検証側は異常として知らせない"
+          - "Given 前のジョブの検証側が失敗し、次のジョブの検証側がそのまま動いた When 前のジョブから順に検証側をリランする Then どちらの検証側も正常に終わる"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "condition"
+            action: "modify"
+            target: "検証側の順番"
+          - type: "buc"
+            action: "modify"
+            target: "background 側リランフロー"
+      - id: "SPEC-018-04"
+        specification: "確報クロスチェックは、起動したときに動いている検証側が終わるのを上限まで待ってから、依頼を登録する。成功していない検証側があれば、その名前を標準エラーに出す。比較ツールの終了コードは変えない。待たない設定にもできる"
+        acceptance_criteria:
+          - "Given 検証側がまだ動いている When 確報クロスチェックを起動する Then 検証側が終わってから、確報比較依頼が登録される"
+          - "Given 検証側が失敗している When 確報クロスチェックを起動する Then 成功していない検証側の run_id が標準エラーに出て、終了コードは比較ツールのままである"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "確報クロスチェックフロー"
+          - type: "information"
+            action: "modify"
+            target: "確報クロスチェック worker 設定"
+      - id: "SPEC-018-05"
+        specification: "速報比較結果の参照で、検証側を動かしたときに成功していなかった前の実行を示し、差分が前の検証の失敗によるかもしれないことを分かるようにする"
+        acceptance_criteria:
+          - "Given 前の検証側が失敗したまま動いた検証側の速報比較が終わっている When 速報比較結果を参照する Then 成功していなかった前の実行の run_id が出る"
+        feedback_source:
+          feedback_request_id: "20261230_background_order_minimal"
+          work_unit_ids:
+            - "CR-BO-002#1"
+        affected_models:
+          - type: "buc"
+            action: "modify"
+            target: "速報クロスチェックフロー"

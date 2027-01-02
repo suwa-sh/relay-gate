@@ -5,17 +5,14 @@
 // (macOS の os.tmpdir() は長く、ソケットのパスの長さの上限を超えるため)。
 // 起動はプロセスで 1 回だけ(最初に使う Scenario で起動)、Scenario ごとに新しいデータベースを作る。停止は stopTempPostgres。
 //
-// テーブルの DDL は暫定: 契約の生成物 packages/contracts/management-db/schema.json(rdb-schema.yaml の写し)から組み立てる。
-// 正本は datastore_owner(tier-ops)の ops/migrations/ で、未整備の間だけこの DDL を使う(test-strategy.md「テスト用 DDL は正本ではない」)。
+// テーブルは、正本の ops/migrations/ の SQL を名前の順に流して作る(利用者が使うものと同じ)。
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-const SCHEMA_JSON = path.resolve(__dirname, '../../../../packages/contracts/management-db/schema.json');
-// facade.sh が書く表(と外部キーの参照先)。作る順は参照先が先
-const TABLES = ['parallel_runs', 'slot_executions', 'rapid_runs'];
+const MIGRATIONS_DIR = path.resolve(__dirname, '../../../../ops/migrations');
 const SUPERUSER = 'postgres';
 const PORT = '5432';
 
@@ -41,34 +38,12 @@ function run(command, args, options = {}) {
   return proc.stdout;
 }
 
-// 暫定 DDL(schema.json の列定義から)。型は string / text → text、integer → integer、datetime → timestamp(タイムゾーンなし)
 function ddl() {
-  const schema = JSON.parse(fs.readFileSync(SCHEMA_JSON, 'utf8'));
-  const typeMap = { string: 'text', text: 'text', integer: 'integer', datetime: 'timestamp', date: 'date', boolean: 'boolean' };
-  const statements = ['-- provisional DDL generated from packages/contracts/management-db/schema.json (tests only)'];
-  for (const name of TABLES) {
-    const table = schema.tables.find((t) => t.name === name);
-    if (!table) {
-      throw new Error(`table ${name} not found in ${SCHEMA_JSON}`);
-    }
-    const lines = table.columns.map((column) => {
-      const type = typeMap[column.type];
-      if (!type) {
-        throw new Error(`unknown column type ${column.type} (${name}.${column.name})`);
-      }
-      let line = `  ${column.name} ${type}${column.nullable ? '' : ' NOT NULL'}`;
-      if (Array.isArray(column.enum)) {
-        line += ` CHECK (${column.name} IN (${column.enum.map((v) => `'${v}'`).join(', ')}))`;
-      }
-      return line;
-    });
-    lines.push(`  PRIMARY KEY (${table.primary_key.join(', ')})`);
-    for (const fk of table.foreign_keys || []) {
-      lines.push(`  FOREIGN KEY (${fk.columns.join(', ')}) REFERENCES ${fk.references.table} (${fk.references.columns.join(', ')})`);
-    }
-    statements.push(`CREATE TABLE ${name} (\n${lines.join(',\n')}\n);`);
+  const files = fs.readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith('.sql')).sort();
+  if (files.length === 0) {
+    throw new Error(`no migration found in ${MIGRATIONS_DIR}`);
   }
-  return statements.join('\n') + '\n';
+  return files.map((name) => fs.readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8')).join('\n');
 }
 
 function ensureStarted() {
@@ -80,7 +55,7 @@ function ensureStarted() {
   state.socketDir = fs.mkdtempSync('/tmp/rgpg-');
   const dataDir = path.join(state.root, 'data');
   run('initdb', ['-D', dataDir, '-A', 'trust', '-U', SUPERUSER, '--no-locale', '-E', 'UTF8']);
-  run('pg_ctl', ['-D', dataDir, '-o', `-k ${state.socketDir} -c listen_addresses='' -p ${PORT}`, '-l', path.join(state.root, 'server.log'), '-w', 'start']);
+  run('pg_ctl', ['-D', dataDir, '-o', `-k ${state.socketDir} -c listen_addresses='' -c log_connections=on -p ${PORT}`, '-l', path.join(state.root, 'server.log'), '-w', 'start']);
   state.started = true;
 }
 
@@ -88,7 +63,7 @@ function psqlArgs(dbname) {
   return ['-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', '-h', state.socketDir, '-p', PORT, '-U', SUPERUSER, '-d', dbname];
 }
 
-// Scenario 用の新しいデータベースを作り、暫定 DDL を流す。戻り値は接続先(テストの中だけで使う)
+// Scenario 用の新しいデータベースを作り、表を作る。戻り値は接続先(テストの中だけで使う)
 function createDatabase() {
   ensureStarted();
   state.dbCount += 1;
@@ -109,10 +84,14 @@ function query(db, sql) {
   return out.split('\n').filter((line) => line.length > 0);
 }
 
-// 起動中の一時 PostgreSQL のデータディレクトリ(runner スタブが途中で管理 DB を止める Scenario 用。止めた後は stopTempPostgres で片付ける)
-function dataDir() {
-  ensureStarted();
-  return path.join(state.root, 'data');
+function serverLog() {
+  return fs.readFileSync(path.join(state.root, 'server.log'), 'utf8');
+}
+
+// データベースへの接続の記録(サーバーのログの行)。user を省略すると、すべての利用者
+function connections(db, user = '\\S+') {
+  const pattern = new RegExp(`connection authorized: user=${user} database=${db.dbname}(?: |$)`);
+  return serverLog().split('\n').filter((line) => pattern.test(line));
 }
 
 function stopTempPostgres() {
@@ -125,4 +104,4 @@ function stopTempPostgres() {
   state.started = false;
 }
 
-module.exports = { createDatabase, writeServiceFile, query, stopTempPostgres, which, dataDir };
+module.exports = { createDatabase, writeServiceFile, query, serverLog, connections, stopTempPostgres, which };

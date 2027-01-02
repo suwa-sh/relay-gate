@@ -117,6 +117,7 @@ sequenceDiagram
 | 速報と確報のモデル分離 | `final_crosscheck_requests` のみを読み書きし、`rapid_runs` / `rapid_crosscheck_requests` / `parallel_runs` に SELECT / INSERT / UPDATE を発行しない | tier-final-crosscheck | `FinalCrosscheckRequestRepository` | 速報側テーブルを変更しない |
 | 確報クロスチェック非起動 | feature flag(`BLUE_MODE` / `GREEN_MODE` / `RAPID_CROSSCHECK_MODE`)を読まない。facade からは起動されない | tier-final-crosscheck | `final-crosscheck-runner.sh`(feature flag ファイルを open しない) | feature flag を読まずに起動する |
 | 依頼状態遷移規則 | runner は REQUESTED で作成するだけで、以降の遷移(CLAIMED / RUNNING / 終端)は worker と abort-final-crosscheck が行う。polling 中に status を UPDATE しない | tier-final-crosscheck | `wait_until_terminal` | polling 上限超過で終了コード 6 になり依頼は変更されない |
+| 動いている検証側の待機 | 依頼を登録する前に、起動した時点で動いている検証側が終わるのを FINAL_WAIT_BACKGROUND_LIMIT_SEC(既定 3600)まで待つ。0 なら待たない。対象・上限後の扱い・warn の文言は CLI 契約 commands の final-crosscheck-runner.sh の `background_wait` が正本 | tier-final-crosscheck | usecase `wait_for_background` | 動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04) / 成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04) |
 
 ## 計算ルール一覧
 
@@ -160,6 +161,7 @@ sequenceDiagram
 | REQ-006 | SPEC-006-01 | 引数なしで確報依頼を登録して SUCCEEDED まで待機する(SPEC-006-01) |
 | REQ-006 | SPEC-006-04 | 速報側テーブルを変更しない(SPEC-006-04) |
 | REQ-011 | SPEC-011-03 | 確報依頼の列は識別子・状態・時刻・結果だけである(SPEC-011-03) |
+| REQ-018 | SPEC-018-04 | 動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04) / 成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04) |
 
 > 機械可読の正本は `spec-event.yaml` の `use_cases[].usdm`(本表と同内容)。「対応 BDD Scenario」列は本 UC の `Scenario:` 名(接尾の SPEC ID を含む完全名)を「 / 」で区切って列挙し、Scenario 名以外の補足は「※」以降に置く。区切りは人が読む用で、Scenario 名自体に「 / 」を含むものがあるため機械分割には使わず、機械照合は `spec-event.yaml` の `scenarios[]` を使う。
 
@@ -199,6 +201,16 @@ Feature: 確報比較依頼を登録して終端状態まで待機する
     And final-crosscheck.env が存在し FINAL_DB_CONN_REF が設定されている
     When final-crosscheck-runner.sh を業務上の引数なしで実行する
     Then 依頼は status=REQUESTED で登録され、feature flag 不在を理由にしたエラーは出ない
+
+  Scenario: 動いている検証側が終わってから確報比較依頼を登録する(SPEC-018-04)
+    Given 検証側がまだ動いている
+    When 確報クロスチェックを起動する
+    Then 検証側が終わってから、確報比較依頼が登録される
+
+  Scenario: 成功していない検証側を標準エラーに出し終了コードは変えない(SPEC-018-04)
+    Given 検証側が失敗している
+    When 確報クロスチェックを起動する
+    Then 成功していない検証側の run_id が標準エラーに出て、終了コードは比較ツールのままである
 ```
 
 ### 異常系

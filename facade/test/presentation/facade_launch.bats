@@ -46,6 +46,8 @@ write_runner() {
 		printf '%s\n' 'run_id=""; role=""'
 		printf '%s\n' 'while [ "$#" -gt 0 ]; do case "$1" in --run-id) run_id="$2"; shift 2 ;; --role) role="$2"; shift 2 ;; --) break ;; *) shift ;; esac; done'
 		printf '%s\n' 'dir="$RELAY_GATE_ARTIFACT_ROOT/facade/$run_id/$role"'
+		# 実装を起動する直前の印(契約 artifact_layout。検証の受け持ちは foreground のこの印を見てから動き始める)
+		printf '%s\n' 'echo 2026-08-30T11:30:05Z >"$dir/started-at.txt"'
 		if [ "$behavior" = sleep ]; then
 			printf '%s\n' 'printf "%s\n" "$$" >"$0.pid"'
 		fi
@@ -54,7 +56,14 @@ write_runner() {
 		if [ "$behavior" = sleep ]; then
 			printf '%s\n' 'exec sleep 30'
 		fi
-		printf '%s\n' ': >"$dir/stdout.log"; : >"$dir/stderr.log"'
+		if [ "$behavior" != missing-stdout ]; then
+			printf '%s\n' ': >"$dir/stdout.log"'
+		fi
+		if [ "$behavior" = stderr-directory ]; then
+			printf '%s\n' 'mkdir "$dir/stderr.log"'
+		else
+			printf '%s\n' ': >"$dir/stderr.log"'
+		fi
 		if [ "$code" != none ]; then
 			printf 'echo %s >"$dir/exitcode.txt"\n' "$code"
 		fi
@@ -73,6 +82,45 @@ wait_ready() {
 	done
 	echo "timed out waiting for $1.ready" >&2
 	return 1
+}
+
+# 検証の受け持ち(facade.sh とは別に動く --only background のプロセス)が終わるまで待つ(上限 20 秒)。
+# 受け持ちは切り離した直後にはまだプロセスの一覧に現れないため、先に成果が出そろうのを待つ:
+# run ディレクトリにある slot のすべてに結果の記録(exitcode.txt / skipped.txt / aborted.txt)がある。
+# 記録が残らない場面(background の runner を起動できない等)は、引数に実行ログの行の正規表現を渡す
+# 引数: [log_pattern]
+wait_verification() {
+	local i run_id run_dir slot settled
+	run_id="$(ls "$ARTIFACT_ROOT/facade")"
+	run_dir="$ARTIFACT_ROOT/facade/$run_id"
+	for ((i = 0; i < 200; i++)); do
+		settled=true
+		if [ "$#" -gt 0 ]; then
+			grep -qE -- "$1" "$LOG_DIR/facade.sh.log" 2>/dev/null || settled=false
+		else
+			for slot in blue green; do
+				[ -d "$run_dir/$slot" ] || continue
+				[ -e "$run_dir/$slot/exitcode.txt" ] || [ -e "$run_dir/$slot/skipped.txt" ] || [ -e "$run_dir/$slot/aborted.txt" ] || settled=false
+			done
+		fi
+		[ "$settled" = false ] || break
+		sleep 0.1
+	done
+	if [ "$settled" = false ]; then
+		echo "timed out waiting for the results of $run_id" >&2
+		return 1
+	fi
+	for ((i = 0; i < 200; i++)); do
+		pgrep -f -- "--run-id $run_id --only background" >/dev/null || return 0
+		sleep 0.1
+	done
+	echo "timed out waiting for verification of $run_id" >&2
+	return 1
+}
+
+# 1 つだけある run ディレクトリ
+run_dir() {
+	printf '%s/facade/%s' "$ARTIFACT_ROOT" "$(ls "$ARTIFACT_ROOT/facade")"
 }
 
 write_executable() {
@@ -111,12 +159,6 @@ write_unexecutable_runner() {
 	printf '%s\n' "$STUB_DIR/$1"
 }
 
-# 引数をそのまま exec する setsid のスタブ(setsid の無い開発機でも、setsid を介する起動経路を通す)
-write_fake_setsid() {
-	printf '%s\n' '#!/usr/bin/env bash' 'exec "$@"' >"$FAKE_BIN/setsid"
-	chmod +x "$FAKE_BIN/setsid"
-}
-
 # 実行ログの ERROR 行(run_id 欄が `-`)の本文だけを並べる
 log_errors_without_run_id() {
 	sed -n 's/^facade\.sh - [0-9T:-]* ERROR //p' "$LOG_DIR/facade.sh.log"
@@ -142,7 +184,7 @@ arrange_parallel() {
 		"RAPID_CROSSCHECK_WORKER=$(write_executable rapid-crosscheck-worker.sh)"
 }
 
-@test "facade_sh_greenがbackgroundで長く動く場合_greenを先に起動しblueだけを待って終了しgreenは動き続けること" {
+@test "facade_sh_greenがbackgroundで長く動く場合_blueを先に起動しblueだけを待って終了しgreenは動き続けること" {
 	# Arrange
 	local blue green
 	blue="$(write_runner blue-runner.sh 0)"
@@ -153,7 +195,7 @@ arrange_parallel() {
 	# Act
 	run_facade JOB001 20260830 full
 
-	# Assert(条件「slot 起動順序」: background をすべて起動 → foreground。foreground の PID だけを待つ)
+	# Assert(条件「slot 起動順序」: foreground → background。foreground の PID だけを待つ)
 	[ "$status" -eq 0 ]
 	wait_ready "$green"
 	kill -0 "$(cat "$green.pid")"
@@ -163,7 +205,7 @@ arrange_parallel() {
 	local green_line blue_line
 	green_line="$(grep -n " INFO slot started slot=green mode=background pid=$(cat "$green.self")$" "$LOG_DIR/facade.sh.log" | cut -d: -f1)"
 	blue_line="$(grep -n " INFO slot started slot=blue mode=foreground pid=$(cat "$blue.self")$" "$LOG_DIR/facade.sh.log" | cut -d: -f1)"
-	[ "$green_line" -lt "$blue_line" ]
+	[ "$blue_line" -lt "$green_line" ]
 }
 
 @test "facade_sh_runnerを起動する場合_自slotの実装版とジョブマップの場所と共通の環境変数だけを渡しRELAY_GATE_HOMEは渡さないこと" {
@@ -171,7 +213,7 @@ arrange_parallel() {
 	arrange_parallel off
 
 	# Act
-	BLUE_JOB_MAP_CSV=/tmp/other-blue.csv GREEN_IMPL=leak RELAY_GATE_HOME="$HOME_DIR/bin" run_facade JOB001
+	BLUE_JOB_MAP_CSV=/tmp/other-blue.csv GREEN_IMPL=leak RELAY_GATE_HOME="$HOME_DIR/bin" RELAY_GATE_LAUNCHER=1 run_facade JOB001
 
 	# Assert(契約 commands の facade.sh の notes)
 	[ "$status" -eq 0 ]
@@ -184,6 +226,8 @@ arrange_parallel() {
 	grep -qx "RELAY_GATE_LOG_DIR=$LOG_DIR" "$env_file"
 	run ! grep -q "^RAPID_CROSSCHECK_RUNNER=" "$env_file"
 	run ! grep -q "^RELAY_GATE_HOME=" "$env_file"
+	run ! grep -q "^RELAY_GATE_LAUNCHER=" "$env_file"
+	grep -qx "RELAY_GATE_RECORD_CROSSCHECK_MODE=off" "$env_file"
 	run ! grep -q "^GREEN_IMPL=" "$env_file"
 	run ! grep -q "^GREEN_JOB_MAP_CSV=" "$env_file"
 	run ! grep -q "^BLUE_MODE=" "$env_file"
@@ -320,6 +364,55 @@ arrange_parallel() {
 	[ ! -e "$blue.invoked" ]
 }
 
+@test "facade_sh_GREEN_IMPLのキーが欠落した場合_blue本番を動かして検証を見送ること" {
+	local blue green
+	blue="$(write_runner blue-runner.sh 7)"
+	green="$(write_runner green-runner.sh)"
+	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=background" "RAPID_CROSSCHECK_MODE=off" \
+		"BLUE_IMPL=v1" "BLUE_RUNNER=$blue" "GREEN_RUNNER=$green"
+
+	run_facade JOB001
+
+	[ "$status" -eq 7 ]
+	[ -z "$stderr" ]
+	[ ! -e "$green.invoked" ]
+	grep -q 'option required option=GREEN_IMPL ' "$LOG_DIR/facade.sh.log"
+	grep -qx 'reason=config' "$(run_dir)/green/skipped.txt"
+}
+
+@test "facade_sh_BLUE_IMPLのキーが欠落した場合_green本番を動かして検証を見送ること" {
+	local blue green
+	blue="$(write_runner blue-runner.sh)"
+	green="$(write_runner green-runner.sh 7)"
+	write_feature_flag "BLUE_MODE=background" "GREEN_MODE=foreground" "RAPID_CROSSCHECK_MODE=off" \
+		"GREEN_IMPL=v2" "BLUE_RUNNER=$blue" "GREEN_RUNNER=$green"
+
+	run_facade JOB001
+
+	[ "$status" -eq 7 ]
+	[ -z "$stderr" ]
+	[ ! -e "$blue.invoked" ]
+	grep -q 'option required option=BLUE_IMPL ' "$LOG_DIR/facade.sh.log"
+	grep -qx 'reason=config' "$(run_dir)/blue/skipped.txt"
+}
+
+@test "facade_sh_RAPID_CROSSCHECK_MODEのキーが欠落した場合_本番結果を中継して検証を見送ること" {
+	local blue green
+	blue="$(write_runner blue-runner.sh 7)"
+	green="$(write_runner green-runner.sh)"
+	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=background" \
+		"BLUE_IMPL=v1" "GREEN_IMPL=v2" "BLUE_RUNNER=$blue" "GREEN_RUNNER=$green"
+
+	run_facade JOB001
+
+	[ "$status" -eq 7 ]
+	[ -z "$stderr" ]
+	[ ! -e "$green.invoked" ]
+	grep -q 'option required option=RAPID_CROSSCHECK_MODE ' "$LOG_DIR/facade.sh.log"
+	grep -qx 'reason=config' "$(run_dir)/green/skipped.txt"
+	[ -f "$(run_dir)/received.txt" ]
+}
+
 @test "facade_sh_RAPID_CROSSCHECK_MODEがoffの場合_RDBクライアントを呼ばず実行ログに起動の流れを残すこと" {
 	# Arrange
 	arrange_parallel off
@@ -330,6 +423,7 @@ arrange_parallel() {
 
 	# Assert
 	[ "$status" -eq 0 ]
+	wait_verification
 	[ ! -e "$FAKE_PSQL_LOG.args" ]
 	local log="$LOG_DIR/facade.sh.log"
 	grep -q " INFO feature flag loaded blue_mode=foreground green_mode=background rapid_crosscheck_mode=off blue_impl=v1 green_impl=v2 operation_mode=custom$" "$log"
@@ -339,7 +433,7 @@ arrange_parallel() {
 	run ! grep -q "parallel_run status changed" "$log"
 }
 
-@test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundでrapid-crosscheck_envが無い場合_終了コード2でどのrunnerも起動しないこと" {
+@test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundでrapid-crosscheck_envが無い場合_本番の結果を返し検証を行わない理由を残すこと" {
 	# Arrange
 	arrange_parallel background
 	write_fake_psql
@@ -347,29 +441,40 @@ arrange_parallel() {
 	# Act
 	run_facade JOB001
 
-	# Assert
-	[ "$status" -eq 2 ]
-	[ "$stderr" = "error: config file not found path: $CONFIG_DIR/rapid-crosscheck.env" ]
-	[ ! -e "$STUB_DIR/blue-runner.sh.invoked" ]
+	# Assert(契約 config_violation_report: 検証側だけの設定の不備は本番を止めず、標準エラーに出さず、実行ログに残す)
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	wait_verification
+	[ -e "$STUB_DIR/blue-runner.sh.invoked" ]
+	[ ! -e "$STUB_DIR/green-runner.sh.invoked" ]
 	[ ! -e "$FAKE_PSQL_LOG.args" ]
-	[ ! -e "$ARTIFACT_ROOT/facade" ]
+	[ "$(cat "$(run_dir)/green/skipped.txt")" = "reason=config" ]
+	grep -q " ERROR config file not found path: $CONFIG_DIR/rapid-crosscheck.env$" "$LOG_DIR/facade.sh.log"
+	grep -q " WARN verification skipped reason=config path: $CONFIG_DIR/rapid-crosscheck.env$" "$LOG_DIR/facade.sh.log"
 }
 
-@test "facade_sh_rapid-crosscheck_envにRAPID_DB_CONN_REFが無い場合_option_requiredで終了コード2であること" {
+@test "facade_sh_rapid-crosscheck_envにRAPID_DB_CONN_REFが無い場合_本番の結果を返し検証を行わない理由を残すこと" {
 	# Arrange
-	arrange_parallel foreground
+	arrange_parallel background
 	printf '%s\n' "RAPID_LEASE_SEC=600" >"$CONFIG_DIR/rapid-crosscheck.env"
+	write_fake_psql
 
 	# Act
 	run_facade JOB001
 
-	# Assert
-	[ "$status" -eq 2 ]
-	[ "$stderr" = "error: option required option=RAPID_DB_CONN_REF path: $CONFIG_DIR/rapid-crosscheck.env" ]
-	[ ! -e "$STUB_DIR/blue-runner.sh.invoked" ]
+	# Assert(契約 config_violation_report: 検証側だけの設定の不備は本番を止めず、標準エラーに出さず、実行ログに残す)
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	wait_verification
+	[ -e "$STUB_DIR/blue-runner.sh.invoked" ]
+	[ ! -e "$STUB_DIR/green-runner.sh.invoked" ]
+	[ ! -e "$FAKE_PSQL_LOG.args" ]
+	[ "$(cat "$(run_dir)/green/skipped.txt")" = "reason=config" ]
+	grep -q " ERROR option required option=RAPID_DB_CONN_REF path: $CONFIG_DIR/rapid-crosscheck.env$" "$LOG_DIR/facade.sh.log"
+	grep -q " WARN verification skipped reason=config path: $CONFIG_DIR/rapid-crosscheck.env$" "$LOG_DIR/facade.sh.log"
 }
 
-@test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundの場合_参照名をサービス名として渡し起動前INSERTと起動後UPDATEの順でSQLを送ること" {
+@test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundの場合_本番の後に別のプロセスで参照名をサービス名として渡し登録から終わりまでのSQLを順に送ること" {
 	# Arrange
 	arrange_parallel background
 	printf '%s\n' "RAPID_DB_CONN_REF=mgmt-db" "RAPID_LEASE_SEC=600" >"$CONFIG_DIR/rapid-crosscheck.env"
@@ -378,37 +483,70 @@ arrange_parallel() {
 	# Act
 	run_facade JOB001 20260830 full
 
-	# Assert(tier-facade.md 起動順序 2〜5)
+	# Assert(tier-facade.md 起動順序 3 の (a)〜(d))
 	[ "$status" -eq 0 ]
 	[ -z "$stderr" ]
+	wait_verification
 	grep -qx "service='mgmt-db'" "$FAKE_PSQL_LOG.args"
 	grep -qx -- "-X" "$FAKE_PSQL_LOG.args"
 	grep -qxF "parameters=[\"20260830\",\"full\"]" "$FAKE_PSQL_LOG.args"
-	# SQL の順(runner の起動記録は runner の中で書くため、起動後の pid の UPDATE との前後は決まらない。SQL だけを並べて見る)
 	local -a order
 	mapfile -t order < <(grep '^sql ' "$ORDER_LOG")
 	[ "${#order[@]}" -eq 7 ]
 	[[ "${order[0]}" == "sql INSERT INTO parallel_runs "* ]]
 	[[ "${order[1]}" == "sql INSERT INTO slot_executions "* ]]
-	[[ "${order[2]}" == "sql UPDATE slot_executions SET pid "* ]]
-	[[ "${order[3]}" == "sql INSERT INTO slot_executions "* ]]
-	[[ "${order[4]}" == "sql UPDATE slot_executions SET pid "* ]]
-	[[ "${order[5]}" == "sql UPDATE parallel_runs SET status = 'RUNNING' "* ]]
-	# 中継後の RUNNING → COMPLETED(UC「foreground slot の結果をジョブスケジューラへ中継する」tier-facade.md「UC ロジック」)
-	[[ "${order[6]}" == "sql UPDATE parallel_runs SET status = 'COMPLETED', completed_at "* ]]
-	# 起動前 INSERT は runner の起動より前(green の起動記録は 2 つ目の SQL より後)。pid の UPDATE には起動した runner 自身の PID が入る
-	local -a all
-	mapfile -t all <"$ORDER_LOG"
-	[[ "${all[1]}" == "sql INSERT INTO slot_executions "* ]]
-	[ "$(grep -n '^launch green-runner.sh$' "$ORDER_LOG" | cut -d: -f1)" -gt 2 ]
-	wait_ready "$STUB_DIR/green-runner.sh"
+	[[ "${order[2]}" == "sql INSERT INTO slot_executions "* ]]
+	[[ "${order[3]}" == "sql UPDATE slot_executions SET pid "* ]]
+	[[ "${order[4]}" == "sql UPDATE parallel_runs SET status = 'RUNNING' "* ]]
+	[[ "${order[5]}" == "sql UPDATE slot_executions SET status = "* ]]
+	[[ "${order[6]}" == "sql UPDATE parallel_runs SET status = 'COMPLETED'"* ]]
+	# 本番(blue)は、どの SQL よりも先に起動している
+	[ "$(sed -n 1p "$ORDER_LOG")" = "launch blue-runner.sh" ]
 	grep -qx "pid=$(cat "$STUB_DIR/green-runner.sh.self")" "$FAKE_PSQL_LOG.args"
-	grep -qx "pid=$(cat "$STUB_DIR/blue-runner.sh.self")" "$FAKE_PSQL_LOG.args"
-	grep -qx "RAPID_CROSSCHECK_RUNNER=$STUB_DIR/rapid-crosscheck-runner.sh" "$STUB_DIR/blue-runner.sh.env"
+	run ! grep -qx "pid=$(cat "$STUB_DIR/blue-runner.sh.self")" "$FAKE_PSQL_LOG.args"
+	# foreground の runner は管理 DB と完了通知に関わらない(検証の受け持ちが行う)。background には実際のモードを渡す
+	grep -qx "RAPID_CROSSCHECK_MODE=off" "$STUB_DIR/blue-runner.sh.env"
+	grep -qx "RELAY_GATE_RECORD_CROSSCHECK_MODE=background" "$STUB_DIR/blue-runner.sh.env"
+	run ! grep -q "^RAPID_CROSSCHECK_RUNNER=" "$STUB_DIR/blue-runner.sh.env"
+	grep -qx "RAPID_CROSSCHECK_RUNNER=$STUB_DIR/rapid-crosscheck-runner.sh" "$STUB_DIR/green-runner.sh.env"
 	grep -q " INFO parallel_run status changed from=STARTED to=RUNNING run_id=" "$LOG_DIR/facade.sh.log"
+	grep -q " INFO parallel_run status changed from=RUNNING to=COMPLETED run_id=" "$LOG_DIR/facade.sh.log"
 }
 
-@test "facade_sh_管理DBに接続できない場合_connection_failedとconn_refを出し終了コード6でどのrunnerも起動しないこと" {
+assert_incomplete_foreground_result() {
+	local blue notice="$STUB_DIR/rapid-crosscheck-runner.sh"
+	blue="$(write_runner blue-runner.sh "${2:-0}" "$1")"
+	printf '%s\n' '#!/usr/bin/env bash' 'printf "notice %s\n" "$1" >>"$ORDER_LOG"' >"$notice"
+	chmod +x "$notice"
+	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=off" "RAPID_CROSSCHECK_MODE=background" \
+		"BLUE_IMPL=v1" "BLUE_RUNNER=$blue" "RAPID_CROSSCHECK_RUNNER=$notice" \
+		"RAPID_CROSSCHECK_WORKER=$(write_executable rapid-crosscheck-worker.sh)"
+	printf '%s\n' "RAPID_DB_CONN_REF=mgmt-db" >"$CONFIG_DIR/rapid-crosscheck.env"
+	write_fake_psql
+
+	run_facade JOB001
+
+	[ "$status" -eq 6 ]
+	[[ "$stderr" == "error: foreground runner result incomplete "* ]]
+	wait_verification
+	grep -q "UPDATE slot_executions SET status = 'FAILED'" "$FAKE_PSQL_LOG.sql"
+	run ! grep -qx 'status=SUCCEEDED' "$FAKE_PSQL_LOG.args"
+	run ! grep -qx 'notice blue-completed' "$ORDER_LOG"
+}
+
+@test "facade_sh_本番のexitcodeが0でstdoutが欠落した場合_FAILEDで閉じて成功通知を送らないこと" {
+	assert_incomplete_foreground_result missing-stdout
+}
+
+@test "facade_sh_本番のexitcodeが0でstderrがディレクトリの場合_FAILEDで閉じて成功通知を送らないこと" {
+	assert_incomplete_foreground_result stderr-directory
+}
+
+@test "facade_sh_本番のexitcodeが0以外でstdoutが欠落した場合_FAILEDで閉じて完了通知を送らないこと" {
+	assert_incomplete_foreground_result missing-stdout 7
+}
+
+@test "facade_sh_管理DBに接続できない場合_本番の結果を返し比較しない理由を残してbackgroundも起動すること" {
 	# Arrange
 	arrange_parallel background
 	printf '%s\n' "RAPID_DB_CONN_REF=mgmt-db" >"$CONFIG_DIR/rapid-crosscheck.env"
@@ -417,15 +555,17 @@ arrange_parallel() {
 	# Act
 	FAKE_PSQL_EXIT=2 run_facade JOB001
 
-	# Assert
-	[ "$status" -eq 6 ]
-	[ "${#stderr_lines[@]}" -eq 1 ]
-	[[ "$stderr" =~ ^error:\ management\ db\ connection\ failed\ run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}\ conn_ref=mgmt-db$ ]]
-	[ ! -e "$STUB_DIR/blue-runner.sh.invoked" ]
-	[ ! -e "$STUB_DIR/green-runner.sh.invoked" ]
+	# Assert(管理 DB の障害は本番に影響しない。background は記録だけを残す)
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	wait_verification
+	grep -qE " ERROR management db connection failed run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8} conn_ref=mgmt-db$" "$LOG_DIR/facade.sh.log"
+	[ "$(cat "$(run_dir)/comparison-skipped.txt")" = "reason=management-db" ]
+	[ -e "$STUB_DIR/green-runner.sh.invoked" ]
+	grep -qx "RAPID_CROSSCHECK_MODE=off" "$STUB_DIR/green-runner.sh.env"
 }
 
-@test "facade_sh_rapid_runsのINSERTに失敗した場合_insert_failedとtable=rapid_runsを出し終了コード6であること" {
+@test "facade_sh_rapid_runsのINSERTに失敗した場合_本番の結果を返し実行ログにtable=rapid_runsのERRORを残すこと" {
 	# Arrange
 	arrange_parallel background
 	printf '%s\n' "RAPID_DB_CONN_REF=mgmt-db" >"$CONFIG_DIR/rapid-crosscheck.env"
@@ -435,9 +575,10 @@ arrange_parallel() {
 	FAKE_PSQL_EXIT=3 run_facade JOB001
 
 	# Assert(スタブは \echo の行をすべて出してから失敗する。最後に始めた文が rapid_runs)
-	[ "$status" -eq 6 ]
-	[[ "$stderr" =~ ^error:\ management\ db\ insert\ failed\ table=rapid_runs\ run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}$ ]]
-	[ ! -e "$STUB_DIR/green-runner.sh.invoked" ]
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	wait_verification
+	grep -qE " ERROR management db insert failed table=rapid_runs run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}$" "$LOG_DIR/facade.sh.log"
 }
 
 @test "runner_process_adapter_launch_実体が実行可能なファイルでない場合_起動せず失敗を返すこと" {
@@ -466,68 +607,52 @@ arrange_green_exec_failure() {
 		"RAPID_CROSSCHECK_WORKER=$(write_executable rapid-crosscheck-worker.sh)"
 }
 
-@test "facade_sh_backgroundのrunnerのexecが失敗した場合_起動失敗として終了コード6でforegroundを起動しないこと" {
+@test "facade_sh_backgroundのrunnerのexecが失敗した場合_本番の結果を返し実行ログにERRORを残すこと" {
 	# Arrange
 	arrange_green_exec_failure off
 
 	# Act
 	run_facade JOB001
 
-	# Assert(tier-facade.md 出力契約 6: runner プロセスの起動失敗(exec 不可)。起動に失敗したら後の slot は起動しない)
-	[ "$status" -eq 6 ]
-	[ "${#stderr_lines[@]}" -eq 1 ]
-	[[ "$stderr" =~ ^error:\ runner\ failed\ to\ start\ run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}\ role=green\ runner=$STUB_DIR/green-runner.sh$ ]]
-	[ ! -e "$STUB_DIR/blue-runner.sh.invoked" ]
-	grep -q " ERROR runner failed to start run_id=.* role=green runner=$STUB_DIR/green-runner.sh started_pids=-$" "$LOG_DIR/facade.sh.log"
+	# Assert(background の起動の失敗は本番に影響しない)
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	wait_verification " ERROR runner failed to start run_id=.* role=green "
+	[ -e "$STUB_DIR/blue-runner.sh.invoked" ]
+	grep -q " ERROR runner failed to start run_id=.* role=green runner=$STUB_DIR/green-runner.sh$" "$LOG_DIR/facade.sh.log"
 	run ! grep -q "slot started slot=green" "$LOG_DIR/facade.sh.log"
 }
 
-@test "facade_sh_setsidを介した起動でrunnerのexecが失敗した場合_起動失敗として終了コード6であること" {
-	# Arrange(setsid の exec は成功し、setsid の後の層で runner の exec が失敗する経路。実行環境の Linux と同じ層の重なり)
-	arrange_green_exec_failure off
-	write_fake_setsid
-
-	# Act
-	run_facade JOB001
-
-	# Assert
-	[ "$status" -eq 6 ]
-	[[ "$stderr" =~ ^error:\ runner\ failed\ to\ start\ run_id=.*\ role=green\ runner=$STUB_DIR/green-runner.sh$ ]]
-	[ ! -e "$STUB_DIR/blue-runner.sh.invoked" ]
-}
-
-@test "facade_sh_setsidを介した起動でrunnerのexecが成功した場合_PIDはrunner自身のPIDでありforegroundの結果で終わること" {
+@test "facade_sh_runnerを起動した場合_実行ログのPIDはrunner自身のPIDであること" {
 	# Arrange
 	arrange_parallel off
-	write_fake_setsid
 
 	# Act
 	run_facade JOB001
 
 	# Assert
 	[ "$status" -eq 0 ]
-	wait_ready "$STUB_DIR/green-runner.sh"
+	wait_verification
 	grep -q " INFO slot started slot=green mode=background pid=$(cat "$STUB_DIR/green-runner.sh.self")$" "$LOG_DIR/facade.sh.log"
 	grep -q " INFO slot started slot=blue mode=foreground pid=$(cat "$STUB_DIR/blue-runner.sh.self")$" "$LOG_DIR/facade.sh.log"
 }
 
-@test "facade_sh_foregroundのrunnerのexecが失敗した場合_起動済みのbackgroundのPIDを実行ログに残し止めずに終了コード6であること" {
+@test "facade_sh_foregroundのrunnerのexecが失敗した場合_終了コード6でbackgroundを起動しないこと" {
 	# Arrange
 	local blue green
 	blue="$(write_unexecutable_runner blue-runner.sh)"
-	green="$(write_runner green-runner.sh 0 sleep)"
+	green="$(write_runner green-runner.sh 0)"
 	write_feature_flag "BLUE_MODE=foreground" "GREEN_MODE=background" "RAPID_CROSSCHECK_MODE=off" \
 		"BLUE_IMPL=v1" "GREEN_IMPL=v2" "BLUE_RUNNER=$blue" "GREEN_RUNNER=$green"
 
 	# Act
 	run_facade JOB001
 
-	# Assert(tier-facade.md エラーハンドリング: 起動済みの background runner は継続させ、実行ログに起動済み PID を残す)
+	# Assert(本番が起動できなければ検証も始めない)
 	[ "$status" -eq 6 ]
 	[[ "$stderr" =~ ^error:\ runner\ failed\ to\ start\ run_id=.*\ role=blue\ runner=$blue$ ]]
-	wait_ready "$green"
-	kill -0 "$(cat "$green.pid")"
-	grep -q " ERROR runner failed to start run_id=.* role=blue runner=$blue started_pids=$(cat "$green.self")$" "$LOG_DIR/facade.sh.log"
+	[ ! -e "$green.invoked" ]
+	grep -q " ERROR runner failed to start run_id=.* role=blue runner=$blue$" "$LOG_DIR/facade.sh.log"
 }
 
 @test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundでrunnerのexecが失敗した場合_起動前INSERTの行をFAILEDで閉じpidを更新しないこと" {
@@ -540,13 +665,15 @@ arrange_green_exec_failure() {
 	run_facade JOB001
 
 	# Assert(UC ロジックのエラーハンドリング: slot_executions 行を status='FAILED', completed_at で閉じる)
-	[ "$status" -eq 6 ]
+	[ "$status" -eq 0 ]
+	wait_verification " ERROR runner failed to start run_id=.* role=green "
 	local -a order
 	mapfile -t order < <(grep '^sql ' "$ORDER_LOG")
-	[ "${#order[@]}" -eq 3 ]
 	[[ "${order[0]}" == "sql INSERT INTO parallel_runs "* ]]
 	[[ "${order[1]}" == "sql INSERT INTO slot_executions "* ]]
-	[[ "${order[2]}" == "sql UPDATE slot_executions SET status = 'FAILED', completed_at = "* ]]
+	[[ "${order[2]}" == "sql INSERT INTO slot_executions "* ]]
+	[[ "${order[3]}" == "sql UPDATE slot_executions SET status = 'FAILED', completed_at = "* ]]
+	run ! grep -q "^sql UPDATE slot_executions SET pid " "$ORDER_LOG"
 	grep -qx "slot=green" "$FAKE_PSQL_LOG.args"
 }
 
@@ -558,7 +685,7 @@ write_failing_setsid() {
 	chmod +x "$FAKE_BIN/setsid"
 }
 
-@test "facade_sh_setsidがrunnerを起動する前に失敗した場合_起動失敗として終了コード6で後のslotを起動しないこと" {
+@test "facade_sh_setsidが失敗して検証の受け持ちを起動できない場合_本番の結果を変えずbackgroundを起動しないこと" {
 	# Arrange
 	arrange_parallel off
 	write_failing_setsid
@@ -566,57 +693,17 @@ write_failing_setsid() {
 	# Act
 	run_facade JOB001
 
-	# Assert(tier-facade.md 出力契約 6。起動に失敗したら後の slot は起動しない)
-	[ "$status" -eq 6 ]
-	[ "${#stderr_lines[@]}" -eq 1 ]
-	[[ "$stderr" =~ ^error:\ runner\ failed\ to\ start\ run_id=.*\ role=green\ runner=$STUB_DIR/green-runner.sh$ ]]
+	# Assert(契約 shared_rules.verification_worker: 起動に失敗しても本番の結果を変えない)
+	[ "$status" -eq 0 ]
+	[ -z "$stderr" ]
+	[ -e "$STUB_DIR/blue-runner.sh.invoked" ]
 	[ ! -e "$STUB_DIR/green-runner.sh.invoked" ]
-	[ ! -e "$STUB_DIR/blue-runner.sh.invoked" ]
-	run ! grep -q "slot started" "$LOG_DIR/facade.sh.log"
-}
-
-@test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundでsetsidが起動前に失敗した場合_起動前INSERTの行をFAILEDで閉じRUNNINGへ更新しないこと" {
-	# Arrange
-	arrange_parallel background
-	printf '%s\n' "RAPID_DB_CONN_REF=mgmt-db" >"$CONFIG_DIR/rapid-crosscheck.env"
-	write_fake_psql
-	write_failing_setsid
-
-	# Act
-	run_facade JOB001
-
-	# Assert(UC ロジックのエラーハンドリング: slot_executions 行を status='FAILED', completed_at で閉じる)
-	[ "$status" -eq 6 ]
-	local -a order
-	mapfile -t order < <(grep '^sql ' "$ORDER_LOG")
-	[ "${#order[@]}" -eq 3 ]
-	[[ "${order[0]}" == "sql INSERT INTO parallel_runs "* ]]
-	[[ "${order[1]}" == "sql INSERT INTO slot_executions "* ]]
-	[[ "${order[2]}" == "sql UPDATE slot_executions SET status = 'FAILED', completed_at = "* ]]
-}
-
-@test "runner_process_adapter_launch_setsidがrunnerを起動する前に失敗した場合_失敗を返しPIDを残さないこと" {
-	# Arrange
-	local runner
-	runner="$(write_runner green-runner.sh 0)"
-	write_failing_setsid
-	PATH="$FAKE_BIN:$PATH"
-	# shellcheck source=/dev/null
-	source "$HOME_DIR/src/gateway/runner_process_adapter.sh"
-
-	# Act
-	local status=0
-	runner_process_adapter_launch "$runner" RUN JOB001 green background || status=$?
-
-	# Assert
-	[ "$status" -eq 1 ]
-	[ -z "$RUNNER_PROCESS_PID" ]
-	[ ! -e "$runner.invoked" ]
+	run ! grep -q "slot started slot=green" "$LOG_DIR/facade.sh.log"
 }
 
 # ---- attempt 3: runner の起動より前に slot_executions の INSERT が確定していること(F-002)----
 
-@test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundの場合_runnerが動き出した時点で自slotのslot_executionsのINSERTが既に記録されていること" {
+@test "facade_sh_RAPID_CROSSCHECK_MODEがbackgroundの場合_backgroundのrunnerが動き出した時点で自slotのslot_executionsのINSERTが既に記録されていること" {
 	# Arrange(runner のスタブは動き出した時点の slot_executions の INSERT の数を記録する。
 	# psql のスタブは slot_executions の INSERT を記録する前に少し待つ。INSERT が起動の後に移ると、
 	# runner が記録する時点ではまだ記録されていないため数が足りなくなる)
@@ -628,12 +715,12 @@ write_failing_setsid() {
 	# Act
 	run_facade JOB001
 
-	# Assert(tier-facade.md 起動順序: slot_executions の INSERT は runner の起動の前に確定する)
+	# Assert(tier-facade.md 起動順序: background の slot_executions の INSERT は runner の起動の前に確定する)
 	[ "$status" -eq 0 ]
 	wait_ready "$STUB_DIR/green-runner.sh"
-	# green は自 slot の 1 件があればよい(高負荷で動き出しが遅れて blue の分まで数えても正しい順序)
-	[ "$(cat "$STUB_DIR/green-runner.sh.inserts")" -ge 1 ]
-	[ "$(cat "$STUB_DIR/blue-runner.sh.inserts")" -eq 2 ]
+	# green が動き出した時点で、blue と green の 2 件がある。blue は管理 DB への登録を待たない
+	[ "$(cat "$STUB_DIR/green-runner.sh.inserts")" -eq 2 ]
+	[ "$(cat "$STUB_DIR/blue-runner.sh.inserts")" -eq 0 ]
 }
 
 # ---- attempt 2: runner の環境(F-019)----
@@ -657,8 +744,8 @@ write_failing_setsid() {
 		run ! grep -q "^BLUE_MODE=" "$env_file"
 		run ! grep -q "^BLUE_RUNNER=" "$env_file"
 		run ! grep -q "^RAPID_CROSSCHECK_WORKER=" "$env_file"
-		grep -qx "RAPID_CROSSCHECK_MODE=background" "$env_file"
 	done
+	grep -qx "RAPID_CROSSCHECK_MODE=background" "$STUB_DIR/green-runner.sh.env"
 }
 
 @test "facade_sh_RAPID_CROSSCHECK_MODEがoffで親の環境にRAPID_DB_CONN_REFがある場合_runnerへ引き継がないこと" {
@@ -698,32 +785,6 @@ write_failing_setsid() {
 	[ "$status" -eq 2 ]
 	[ "$stderr" = "error: config file not found path: $CONFIG_DIR/feature-flag.env" ]
 	[ "$(log_errors_without_run_id)" = "config file not found path: $CONFIG_DIR/feature-flag.env" ]
-}
-
-@test "facade_sh_rapid-crosscheck_envの検証エラーの場合_実行ログにERRORで残すこと" {
-	# Arrange
-	arrange_parallel background
-
-	# Act
-	run_facade JOB001
-
-	# Assert
-	[ "$status" -eq 2 ]
-	[ "$stderr" = "error: config file not found path: $CONFIG_DIR/rapid-crosscheck.env" ]
-	[ "$(log_errors_without_run_id)" = "config file not found path: $CONFIG_DIR/rapid-crosscheck.env" ]
-}
-
-@test "facade_sh_RAPID_DB_CONN_REFが無い場合_実行ログにERRORで残すこと" {
-	# Arrange
-	arrange_parallel foreground
-	printf '%s\n' "RAPID_LEASE_SEC=600" >"$CONFIG_DIR/rapid-crosscheck.env"
-
-	# Act
-	run_facade JOB001
-
-	# Assert
-	[ "$status" -eq 2 ]
-	[ "$(log_errors_without_run_id)" = "option required option=RAPID_DB_CONN_REF path: $CONFIG_DIR/rapid-crosscheck.env" ]
 }
 
 @test "facade_sh_RELAY_GATE_NOWの形式が違う場合_実行ログにERRORで残すこと" {
@@ -774,6 +835,7 @@ write_failing_setsid() {
 
 	# Assert
 	[ "$status" -eq 0 ]
+	wait_verification
 	[ -z "$stderr" ]
 	run ! grep -q "parallel_run status changed" "$LOG_DIR/facade.sh.log"
 	grep -q " ERROR management db update failed table=parallel_runs run_id=[0-9]\{8\}T[0-9]\{6\}-JOB001-[0-9a-f]\{8\}$" "$LOG_DIR/facade.sh.log"

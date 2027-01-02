@@ -11,15 +11,15 @@ setup() {
 	ROLE_DIR="$BATS_TEST_TMPDIR/artifacts/facade/r1/green"
 }
 
-@test "filesystem_adapter_publish_failure_roleディレクトリが無い場合_ディレクトリを作って4ファイルを揃えtmpを残さないこと" {
+@test "filesystem_adapter_publish_failure_roleディレクトリが無い場合_started-at_txtを書かずに3ファイルを揃えtmpを残さないこと" {
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: job map not found slot=green map=/m.csv"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: job map not found slot=green map=/m.csv"
 
 	# Assert
 	[ "$status" -eq 0 ]
 	[ -z "$output" ]
 	[ -z "$stderr" ]
-	[ "$(cat "$ROLE_DIR/started-at.txt")" = "2026-08-30T11:30:05Z" ]
+	[ ! -e "$ROLE_DIR/started-at.txt" ]
 	[ -f "$ROLE_DIR/stdout.log" ]
 	[ ! -s "$ROLE_DIR/stdout.log" ]
 	[ "$(cat "$ROLE_DIR/stderr.log")" = "error: job map not found slot=green map=/m.csv" ]
@@ -30,7 +30,7 @@ setup() {
 
 @test "filesystem_adapter_publish_failure_stderrの行が複数の場合_渡した順に1行ずつ書くこと" {
 	# Act
-	filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: carriage return is not allowed line=1 path: /m.csv" "hint: use LF line endings"
+	filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: carriage return is not allowed line=1 path: /m.csv" "hint: use LF line endings"
 
 	# Assert
 	[ "$(sed -n 1p "$ROLE_DIR/stderr.log")" = "error: carriage return is not allowed line=1 path: /m.csv" ]
@@ -43,7 +43,7 @@ setup() {
 	printf 'x\n' >"$BATS_TEST_TMPDIR/artifacts"
 
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: x"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: x"
 
 	# Assert
 	[ "$status" -eq 1 ]
@@ -56,7 +56,7 @@ setup() {
 	mkdir -p "$ROLE_DIR/stderr.log.tmp"
 
 	# Act
-	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" "2026-08-30T11:30:05Z" 2 "error: x"
+	run --separate-stderr filesystem_adapter_publish_failure "$ROLE_DIR" 2 "error: x"
 
 	# Assert(完了マーカーの exitcode.txt は最後に公開するため、途中で失敗したら存在しない)
 	[ "$status" -eq 1 ]
@@ -112,6 +112,21 @@ setup() {
 	done
 }
 
+@test "filesystem_adapter_read_exit_code_終了コードの後に別の行やNULがある場合_両方のファイルで拒否すること" {
+	mkdir -p "$ROLE_DIR"
+	local name content
+	for name in exitcode.txt impl-exitcode.txt; do
+		for content in '0\n9\n' '0\n\n' '0\0\n'; do
+			printf '%b' "$content" >"$ROLE_DIR/$name"
+			run -1 filesystem_adapter_read_exit_code "$ROLE_DIR" "$name"
+			[ -z "$output" ]
+		done
+		printf '000255' >"$ROLE_DIR/$name"
+		filesystem_adapter_read_exit_code "$ROLE_DIR" "$name"
+		[ "$FILESYSTEM_ADAPTER_EXIT_CODE" = 255 ]
+	done
+}
+
 # ---- 起動時の二重起動判定(契約 runner IF の idempotency。attempt 3) ----
 
 @test "filesystem_adapter_slot_state_roleディレクトリが無い・started-at_txtだけがある場合_openであること" {
@@ -155,134 +170,26 @@ setup() {
 	[ "$FILESYSTEM_ADAPTER_SLOT_STATE" = "$FILESYSTEM_ADAPTER_SLOT_PUBLISHED" ]
 }
 
-@test "filesystem_adapter_lock_acquire_mkdirの失敗の直後に持ち主が解放した場合_作れないと決めつけず取り直して取得すること" {
-	# Arrange(1 回目の mkdir は「他の runner が持っていて失敗し、確認の前に解放された」ことにする。lock は残らない)
-	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock" first="$BATS_TEST_TMPDIR/first-mkdir"
-	command mkdir -p "$BATS_TEST_TMPDIR/run"
-	mkdir() {
-		if [ ! -e "$first" ]; then
-			: >"$first"
-			return 1
-		fi
-		command mkdir "$@"
-	}
-
-	# Act
-	local status=0
-	filesystem_adapter_lock_acquire "$lock_dir" || status=$?
-
-	# Assert
-	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED" ]
-	[ -d "$lock_dir" ]
+@test "filesystem_adapter_lock_acquire_親ディレクトリが無い場合は失敗すること" {
+	run filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/missing/execution-spec.lock" 0
+	[ "$status" -eq 1 ]
 }
 
-@test "filesystem_adapter_lock_acquire_親ディレクトリが無い場合_取り直しても作れず作れないを返すこと" {
-	# Act
-	local status=0
-	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/missing/execution-spec.lock" || status=$?
-
-	# Assert
-	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
-}
-
-@test "filesystem_adapter_lock_acquire_lockが既にある場合_取り直さず既にあるを返すこと" {
-	# Arrange
-	mkdir -p "$BATS_TEST_TMPDIR/run/execution-spec.lock"
-
-	# Act
-	local status=0
-	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" || status=$?
-
-	# Assert
-	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_HELD" ]
-}
-
-@test "filesystem_adapter_lock_acquire_取り直すたびに競合で失敗し親へは書き込める場合_作れないではなく既にあるを返すこと" {
-	# Arrange(mkdir は毎回「他の runner が持っていて失敗し、確認の前に解放された」ことにする)
-	command mkdir -p "$BATS_TEST_TMPDIR/run"
-	mkdir() { return 1; }
-
-	# Act
-	local status=0
-	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" || status=$?
-
-	# Assert(呼び出し元は待って再試行する)
-	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_HELD" ]
-}
-
-@test "filesystem_adapter_lock_acquire_親ディレクトリが読み取り専用の場合_作れないを返すこと" {
-	# Arrange
+@test "filesystem_adapter_lock_acquire_親ディレクトリが読み取り専用の場合は失敗すること" {
 	mkdir -p "$BATS_TEST_TMPDIR/run"
 	chmod 0555 "$BATS_TEST_TMPDIR/run"
-
-	# Act
-	local status=0
-	filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" || status=$?
+	run filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" 0
 	chmod 0755 "$BATS_TEST_TMPDIR/run"
-
-	# Assert
-	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
+	[ "$status" -eq 1 ]
 }
 
-@test "filesystem_adapter_lock_acquire_mkdirが既にあるlockにも成功を返す環境の場合_持ち主の印があれば既にあるを返すこと" {
-	# Arrange(同時に実行した mkdir が両方とも成功を返す実装を、常に成功する mkdir で再現する。相手は印を置き終えている)
-	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock"
-	command mkdir -p "$lock_dir"
-	: >"$lock_dir/owner"
-	mkdir() { command mkdir -p "$@"; }
-
-	# Act
-	local status=0
-	filesystem_adapter_lock_acquire "$lock_dir" || status=$?
-
-	# Assert(相手の lock を自分のものにしない。印にも触れない)
-	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_HELD" ]
-	[ -f "$lock_dir/owner" ]
-}
-
-@test "filesystem_adapter_lock_release_取得したlockの場合_持ち主の印ごと消してlockを残さないこと" {
-	# Arrange
-	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock"
-	mkdir -p "$BATS_TEST_TMPDIR/run"
-	filesystem_adapter_lock_acquire "$lock_dir"
-	[ -f "$lock_dir/owner" ]
-
-	# Act
-	filesystem_adapter_lock_release "$lock_dir"
-
-	# Assert
-	[ ! -e "$lock_dir" ]
-}
-
-@test "filesystem_adapter_lock_acquire_2つを同時に取りにいくことを繰り返した場合_同時に取得できるのは常に1つだけであること" {
-	# Arrange(実装の違う mkdir でも成り立つことを、実際の競合で確かめる。時間は測らない)
-	command mkdir -p "$BATS_TEST_TMPDIR/race"
-	local i both=0
-
-	# Act
-	for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40; do
-		(filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/race/l$i" && echo got >>"$BATS_TEST_TMPDIR/race/got$i") &
-		(filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/race/l$i" && echo got >>"$BATS_TEST_TMPDIR/race/got$i") &
-		wait
-		[ "$(grep -c got "$BATS_TEST_TMPDIR/race/got$i")" -eq 1 ] || both=$((both + 1))
-	done
-
-	# Assert
-	[ "$both" -eq 0 ]
-}
-
-@test "filesystem_adapter_lock_acquire_lockは作れるが持ち主の印を置けない場合_空のlockを残さず作れないを返すこと" {
-	# Arrange(作ったディレクトリに書き込めない umask)
-	mkdir -p "$BATS_TEST_TMPDIR/run"
-	local lock_dir="$BATS_TEST_TMPDIR/run/execution-spec.lock" status=0
-
-	# Act
-	(
-		umask 0222
-		filesystem_adapter_lock_acquire "$lock_dir"
-	) || status=$?
-
-	# Assert
-	[ "$status" -eq "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE" ]
-	[ ! -e "$lock_dir" ]
+@test "filesystem_adapter_lock_acquire_相手が取得している間は取れず解放後は同じファイルで取れること" {
+	local lock_file="$BATS_TEST_TMPDIR/execution-spec.lock"
+	filesystem_adapter_lock_acquire "$lock_file" 0
+	run flock -n -x "$lock_file" true
+	[ "$status" -eq 1 ]
+	filesystem_adapter_lock_release
+	[ -f "$lock_file" ]
+	filesystem_adapter_lock_acquire "$lock_file" 0
+	filesystem_adapter_lock_release
 }

@@ -2,12 +2,12 @@
 # UC 43850d68 × tier-facade: 標準の slot runner(runners/standard-runner.sh)の保存フェーズの排他・失敗・公開の単体テスト
 # (入口から見える振る舞い。runner を実プロセスとして起動し、実ファイルで確かめる)。
 # 仕様: tier-facade.md「出力契約」(成果物のパーミッション 0640 / 終了コード 6 と stderr.log の文言)「UC ロジック」
-#       (書き込み手順 1〜5: mkdir lock、0.5 秒待って再試行、mtime が 60 秒より古い lock の強制取得、.tmp → mv、lock の解放 /
+#       (書き込み手順 1〜5: flock の lock、取れなければ待つ、.tmp → mv、lock の解放 /
 #       エラーハンドリング: 実行ログに ERROR を 1 回、Runner Result を揃えて 6 / 冪等性: blue と green の同時保存で両節が揃う)。
 # 保存に成功した回は、続けて実装を実行する(UC「実装スクリプトを実行して Runner Result を出力する」)。ジョブマップの行は SSH 実行で、
 # PATH の先頭の ssh のスタブ(runner_stubs.bash。終了コード 0)が受けるため、runner の終了コードと exitcode.txt は 0 になる。
 # 保存の成否は execution-spec.json・lock・一時ファイル・実行ログ・Runner Result で判定する。
-# 残留 lock の経過秒数は RELAY_GATE_NOW で現在時刻を固定して作る(sleep しない)。時間を確かめるテスト、大きな入力のテストは書かない。
+# lock を持つ他の runner の代わりは、flock でファイルを持つプロセスで作る。時間を確かめるテスト、大きな入力のテストは書かない。
 # 管理 DB は使わない(RAPID_CROSSCHECK_MODE=off)。書くのは BATS_TEST_TMPDIR だけ。
 
 bats_require_minimum_version 1.5.0
@@ -63,7 +63,17 @@ log_has() {
 	grep -qE "^standard-runner\.sh $RUN_ID [0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2} $1\$" "$RUNNER_LOG"
 }
 
-@test "保存フェーズ_blueとgreenのrunnerを同時に起動した場合_lockで逐次化されて両方の節が揃いlockが残らないこと" {
+# 別のプロセスが lock を持つまで待つ(上限 10 秒)
+wait_lock_held() {
+	local i
+	for ((i = 0; i < 100; i++)); do
+		flock -n "$RUN_DIR/execution-spec.lock" true || return 0
+		sleep 0.1
+	done
+	return 1
+}
+
+@test "保存フェーズ_blueとgreenのrunnerを同時に起動した場合_lockで逐次化されて両方の節が揃いlockが外れていること" {
 	# Arrange
 	local -a blue_env green_env
 	mapfile -t blue_env < <(runner_env blue)
@@ -85,66 +95,39 @@ log_has() {
 	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "0" ]
 	[ "$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d["slots"]), d["slots"]["blue"]["mode"], d["slots"]["green"]["mode"])' "$SPEC_FILE")" = "['blue', 'green'] foreground background" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock.reclaim" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 	[ ! -e "$SPEC_FILE.tmp" ]
 }
 
-@test "保存フェーズ_mtimeが60秒より古いlockが残っている場合_強制取得して保存し実行ログにWARNを出すこと" {
-	# Arrange(現在時刻を 2026-08-30T11:30:00Z に固定し、lock の mtime をその 120 秒前にする)
-	mkdir "$RUN_DIR/execution-spec.lock"
-	TZ=UTC touch -t 202608301128.00 "$RUN_DIR/execution-spec.lock"
+@test "保存フェーズ_誰も持っていないlockのファイルが残っている場合_待たずに保存し実行ログにWARNを出さないこと" {
+	# Arrange(落ちた runner が残した lock のファイル。ロックは自動で外れている)
+	: >"$RUN_DIR/execution-spec.lock"
 
 	# Act
-	run_slot_runner green RELAY_GATE_NOW=2026-08-30T11:30:00Z
+	run_slot_runner green
 
 	# Assert
 	[ "$status" -eq 0 ]
 	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
-	log_has "WARN stale execution-spec lock reclaimed run_id=$RUN_ID age_seconds=120"
-	grep -qE '"finalized_at": "2026-08-30T11:30:00Z"' "$SPEC_FILE"
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock.reclaim" ]
+	run ! grep -q ' WARN ' "$RUNNER_LOG"
+	grep -qE '"green"[[:space:]]*:' "$SPEC_FILE"
+	flock -n "$RUN_DIR/execution-spec.lock" true
 }
 
-@test "保存フェーズ_落ちたrunnerの回収のガードと古いlockが残っている場合_両方を片付けて保存し実行ログに2つのWARNを出すこと" {
-	# Arrange(回収のガードを持ったまま落ちた runner の残り。現在時刻を固定し、lock は 120 秒前、ガードは 90 秒前の mtime)
-	mkdir "$RUN_DIR/execution-spec.lock" "$RUN_DIR/execution-spec.lock.reclaim"
-	TZ=UTC touch -t 202608301128.00 "$RUN_DIR/execution-spec.lock"
-	TZ=UTC touch -t 202608301128.30 "$RUN_DIR/execution-spec.lock.reclaim"
+@test "保存フェーズ_lockを持つ他のrunnerがいる場合_解放を待ってから保存すること" {
+	# Arrange(別のプロセスが lock を持ち、少し後に解放する)
+	flock -x "$RUN_DIR/execution-spec.lock" sleep 1 &
+	local holder=$!
+	wait_lock_held
 
 	# Act
-	run_slot_runner green RELAY_GATE_NOW=2026-08-30T11:30:00Z
+	run_slot_runner green
+	wait "$holder"
 
-	# Assert(保存の段を通り、lock もガードも残らない)
+	# Assert(失敗にせず、解放されてから取得した)
 	[ "$status" -eq 0 ]
-	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "0" ]
-	log_has "WARN stale execution-spec lock reclaim guard removed run_id=$RUN_ID age_seconds=90"
-	log_has "WARN stale execution-spec lock reclaimed run_id=$RUN_ID age_seconds=120"
 	grep -qE '"green"[[:space:]]*:' "$SPEC_FILE"
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock.reclaim" ]
-}
-
-@test "保存フェーズ_mtimeが60秒以内のlockを持つ他のrunnerがいる場合_解放を待ってから保存すること" {
-	# Arrange(現在時刻の 30 秒前に取られた lock。別のプロセスが少し後に解放する)
-	mkdir "$RUN_DIR/execution-spec.lock"
-	TZ=UTC touch -t 202608301129.30 "$RUN_DIR/execution-spec.lock"
-	(
-		sleep 1
-		rmdir "$RUN_DIR/execution-spec.lock"
-	) &
-	local releaser=$!
-
-	# Act
-	run_slot_runner green RELAY_GATE_NOW=2026-08-30T11:30:00Z
-	wait "$releaser"
-
-	# Assert(残留とみなさず、解放されてから取得した)
-	[ "$status" -eq 0 ]
-	run ! grep -qF "stale execution-spec lock reclaimed" "$RUNNER_LOG"
-	grep -qE '"green"[[:space:]]*:' "$SPEC_FILE"
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 }
 
 @test "保存フェーズ_runディレクトリが読み取り専用の場合_待たずに終了コード6とstderr_logとexitcode_txtを揃えること" {
@@ -159,7 +142,7 @@ log_has() {
 	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "6" ]
 	grep -qxF "error: execution-spec write failed run_id=$RUN_ID role=green path=$SPEC_FILE" "$RUN_DIR/green/stderr.log"
 	[ "$(wc -l <"$RUN_DIR/green/stderr.log" | tr -d ' ')" = "1" ]
-	[ -f "$RUN_DIR/green/started-at.txt" ]
+	[ ! -e "$RUN_DIR/green/started-at.txt" ]
 	[ -f "$RUN_DIR/green/stdout.log" ]
 	log_has "ERROR execution-spec write failed run_id=$RUN_ID role=green path=$SPEC_FILE"
 	[ "$(grep -c ' ERROR ' "$RUNNER_LOG")" = "1" ]
@@ -180,7 +163,7 @@ log_has() {
 	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "6" ]
 	grep -qxF "error: execution-spec invalid path=$SPEC_FILE run_id=$RUN_ID" "$RUN_DIR/green/stderr.log"
 	[ "$(cat "$SPEC_FILE")" = "$before" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 }
 
 @test "保存フェーズ_既存のexecution-spec_jsonのrun_idが違う場合_書き換えずに終了コード6でexecution-spec invalidを出すこと" {
@@ -220,7 +203,7 @@ log_has() {
 	grep -qxF "error: execution-spec write failed run_id=$RUN_ID role=green path=$SPEC_FILE" "$RUN_DIR/green/stderr.log"
 	[ -z "$(ls -A "$SPEC_FILE.tmp")" ]
 	[ ! -e "$SPEC_FILE" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 }
 
 @test "保存フェーズ_確定名にディレクトリがある場合_中へ移さず終了コード6で節を書かないこと" {
@@ -235,7 +218,7 @@ log_has() {
 	grep -qxF "error: execution-spec invalid path=$SPEC_FILE run_id=$RUN_ID" "$RUN_DIR/green/stderr.log"
 	[ -z "$(ls -A "$SPEC_FILE")" ]
 	[ ! -e "$SPEC_FILE.tmp" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 }
 
 @test "保存フェーズ_前回の途中の一時ファイルが残っている場合_上書きして保存し一時ファイルを残さないこと" {

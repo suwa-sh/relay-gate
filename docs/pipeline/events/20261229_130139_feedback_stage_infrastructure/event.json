@@ -1,0 +1,360 @@
+{
+  "event_id": "20261229_130139_feedback_stage_infrastructure",
+  "type": "feedback_stage_completed",
+  "run_id": "feedback-20261228_production_first_policy-20261229_130130-20478",
+  "attempt": 1,
+  "created_at": "2026-12-29T13:01:39Z",
+  "stage": "infrastructure",
+  "direct_work_unit_ids": [],
+  "causal_work_unit_ids": [
+    "CR-PF-001#1",
+    "CR-PF-002#1",
+    "CR-PF-003#1",
+    "CR-PF-004#1",
+    "CR-PF-005#1",
+    "CR-PF-006#1",
+    "CR-PF-007#1",
+    "CR-PF-008#1"
+  ],
+  "work_unit_results": [],
+  "reconciliation_results": [
+    {
+      "work_unit_id": "CR-PF-001#1",
+      "status": "not_impacted",
+      "reason": "起動順の変更は同じ実行ホストの中の処理の組み立てで、ホスト・経路・ミドルウェアは変わらない",
+      "artifact_refs": []
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "status": "changed",
+      "reason": "標準はコンテナなしで、コンテナ(Podman、Docker など)を選べる構成とすることと、必要なコマンド(flock / setsid)を、ワークロードモデルの前提へ反映した",
+      "artifact_refs": [
+        "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-observability.yaml",
+        "infra/events/20261229_130139_feedback_production_first_policy/infra-event-diff.yaml"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-003#1",
+      "status": "not_impacted",
+      "reason": "起動先の切り替えは起動スクリプトの設定で行う。ジョブ定義の置き換え先を relay-gate.sh に直した",
+      "artifact_refs": []
+    },
+    {
+      "work_unit_id": "CR-PF-004#1",
+      "status": "not_impacted",
+      "reason": "重なりを確かめないため、構築物・権限・経路は変わらない",
+      "artifact_refs": []
+    },
+    {
+      "work_unit_id": "CR-PF-005#1",
+      "status": "not_impacted",
+      "reason": "停止の処理は既存の SSH の経路と実行ユーザーで行い、新しい経路や権限は増えない",
+      "artifact_refs": []
+    },
+    {
+      "work_unit_id": "CR-PF-006#1",
+      "status": "not_impacted",
+      "reason": "記録の読み取りは既存の SSH の経路で行う。実行先の記録の置き場は実行ユーザーのホーム直下で、構築物は増えない",
+      "artifact_refs": []
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "status": "changed",
+      "reason": "見回りの検知の対象と終わり方の変更を、監視とアラートの記述(product-observability / product-input)へ反映した",
+      "artifact_refs": [
+        "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-mapping-onprem.yaml",
+        "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/input/product-input.yaml",
+        "infra/events/20261229_130139_feedback_production_first_policy/infra-event-diff.yaml"
+      ]
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "status": "changed",
+      "reason": "失敗で知らせる範囲、異常の一覧、任意の通知コマンド、設定で選ぶ警告終了を、アラートの宛先とジョブスケジューラ側の設定の記述へ反映した",
+      "artifact_refs": [
+        "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/input/product-input.yaml",
+        "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-impl-onprem.yaml",
+        "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-mapping-onprem.yaml",
+        "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-observability.yaml",
+        "infra/events/20261229_130139_feedback_production_first_policy/infra-event-diff.yaml"
+      ]
+    }
+  ],
+  "work_unit_evidence_refs": [
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-observability.yaml",
+      "sha256": "7d7c8611eb5acb2034a92525da889e656fadb4fcd634e835c12247ae20d5779a"
+    },
+    {
+      "work_unit_id": "CR-PF-002#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/infra-event-diff.yaml",
+      "sha256": "23bb70b20d482ea2fc7f1a39f451e08cfc7b1fc392fc6c63cf6400c1ba0d7d07"
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-mapping-onprem.yaml",
+      "sha256": "e4dc0d707928168ee8aebe61695466fa781fe4f013843e2c36443d066b92a66c"
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/input/product-input.yaml",
+      "sha256": "0e14b1c70fe5c9758cff1519d8a5b3ea54bf58b7a341c4f3357b49b4b650a6a3"
+    },
+    {
+      "work_unit_id": "CR-PF-007#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/infra-event-diff.yaml",
+      "sha256": "23bb70b20d482ea2fc7f1a39f451e08cfc7b1fc392fc6c63cf6400c1ba0d7d07"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/input/product-input.yaml",
+      "sha256": "0e14b1c70fe5c9758cff1519d8a5b3ea54bf58b7a341c4f3357b49b4b650a6a3"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-impl-onprem.yaml",
+      "sha256": "7cd9c2b5586c61a9b06dea225c4e8e77d9335ddec8dff4c9b2334dc07251846a"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-mapping-onprem.yaml",
+      "sha256": "e4dc0d707928168ee8aebe61695466fa781fe4f013843e2c36443d066b92a66c"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/docs/mcl/product/output/product-observability.yaml",
+      "sha256": "7d7c8611eb5acb2034a92525da889e656fadb4fcd634e835c12247ae20d5779a"
+    },
+    {
+      "work_unit_id": "CR-PF-008#1",
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/infra-event-diff.yaml",
+      "sha256": "23bb70b20d482ea2fc7f1a39f451e08cfc7b1fc392fc6c63cf6400c1ba0d7d07"
+    }
+  ],
+  "domain_event_refs": [
+    {
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/event.json",
+      "sha256": "e6690748e163184b08fb1e5ca3be1ffc7b2649ddf8e7a14b646880d06bb3b5d9"
+    },
+    {
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/infra-event.yaml",
+      "sha256": "261c1fd8fe62e35f5a0e0e0d0eaf46e5e351c012b1098617e42128868b5caeea"
+    },
+    {
+      "path": "infra/events/20261229_130139_feedback_production_first_policy/infra-event-diff.yaml",
+      "sha256": "23bb70b20d482ea2fc7f1a39f451e08cfc7b1fc392fc6c63cf6400c1ba0d7d07"
+    }
+  ],
+  "feedback_request": {
+    "feedback_request_id": "20261228_production_first_policy",
+    "input_sha256": "f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6",
+    "request_ids": [
+      "CR-PF-001",
+      "CR-PF-002",
+      "CR-PF-003",
+      "CR-PF-004",
+      "CR-PF-005",
+      "CR-PF-006",
+      "CR-PF-007",
+      "CR-PF-008"
+    ],
+    "work_unit_ids": [
+      "CR-PF-001#1",
+      "CR-PF-002#1",
+      "CR-PF-003#1",
+      "CR-PF-004#1",
+      "CR-PF-005#1",
+      "CR-PF-006#1",
+      "CR-PF-007#1",
+      "CR-PF-008#1"
+    ]
+  },
+  "post_execution_basis": {
+    "repository_head": "ffe919abdd3efd4f788710491dc3804a2733d6e0",
+    "latest_domain_event_ids": {
+      "requirements": {
+        "rdra/events": "20261229_130133_feedback_production_first_policy",
+        "usdm/events": "20261229_130133_feedback_production_first_policy"
+      },
+      "quality_attributes": {
+        "nfr/events": "20261229_130135_feedback_production_first_policy"
+      },
+      "architecture": {
+        "arch/events": "20261229_130137_feedback_production_first_policy"
+      },
+      "infrastructure": {
+        "infra/events": "20261229_130139_feedback_production_first_policy"
+      },
+      "design_system": {
+        "design/events": null
+      },
+      "spec": {
+        "specs/events": "20261216_032000_feedback_restart_same_run_execution_target"
+      },
+      "spec_stories": {
+        "design/events": null
+      }
+    },
+    "domain_event_root_snapshots": {
+      "rdra/events": {
+        "head_event_id": "20261229_130133_feedback_production_first_policy",
+        "head_event_sha256": "bd737ba4510a61277669efcbad6cc0a95cba6e7eb4843a03806c7afe49b7dd64",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location",
+          "20261229_130133_feedback_production_first_policy"
+        ],
+        "event_set_sha256": "2ae18f4a5176bf34a2de53a3370f2cf58f58ffc9f1bdf1111fa64fe77f878810",
+        "latest_tree_sha256": "72829b89acb87ff8c3cedffd78d77ea0211dd7feef40d1f60e70ab0384fba015"
+      },
+      "usdm/events": {
+        "head_event_id": "20261229_130133_feedback_production_first_policy",
+        "head_event_sha256": "ec40b829306daf2eeac4cc7074361c91a0f63e5754c2bf6c9c9091e511d8c4cb",
+        "event_ids": [
+          "20260830_181841_initial_build",
+          "20260905_083000_feedback_todo_resolution",
+          "20260907_011000_feedback_todo_followup",
+          "20260907_114000_feedback_abort_consistency",
+          "20260908_011000_feedback_slot_status_wording",
+          "20260921_084000_feedback_impl_feedback_eff24f55",
+          "20261010_200000_feedback_impl_feedback_dcd8234d",
+          "20261101_101000_feedback_impl_feedback_dcd8234d",
+          "20261101_121000_feedback_mail_removal_housekeeping",
+          "20261103_081000_feedback_housekeeping_followups",
+          "20261103_131000_feedback_housekeeping_db_required",
+          "20261116_013000_feedback_standard_runner_job_map_location",
+          "20261229_130133_feedback_production_first_policy"
+        ],
+        "event_set_sha256": "2ae18f4a5176bf34a2de53a3370f2cf58f58ffc9f1bdf1111fa64fe77f878810",
+        "latest_tree_sha256": "35e6bb58887ddc8e592c4dbce3bd9bf64c15eeb0281697705c252e9083efead7"
+      },
+      "nfr/events": {
+        "head_event_id": "20261229_130135_feedback_production_first_policy",
+        "head_event_sha256": "3f5ee058ae07934f18a072707e09753b6fee28732bea0d4a3cfbf7b5d0c2287b",
+        "event_ids": [
+          "20260830_183726_initial_nfr",
+          "20260905_085000_feedback_todo_resolution",
+          "20260907_013000_feedback_todo_followup",
+          "20260907_120000_feedback_abort_consistency",
+          "20260908_013000_feedback_slot_status_wording",
+          "20260921_090000_feedback_impl_feedback_eff24f55",
+          "20261010_201000_feedback_impl_feedback_dcd8234d",
+          "20261101_102000_feedback_impl_feedback_dcd8234d",
+          "20261101_122000_feedback_mail_removal_housekeeping",
+          "20261103_082000_feedback_housekeeping_followups",
+          "20261103_132000_feedback_housekeeping_db_required",
+          "20261115_135000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_014000_feedback_standard_runner_job_map_location",
+          "20261229_130135_feedback_production_first_policy"
+        ],
+        "event_set_sha256": "696cc98b83400c31487ac3a410bf926dc541bb49069f9e7ff53aa99c5443876f",
+        "latest_tree_sha256": "c7714bc5114a4853ed92541a6809c9cd7bf5d4a0fe45e86e77112a329a967d35"
+      },
+      "arch/events": {
+        "head_event_id": "20261229_130137_feedback_production_first_policy",
+        "head_event_sha256": "86e7708bc04069869c60faa2589925e66ccbda1e4caa504a36dd5ac2e47b2a26",
+        "event_ids": [
+          "20260830_184457_initial_arch",
+          "20260830_202427_arch_infra_feedback_20260830_190412_infra_product_design",
+          "20260905_091000_feedback_todo_resolution",
+          "20260907_015000_feedback_todo_followup",
+          "20260907_122000_feedback_abort_consistency",
+          "20260908_015000_feedback_slot_status_wording",
+          "20260921_092000_feedback_impl_feedback_eff24f55",
+          "20261010_202000_feedback_impl_feedback_dcd8234d",
+          "20261101_103000_feedback_impl_feedback_dcd8234d",
+          "20261101_123000_feedback_mail_removal_housekeeping",
+          "20261103_083000_feedback_housekeeping_followups",
+          "20261103_133000_feedback_housekeeping_db_required",
+          "20261115_140000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_015000_feedback_standard_runner_job_map_location",
+          "20261229_130137_feedback_production_first_policy"
+        ],
+        "event_set_sha256": "a0646eaeb58e19c98b48cdf3e82c92b03c22f0dc1e5d3162a7e5494e12c6fc0c",
+        "latest_tree_sha256": "b0e9f09bcad6085f25e5d62f17775765a5e3aaf7bd1194fb416a4c0bbe36163b"
+      },
+      "infra/events": {
+        "head_event_id": "20261229_130139_feedback_production_first_policy",
+        "head_event_sha256": "711f141093c9f165c8ddeced228fe3b469c9e5ffdf7b34a8a4619c9da1ee2cee",
+        "event_ids": [
+          "20260830_190412_infra_product_design",
+          "20260905_093000_feedback_todo_resolution",
+          "20260907_021000_feedback_todo_followup",
+          "20260907_124000_feedback_abort_consistency",
+          "20260908_021000_feedback_slot_status_wording",
+          "20260921_094000_feedback_impl_feedback_eff24f55",
+          "20261010_203000_feedback_impl_feedback_dcd8234d",
+          "20261101_104000_feedback_impl_feedback_dcd8234d",
+          "20261101_124000_feedback_mail_removal_housekeeping",
+          "20261103_084000_feedback_housekeeping_followups",
+          "20261103_134000_feedback_housekeeping_db_required",
+          "20261104_091000_feedback_external_review_fixes",
+          "20261104_101000_feedback_rapid_env_deploy_check",
+          "20261105_091000_feedback_final_env_per_segment",
+          "20261105_111000_feedback_single_management_db",
+          "20261115_141000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261116_020000_feedback_standard_runner_job_map_location",
+          "20261229_130139_feedback_production_first_policy"
+        ],
+        "event_set_sha256": "4ff8e42f96cd66416e1dc41318ac5172b811bcf5704a86835559e0d99c39060c",
+        "latest_tree_sha256": "67923f8fbce878df7a3bb17d321ada566ed240032a3bc975f3627ba6a8131ffa"
+      },
+      "design/events": {
+        "head_event_id": null,
+        "head_event_sha256": null,
+        "event_ids": [],
+        "event_set_sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+        "latest_tree_sha256": null
+      },
+      "specs/events": {
+        "head_event_id": "20261216_032000_feedback_restart_same_run_execution_target",
+        "head_event_sha256": "501aeaccdd2bd60fd36b3fb3ee86b169f07084df85fd5043fd0ee6aad52bf1bb",
+        "event_ids": [
+          "20260830_202851_spec_generation",
+          "20260905_100000_feedback_todo_resolution",
+          "20260907_024000_feedback_todo_followup",
+          "20260907_131000_feedback_abort_consistency",
+          "20260908_024000_feedback_slot_status_wording",
+          "20260908_062000_feedback_spec_machine_readable",
+          "20260917_050000_feedback_impl_feedback_fd678b04",
+          "20260917_100000_feedback_impl_feedback_fd678b04_cycle2",
+          "20260921_100000_feedback_impl_feedback_eff24f55",
+          "20260923_112000_feedback_impl_feedback_eff24f55_cycle2",
+          "20261010_204000_feedback_impl_feedback_dcd8234d",
+          "20261027_055000_feedback_impl_feedback_dcd8234d",
+          "20261101_105000_feedback_impl_feedback_dcd8234d",
+          "20261101_125000_feedback_mail_removal_housekeeping",
+          "20261103_085000_feedback_housekeeping_followups",
+          "20261103_135000_feedback_housekeeping_db_required",
+          "20261103_151000_feedback_env_duplicate_key",
+          "20261104_092000_feedback_external_review_fixes",
+          "20261104_102000_feedback_rapid_env_deploy_check",
+          "20261105_092000_feedback_external_review_round2",
+          "20261105_112000_feedback_single_management_db",
+          "20261110_153000_feedback_impl_feedback_dcd8234d",
+          "20261115_142000_feedback_impl_feedback_fd678b04_cycle3",
+          "20261115_164000_feedback_runner_relative_path",
+          "20261116_010000_feedback_impl_feedback_fd678b04_cycle4",
+          "20261116_021000_feedback_standard_runner_job_map_location",
+          "20261123_201000_feedback_impl_feedback_7c41c7cd",
+          "20261215_131000_feedback_impl_feedback_43850d68",
+          "20261216_015000_feedback_impl_feedback_5ebe8db7",
+          "20261216_032000_feedback_restart_same_run_execution_target"
+        ],
+        "event_set_sha256": "f3f934a473c5609f71699fe44c9db4052a5b2f5329a4d61c28d41e765b962402",
+        "latest_tree_sha256": "2bc9a1b5e94bfe03a605c0192d95f096af7c8ef0ece1e3cc69c0446a876fa420"
+      }
+    }
+  }
+}

@@ -55,7 +55,7 @@ assert_invalid_and_unchanged() {
 	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "6" ]
 	grep -qxF "error: execution-spec invalid path=$SPEC_FILE run_id=$RUN_ID" "$RUN_DIR/green/stderr.log"
 	cmp -s "$SPEC_FILE" "$BATS_TEST_TMPDIR/before.json"
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 	[ ! -e "$SPEC_FILE.tmp" ]
 }
 
@@ -66,7 +66,7 @@ assert_config_error_without_spec() {
 	[ "$(cat "$RUN_DIR/green/exitcode.txt")" = "2" ]
 	grep -qxF "$line" "$RUN_DIR/green/stderr.log"
 	[ ! -e "$SPEC_FILE" ]
-	[ ! -e "$RUN_DIR/execution-spec.lock" ]
+	flock -n "$RUN_DIR/execution-spec.lock" true
 }
 
 @test "保存フェーズ_RAPID_CROSSCHECK_MODEが未設定の場合_nullを保存せず終了コード2でoption requiredを書くこと" {

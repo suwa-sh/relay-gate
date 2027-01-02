@@ -24,7 +24,7 @@
 
 ## 出力契約
 
-- **stdout**(固定 9 行、キー順固定。速報比較の結果は依頼レコードの stdout / stderr / exit_code で参照する。別レコードの一覧は出さない):
+- **stdout**(固定 10 行、キー順固定。速報比較の結果は依頼レコードの stdout / stderr / exit_code で参照する。別レコードの一覧は出さない):
   1. `run_id=`
   2. `job_id=`
   3. `request_status=`(REQUESTED / CLAIMED / RUNNING / SUCCEEDED / FAILED / ABORTED)
@@ -34,7 +34,8 @@
   7. `worker_id=`
   8. `requested_at=`
   9. `completed_at=`
-  10. `--show-output` 時のみ 9 行の後に空行 1 行、`--- stdout ---` / 依頼の stdout 本文 / `--- stderr ---` / 依頼の stderr 本文(`_cross-cutting/ux-ui/data-visualization.md` の出力構造が正)
+  10. `predecessors_failed=`(検証側を動かしたときに成功していなかった前の実行の run_id(カンマ区切り。無ければ `-`、実行の成果物の置き場を読めなければ `unknown`)。値があるときは、差分が前の検証の失敗によることがある(CLI 契約 shared_rules.background_order))
+  11. `--show-output` 時のみ 10 行の後に空行 1 行、`--- stdout ---` / 依頼の stdout 本文 / `--- stderr ---` / 依頼の stderr 本文(`_cross-cutting/ux-ui/data-visualization.md` の出力構造が正)
 - **stderr**: `info: rapid result is for investigation only; use final crosscheck for release decision`(常時)、`error: ...` + `hint: ...`
 - **終了コード**:
   | コード | 意味 | 条件 |
@@ -82,21 +83,22 @@
 - 比較ツール終了コードの対応: 表示は登録済みの値をそのまま出し、変換しない
 - 速報クロスチェック有効判定: off のときは管理 DB へ接続しない
 - 速報と確報のモデル分離: final_* を参照しない
+- 前の検証側の結果の表示: 差分が前の検証の失敗によることがあるため、`predecessors_failed=` に成功していなかった前の実行を出す。判断はしない
 
 ## ティア完了条件(BDD)
 
 ```gherkin
 Feature: 速報比較結果を参照する - 速報クロスチェックティア
 
-  Scenario: 依頼を run_id で固定 9 行で出力する
+  Scenario: 依頼を run_id で固定 10 行で出力する
     Given rapid_crosscheck_requests に run_id=20260830T113000-JOB001-3f9a1c2e, job_id=JOB001, status=SUCCEEDED, exit_code=0 の行があり、rapid_runs に同 run_id, blue_status=SUCCEEDED, green_status=SUCCEEDED の行がある
     When `rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行する
-    Then 終了コード 0 で stdout は固定 9 行で、`request_status=SUCCEEDED` と `exit_code=0` を含む
+    Then 終了コード 0 で stdout は固定 10 行で、`request_status=SUCCEEDED` と `exit_code=0` を含む
 
   Scenario: --show-output で依頼の stdout / stderr 本文を出す
     Given rapid_crosscheck_requests に run_id=20260830T113000-JOB001-3f9a1c2e, stdout="result=NG mismatch=12", stderr="rows differ" の行がある
     When `rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e --show-output` を実行する
-    Then 終了コード 0 で stdout の 9 行の後に `--- stdout ---`、`result=NG mismatch=12`、`--- stderr ---`、`rows differ` が順に出る
+    Then 終了コード 0 で stdout の 10 行の後に `--- stdout ---`、`result=NG mismatch=12`、`--- stderr ---`、`rows differ` が順に出る
 
   Scenario: run_id の形式が不正
     Given 引数 `--run-id abc`

@@ -15,7 +15,7 @@
 //     仕様の例示のホスト名(host-green-01 など)へ実際に接続しないよう、runner を起動する環境の PATH の先頭に ssh のスタブを置く
 //     (support/facade-harness.js の runnerPath。スタブは起動引数を記録して終了コード 0 で終わる)
 //   - 「ジョブスケジューラが facade.sh … を実行する」「run を開始する」: facade/bin/facade.sh を実プロセスとして起動する(support/facade-harness.js)
-//   - 固定の run_id を書く Scenario(既存の節・一時ファイル・復元起動・読み取り専用・残留 lock): facade が渡すのと同じ環境変数
+//   - 固定の run_id を書く Scenario(既存の節・一時ファイル・復元起動・読み取り専用・残った lock): facade が渡すのと同じ環境変数
 //     (設定・成果物・実行ログの置き場、自 slot の実装版とジョブマップの場所、RAPID_CROSSCHECK_MODE=off)と runner IF の引数で runner を
 //     直接起動する。role ディレクトリは facade が作るものなので、起動の前に step が作る
 //     (根拠: docs/impl/latest/7c41c7cd/issues/20261123_142047_cross-uc-scenarios.md の 5、
@@ -165,9 +165,6 @@ function directEnv(world, role) {
     [`${role.toUpperCase()}_IMPL`]: IMPL_VERSIONS[role],
     [`${role.toUpperCase()}_JOB_MAP_CSV`]: mapFile(world, role),
   };
-  if (world.pesClockNow) {
-    env.RELAY_GATE_NOW = world.pesClockNow;
-  }
   if (process.env.TMPDIR) {
     env.TMPDIR = process.env.TMPDIR;
   }
@@ -200,6 +197,11 @@ function logEntries(world, runId) {
 function dump(world, runId) {
   const id = runId || world.runId;
   return `--- runner statuses ${JSON.stringify(world.pesStatuses || world.pesDirect || {})}\n--- standard runner log (${id}) ---\n${logEntries(world, id).join('\n')}\n${world.result ? h.dump(world) : ''}`;
+}
+
+// lock のファイルを誰も持っていない(無いときも、持たれていないとみなす)
+function lockIsReleased(file) {
+  return !fs.existsSync(file) || spawnSync('flock', ['-n', file, 'true']).status === 0;
 }
 
 function readSpecText(world, runId) {
@@ -257,8 +259,8 @@ Given(literal('feature flag に BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSC
   defineStandardFlags(this, 'BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off GREEN_IMPL=green-1.4.0');
 });
 
-When(literal('ジョブスケジューラが facade.sh JOB001 20260830 を実行する'), function () {
-  h.runFacade(this, ['JOB001', '20260830']);
+When(literal('ジョブスケジューラが relay-gate.sh JOB001 20260830 を実行する'), function () {
+  h.runRelayGate(this, ['JOB001', '20260830']);
   waitRunners(this);
 });
 
@@ -379,8 +381,8 @@ Given(
   },
 );
 
-When(literal('ジョブスケジューラが facade.sh JOB001 を実行し両 runner が保存を終える'), function () {
-  h.runFacade(this, ['JOB001']);
+When(literal('ジョブスケジューラが relay-gate.sh JOB001 を実行し両 runner が保存を終える'), function () {
+  h.runRelayGate(this, ['JOB001']);
   waitRunners(this);
 });
 
@@ -405,8 +407,8 @@ Then(literal('run 単位キーは 1 組だけで、rapid_crosscheck_mode=backgro
   assert.equal(JSON.parse(text).rapid_crosscheck_mode, 'background');
 });
 
-Then(literal('facade/<run_id>/execution-spec.lock は残っていない'), function () {
-  assert.equal(fs.existsSync(path.join(runDir(this, this.runId), 'execution-spec.lock')), false, 'execution-spec.lock should not remain');
+Then(literal('facade/<run_id>/execution-spec.lock のロックは外れている'), function () {
+  assert.ok(lockIsReleased(path.join(runDir(this, this.runId), 'execution-spec.lock')), 'execution-spec.lock should be released');
 });
 
 // ---- 既存の節は上書きしない(SPEC-004-03) ----
@@ -466,10 +468,10 @@ When(literal('保存処理が完了する'), function () {
   launchDirect(this, 'green', RUN_ID);
 });
 
-Then(literal('facade/<run_id>/execution-spec.json.tmp と execution-spec.lock は存在しない'), function () {
+Then(literal('facade/<run_id>/execution-spec.json.tmp は存在せず、execution-spec.lock のロックは外れている'), function () {
   assertNoErrorLog(this, RUN_ID);
   assert.equal(fs.existsSync(`${specFile(this, RUN_ID)}.tmp`), false, 'execution-spec.json.tmp should not remain');
-  assert.equal(fs.existsSync(path.join(runDir(this, RUN_ID), 'execution-spec.lock')), false, 'execution-spec.lock should not remain');
+  assert.ok(lockIsReleased(path.join(runDir(this, RUN_ID), 'execution-spec.lock')), 'execution-spec.lock should be released');
 });
 
 Then(literal('facade/<run_id>/execution-spec.json は完全な JSON である'), function () {
@@ -534,7 +536,7 @@ Given(literal('実行環境に SSH 秘密鍵 /home/batch/.ssh/id_green が存在
 When(literal('run を開始する'), function () {
   // run の開始は、ジョブスケジューラが facade.sh を実行すること。feature flag は Given に無いため、green だけを foreground で起動する値で補う
   defineStandardFlags(this, `BLUE_MODE=off GREEN_MODE=foreground RAPID_CROSSCHECK_MODE=off GREEN_IMPL=${IMPL_VERSIONS.green}`);
-  h.runFacade(this, ['JOB001']);
+  h.runRelayGate(this, ['JOB001']);
   waitRunners(this);
 });
 
@@ -603,29 +605,25 @@ Then(literal('実装スクリプトは起動されない'), function () {
   }
 });
 
-// ---- 残留した古い lock は強制取得する ----
+// ---- 落ちた runner が残した lock のファイルがあっても保存できる ----
 
-Given(literal('facade/<run_id>/execution-spec.lock が 120 秒前の mtime で残っている(前回の runner がクラッシュ)'), function () {
-  // 経過秒数は、現在時刻を RELAY_GATE_NOW で固定し、lock の mtime をその 120 秒前にして作る(sleep しない)
+Given(literal('facade/<run_id>/execution-spec.lock が、誰にも持たれずに残っている(前回の runner がクラッシュ)'), function () {
   ensureMap(this, 'green');
   deployStandardRunner(this);
-  this.pesClockNow = '2026-08-30T11:30:00Z';
-  const lock = path.join(runDir(this, RUN_ID), 'execution-spec.lock');
-  fs.mkdirSync(lock, { recursive: true });
-  const mtime = new Date(Date.parse(this.pesClockNow) - 120 * 1000);
-  fs.utimesSync(lock, mtime, mtime);
+  fs.mkdirSync(runDir(this, RUN_ID), { recursive: true });
+  fs.writeFileSync(path.join(runDir(this, RUN_ID), 'execution-spec.lock'), '');
 });
 
 When(literal('green runner が保存しようとする'), function () {
   launchDirect(this, 'green', RUN_ID);
 });
 
-Then(literal('lock を強制取得して保存を完了し、実行ログに "WARN stale execution-spec lock reclaimed run_id=<run_id> age_seconds=120" が出る'), function () {
+Then(literal('待たずに保存を完了し、実行ログに WARN は出ない'), function () {
   assertNoErrorLog(this, RUN_ID);
   assert.ok(readSpec(this, RUN_ID).slots.green, `slots.green should be saved\n${dump(this, RUN_ID)}`);
-  assert.equal(fs.existsSync(path.join(runDir(this, RUN_ID), 'execution-spec.lock')), false, 'execution-spec.lock should not remain');
+  assert.ok(lockIsReleased(path.join(runDir(this, RUN_ID), 'execution-spec.lock')), 'execution-spec.lock should be released');
   // 保存に成功したので実行の段へ進んでいる(実装の代わりの ssh のスタブが終了コード 0 で終わり、exitcode.txt は 0。保存の失敗なら 6)
   assert.equal(this.pesDirect.status, 0, `exit code\n${dump(this, RUN_ID)}`);
   assert.equal(fs.readFileSync(path.join(runDir(this, RUN_ID), 'green', 'exitcode.txt'), 'utf8'), '0\n');
-  assertLogMessage(this, RUN_ID, `stale execution-spec lock reclaimed run_id=${RUN_ID} age_seconds=120`, 'WARN');
+  assert.equal(logEntries(this, RUN_ID).some((entry) => entry.startsWith('WARN ')), false, `no WARN expected\n${dump(this, RUN_ID)}`);
 });

@@ -1,0 +1,35 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-062"
+title: "execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変える"
+status: "approved"
+generated_at: "2027-01-01T05:00:00Z"
+context: |
+  - execution-spec.json の保存は、execution-spec.lock というディレクトリを mkdir で作れた runner だけが書く、という排他だった。持ち主が落ちると残るため、mtime が 60 秒より古い lock を強制取得する手順を持っていた。
+  - 2026-12-31 に CI(Ubuntu 26.04)で、blue と green の同時保存のテストが落ちた。片方の runner が終了コード 6 で終わっていた。
+  - 原因: Rust 製の coreutils(uutils)の mkdir は、作成に失敗しても、その時点でディレクトリがあれば成功を返す。2 つのプロセスが同時に mkdir すると、両方が成功することがある。
+  - 2027-01-01 に確かめた。同じ系統の mkdir(0.0.24)で、同時の mkdir 3,000 回のうち 607 回で両方が成功した。GNU の mkdir では 0 回。同じ条件で flock は 1,500 回のうち 0 回。
+  - 両方が lock を取ると、同じ一時ファイルへ書き、片方の mv が失敗して終了コード 6 になる。タイミングによっては、片方の slot の節が失われる。
+  - running.lock と receiver.lock はすでに flock で、flock は必ず要るコマンドの一覧に入っている。NFS 越しでも排他が効くことを確かめてある(spec-decision-061)。
+  - 利用者決定(2027-01-01): flock に寄せる。
+decision: |
+  1. execution-spec.lock は空のファイルとし、runner はこれを開いて flock の排他ロックを取る。取れなければ最大 30 秒待つ(値はこれまでと同じ。仮採用)。ファイルを開けないときは待たずに書き込み失敗とする。
+  2. 解放は、ファイルを閉じて行う。ファイルは消さず、保存の後も run ディレクトリに残す。消すと、消す前に開いた runner と、消した後に作り直した runner の両方がロックを取れてしまうため。
+  3. 残留 lock の判定と強制取得(mtime が 60 秒より古い、rmdir → mkdir)をやめる。ロックは、持っている runner が終わると(落ちた場合も)自動で外れるため。実行ログの WARN stale execution-spec lock reclaimed も出さない。
+  4. 終了コードとエラーの文言は変えない(lock を取れない・開けないときは、終了コード 6 と error: execution-spec write failed)。
+  5. 要求(USDM)と RDRA は変えない。排他の手段の変更であり、外から見える振る舞いは、run ディレクトリに execution-spec.lock のファイルが残ることと、WARN が出なくなることだけ。
+consequences:
+  positive:
+    - "mkdir の作りに左右されず、排他が効く"
+    - "残留 lock の回収と、その取り合いを防ぐ仕組みが要らなくなる"
+    - "持ち主が落ちたとき、次の runner は 60 秒待たずに保存できる"
+  negative:
+    - "run ディレクトリに execution-spec.lock のファイルが残る(空のファイル。ハウスキープで run ごと消える)"
+alternatives_considered:
+  - name: "mkdir のまま、取得の後に持ち主を確かめ直す"
+    reason_rejected: "確かめ直しにも取り合いが残り、仕組みが増える。単純に保つ"
+  - name: "CI の環境だけを GNU の coreutils に固定する"
+    reason_rejected: "新しい Ubuntu では排他が効かないまま残るため"
+  - name: "run ディレクトリそのものを flock する(ファイルを増やさない)"
+    reason_rejected: "NFS では、書き込みで開けないディレクトリに排他ロックを取れない。成果物の置き場の共有(spec-decision-061)で使えなくなる"

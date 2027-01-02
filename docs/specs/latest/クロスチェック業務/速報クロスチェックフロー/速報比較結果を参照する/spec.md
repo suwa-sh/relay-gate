@@ -14,7 +14,7 @@ graph LR
   subgraph RAPID["tier-rapid-crosscheck"]
     R_Pres["presentation\nRapidResultQuery(run_id, show_output)"]
     R_UC["usecase\nShowRapidResult"]
-    R_Dom["domain\nRapidResultView\n(固定 9 行 + 任意の出力本文)"]
+    R_Dom["domain\nRapidResultView\n(固定 10 行 + 任意の出力本文)"]
     R_Repo["repository\nRapidCrosscheckRequestRecord / RapidRunRecord"]
     R_GW["gateway\nRDB クライアントアダプタ"]
     R_Pres --> R_UC --> R_Repo --> R_GW
@@ -29,16 +29,16 @@ graph LR
   R_GW -->|"SQL SELECT blue_status, green_status WHERE run_id = ?"| T_RUN
   T_REQ --> R_GW
   T_RUN --> R_GW
-  R_GW --> R_Repo --> R_Dom --> R_UC --> R_Pres -->|"stdout: 固定 9 行(+ --show-output 本文) / stderr: info / 終了コード"| OP
+  R_GW --> R_Repo --> R_Dom --> R_UC --> R_Pres -->|"stdout: 固定 10 行(+ --show-output 本文) / stderr: info / 終了コード"| OP
 ```
 
 | レイヤー | データモデル | 変換内容 |
 |---------|------------|---------|
 | presentation | RapidResultQuery(run_id, show_output=false) | 引数解析・run_id 形式検証・`RAPID_CROSSCHECK_MODE` 判定 |
 | usecase | ShowRapidResult | 依頼・rapid_run を run_id で取得し RapidResultView に組み立てる |
-| domain | RapidResultView | 出力順の固定(9 行)、空値を `-` に置換。`--show-output` のとき依頼の stdout / stderr 本文を末尾に付ける |
+| domain | RapidResultView | 出力順の固定(10 行)、空値を `-` に置換。`--show-output` のとき依頼の stdout / stderr 本文を末尾に付ける |
 | repository / gateway | SELECT 2 本 | 読み取りのみ。INSERT / UPDATE は行わない |
-| 出力 | stdout `key=value` 9 行(+ `--show-output` 本文)、stderr `info:` | 運用者の原因調査 |
+| 出力 | stdout `key=value` 10 行(+ `--show-output` 本文)、stderr `info:` | 運用者の原因調査 |
 
 ## 処理フロー
 
@@ -77,7 +77,7 @@ sequenceDiagram
   Dom-->>UC: RapidResultView
   UC->>FS: 実行ログ INFO result shown run_id=...
   UC-->>Pres: RapidResultView
-  Pres-->>Ops: stdout 固定 9 行(+ --show-output 本文) / stderr info: rapid result is for investigation only / 終了コード 0
+  Pres-->>Ops: stdout 固定 10 行(+ --show-output 本文) / stderr info: rapid result is for investigation only / 終了コード 0
 ```
 
 ## バリエーション一覧
@@ -98,13 +98,15 @@ sequenceDiagram
 | 比較ツール終了コードの対応 | 依頼の exit_code 0 → request_status=SUCCEEDED、3 / 6 / その他非 0 → FAILED(終端時に確定済み。本 UC は変換せず exit_code と status をそのまま表示する) | tier-rapid-crosscheck | build_rapid_result_view | 比較 NG の依頼を参照する |
 | 速報クロスチェック有効判定 | `RAPID_CROSSCHECK_MODE=off` なら管理 DB へ接続せず、終了コード 3 で終了する | tier-rapid-crosscheck | rapid-crosscheck-result.sh(presentation) | RAPID_CROSSCHECK_MODE=off で参照する |
 | 速報と確報のモデル分離 | 本コマンドは rapid_runs / rapid_crosscheck_requests のみを SELECT する。final_crosscheck_requests には触れない | tier-rapid-crosscheck | show_rapid_result | 比較 OK の依頼を参照する |
+| 前の検証側の結果の表示 | 検証側を動かしたときに成功していなかった前の実行を `predecessors_failed=` に出す(CLI 契約 `shared_rules.background_order.records`) | tier-rapid-crosscheck | usecase `show_result` | 前の検証側が成功しないまま動いた検証側の結果を参照する(SPEC-018-05) |
 
 ## 計算ルール一覧
 
 | 計算名 | 入力情報 | 計算式/ロジック | 出力情報 | 適用 tier |
 |--------|---------|---------------|---------|----------|
+| 前の検証側の結果 | 実行の成果物の置き場の `<role>/predecessors.txt` | 書かれている run_id をカンマでつなぐ。ファイルが無ければ `-`、置き場を読めなければ `unknown`。終了コードは変えない | stdout の `predecessors_failed=` | tier-rapid-crosscheck |
 | 空値の表示 | 依頼の worker_id / exit_code / completed_at、rapid_run の blue_status / green_status | NULL → `-`(未終端の依頼は exit_code / completed_at が NULL のため `-`。`_cross-cutting/ux-ui/data-visualization.md`) | stdout の `key=value` | tier-rapid-crosscheck |
-| 出力本文の付与 | `--show-output`、依頼の stdout / stderr | `--show-output` のとき 9 行の後に空行 1 行、`--- stdout ---` 行、依頼に保存された stdout 本文、`--- stderr ---` 行、stderr 本文を付ける(data-visualization.md の `--show-output` 出力構造が正) | stdout 末尾 | tier-rapid-crosscheck |
+| 出力本文の付与 | `--show-output`、依頼の stdout / stderr | `--show-output` のとき 10 行の後に空行 1 行、`--- stdout ---` 行、依頼に保存された stdout 本文、`--- stderr ---` 行、stderr 本文を付ける(data-visualization.md の `--show-output` 出力構造が正) | stdout 末尾 | tier-rapid-crosscheck |
 | run_id の解析 | `--run-id` の値 | 先頭 15 文字(ローカルタイムゾーンの `yyyymmddThhmmss`。タイムゾーン指示子なし)と末尾 8 文字(hex)の形式検証(`^[0-9]{8}T[0-9]{6}-{job_id}-[0-9a-f]{8}$`)。不一致は終了コード 2 | 検証結果 | tier-rapid-crosscheck |
 
 ## 状態遷移一覧
@@ -136,6 +138,7 @@ sequenceDiagram
 | REQ ID | SPEC ID | 対応 BDD Scenario |
 |--------|---------|-----------------|
 | REQ-005 | SPEC-005-05 | 比較 NG の依頼を参照する(SPEC-005-05) |
+| REQ-018 | SPEC-018-05 | 前の検証側が成功しないまま動いた検証側の結果を参照する(SPEC-018-05) |
 | REQ-011 | SPEC-011-02 | 比較 OK の依頼を参照する(SPEC-011-02) ※ 依頼レコードの stdout / stderr / exit_code を表示する |
 
 > 機械可読の正本は `spec-event.yaml` の `use_cases[].usdm`(本表と同内容)。「対応 BDD Scenario」列は本 UC の `Scenario:` 名(接尾の SPEC ID を含む完全名)を「 / 」で区切って列挙し、Scenario 名以外の補足は「※」以降に置く。区切りは人が読む用で、Scenario 名自体に「 / 」を含むものがあるため機械分割には使わず、機械照合は `spec-event.yaml` の `scenarios[]` を使う。
@@ -153,7 +156,7 @@ Feature: 速報比較結果を参照する
     And rapid_runs に run_id=20260830T113000-JOB001-3f9a1c2e, blue_status=SUCCEEDED, green_status=SUCCEEDED の行がある
     When 運用者が `rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e` を実行する
     Then 終了コードは 0 である
-    And stdout は固定 9 行で、`run_id=20260830T113000-JOB001-3f9a1c2e` / `job_id=JOB001` / `request_status=SUCCEEDED` / `blue_status=SUCCEEDED` / `green_status=SUCCEEDED` / `exit_code=0` / `worker_id=worker-01` / `requested_at=2026-08-30T11:46:00` / `completed_at=2026-08-30T11:47:01` の順である
+    And stdout は固定 10 行で、`run_id=20260830T113000-JOB001-3f9a1c2e` / `job_id=JOB001` / `request_status=SUCCEEDED` / `blue_status=SUCCEEDED` / `green_status=SUCCEEDED` / `exit_code=0` / `worker_id=worker-01` / `requested_at=2026-08-30T11:46:00` / `completed_at=2026-08-30T11:47:01` / `predecessors_failed=-` の順である
     And final_crosscheck_requests は参照されない
 
   Scenario: 比較 NG の依頼を参照する(SPEC-005-05)
@@ -168,7 +171,12 @@ Feature: 速報比較結果を参照する
     Given rapid_crosscheck_requests に run_id=20260830T113000-JOB001-3f9a1c2e, stdout="result=NG mismatch=12", stderr="rows differ" の行がある
     When 運用者が `rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e --show-output` を実行する
     Then 終了コードは 0 である
-    And stdout の 9 行の後に空行 1 行、`--- stdout ---` 行、`result=NG mismatch=12` 行、`--- stderr ---` 行、`rows differ` 行の順で出る(`_cross-cutting/ux-ui/data-visualization.md` の `--show-output` 出力構造が正)
+    And stdout の 10 行の後に空行 1 行、`--- stdout ---` 行、`result=NG mismatch=12` 行、`--- stderr ---` 行、`rows differ` 行の順で出る(`_cross-cutting/ux-ui/data-visualization.md` の `--show-output` 出力構造が正)
+
+  Scenario: 前の検証側が成功しないまま動いた検証側の結果を参照する(SPEC-018-05)
+    Given 前の検証側が失敗したまま動いた検証側の速報比較が終わっている
+    When 速報比較結果を参照する
+    Then 成功していなかった前の実行の run_id が出る
 ```
 
 ### 異常系

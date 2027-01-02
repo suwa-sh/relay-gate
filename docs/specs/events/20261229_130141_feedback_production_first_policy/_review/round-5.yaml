@@ -1,0 +1,37 @@
+round: 5
+reviewer: round-3 と同じ独立したレビュアーが、round-4 の直しだけを確かめた。この回の直しは、生成した本人が起動の形を実際に動かして確かめ、独立した読み直しは行っていない
+findings:
+- id: RV-201
+  severity: major
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:129
+  claim: The restart rule cannot be carried out and contradicts two other rules. prepare_form prints only yes/no and the runner looks only at that line, so an existing pid is never seen. Following the forms starts the job a second time. The runner IF idempotency and the UC also still say that a run with only started-at.txt is re-executed. The opposite rule (do not start, go to step 4) exists only in remote_record.steps; local_record has no restart rule.
+  evidence: 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:129 "前の記録(pid)が残っていれば、同じ run の再起動なので起動せず" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:131 "と一致する行があるかだけを見る" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:701 "started-at.txt だけがある場合は通常起動では上書き再実行" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md:62 "通常起動では上書きして再実行する" (experiment: with a job still running, prepare_form printed relay-gate-record=yes and launch_form then started the job again (2 starts, pid overwritten))'
+  suggested_fix: Let prepare_form print a third answer (for example relay-gate-record=exists when pid is present, tested before pid.tmp is created) and have the runner go to step 4 on it. Change the runner IF idempotency and the UC to the same rule for SSH, and state the local rule.
+- id: RV-202
+  severity: major
+  target: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md:233
+  claim: Two standard-runner scenarios require exactly one ssh call, but every SSH run now makes a separate prepare connection first. Only the clean-up ssh is excused, and only in the first scenario. A correct implementation fails both. The first stub also answers "done" to prepare_form, so the runner would take the no-record form, which the scenario does not say.
+  evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md:233 "ssh スタブは 1 回だけ呼ばれ、記録した起動引数は先頭から順に" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/実装スクリプトを実行して Runner Result を出力する/tier-facade.md:241 "ssh スタブは 1 回だけ呼ばれ、記録した起動引数の接続先は" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:129 "別の ssh で prepare_form を実行し"
+  suggested_fix: Count only the launch call (exclude the prepare and clean-up calls) in both scenarios, make the stub answer relay-gate-record=yes to prepare_form, and check the arguments of both connections.
+- id: RV-207
+  severity: minor
+  target: docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:288
+  claim: verification-not-started is now judged for roles without a slots.<role> section, but the mark rule still says marks of roles with no key are not read. Taken literally, the mark is ignored and the same alert is sent at every patrol (every 5 minutes).
+  evidence: 'docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:288 "execution-spec.json にキーが無い role。いずれも warn を出す対象)の印は読まない" / docs/specs/latest/_cross-cutting/api/cli-command-contract.yaml:280 "verification-not-started: <run_id>.<role>.verification-not-started。中身は NOTIFIED" / docs/specs/latest/実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する/tier-ops.md:106 "の節が無い role も対象にする"'
+  suggested_fix: Limit unjudged_targets to the <run_id>.<role> mark, and say that the marks in kind_marks are always read for the kinds that are judged.
+- id: RV-208
+  severity: minor
+  target: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md:109
+  claim: The spec.md of the saving UC still names RAPID_CROSSCHECK_MODE as the source of rapid_crosscheck_mode and never mentions RELAY_GATE_RECORD_CROSSCHECK_MODE. For the foreground runner that value is always off. The tier file and the contract are correct, so the two files of one UC disagree.
+  evidence: docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md:109 "環境変数 RAPID_CROSSCHECK_MODE / BLUE_IMPL / GREEN_IMPL | 下記スキーマ" / docs/specs/latest/実装切替業務/実装切替ジョブ実行フロー/execution-spec.json を確定保存する/spec.md:131 "(facade から環境変数で渡された値)。値が届かない・範囲外なら保存しない"
+  suggested_fix: Name RELAY_GATE_RECORD_CROSSCHECK_MODE with the RAPID_CROSSCHECK_MODE fallback in the calculation table and in the rapid_crosscheck_mode bullet.
+resolved:
+- id: RV-201
+  resolution: 'fixed: prepare_form が exists を返し、runner は起動せずに結果を確かめる。冪等性の記述と手元の記録もそろえた'
+- id: RV-202
+  resolution: 'fixed: 起動の接続だけを数え、確かめる接続の応答をスタブに加えた'
+- id: RV-207
+  resolution: 'fixed: kind_marks の印は常に読む'
+- id: RV-208
+  resolution: 'fixed: spec.md を直した'
+note: 下書きの途中でやめた案に触れている指摘 4 件は、最終版に当てはまらないため載せていない

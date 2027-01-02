@@ -1,0 +1,31 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-061"
+title: "SELinux が有効なサーバーと、NFS で成果物の置き場を共有する構成の前提を、契約に書く"
+status: "approved"
+generated_at: "2026-12-30T13:00:00Z"
+context: |
+  - spec-decision-052 の 6 は、SELinux の有効な環境でのマウントの扱いを未確認とし、仕様に記述を置かなかった。
+  - 複数のサーバーで成果物の置き場を共有したときの動きは、どこにも書いていなかった。
+  - 2026-12-30 に、AlmaLinux 9(SELinux Enforcing、rootless の Podman 5.8)と、NFS 4.2 でつないだ 2 台で確かめた。
+    - マウントする場所にコンテナ用のラベルが無いと、コンテナの中から設定を読めず、本番も終了コード 2 で終わる。ラベルを付けると動く。
+    - NFS 越しでも flock の排他は効く。既定のマウント設定では、別のサーバーが作ったファイルが 30 秒ほど見えず、別のサーバーからの中止が遅れて届く。lookupcache=positive を付けると、すぐに届く。
+  - 同じ日に、Docker 29.10.2(selinux-enabled を有効にした設定)でも、ラベルの扱いが同じであることを確かめた。
+  - 利用者決定(2026-12-30): 確かめた結果を仕様に戻す。
+decision: |
+  1. spec-decision-052 の 6 を置き換える。SELinux が有効なサーバーでコンテナを使うときは、設定、成果物、実行ログの置き場と CONTAINER_ARGS_FILE でマウントする場所に、コンテナから読み書きできるラベル(container_file_t)を付けることを前提とする。ラベルを付けるのは導入側で、relay-gate はラベルを付けず、マウントの引数にも足さない。
+  2. 成果物の置き場を複数のサーバーで共有してよい。共有したときは、検証側の順番、見回り、中止が、サーバーをまたいで働く。共有していなければ、別のサーバーの実行は待たない。
+  3. NFS で共有するときは、「無い」という結果をサーバーが覚えない設定(lookupcache=positive)でマウントすることを前提とする。relay-gate はマウントの設定を確かめない。
+  4. 要求(USDM)は足さない。動かす環境の前提であり、新しい機能ではないため。手順は利用者マニュアル(docs/guide/container-images.md、docs/guide/recovery.md)に置く。
+consequences:
+  positive:
+    - "SELinux と NFS の環境で、導入の前に要る設定が分かる"
+  negative:
+    - "ラベルやマウントの設定が抜けていても、relay-gate は起動時に知らせない。スモークテストで見つける"
+    - "NFS 以外の共有ファイルシステムでは確かめていない"
+alternatives_considered:
+  - name: "relay-gate がマウントの引数にラベルの指定(:z / :Z)を足す"
+    reason_rejected: "ホスト側のラベルを書き換える操作で、導入側の方針に踏み込むため。単純に保つ(2026-12-30 利用者決定)"
+  - name: "relay-gate が起動時にマウントの設定やラベルを確かめる"
+    reason_rejected: "確かめる処理と例外が増えるため。スモークテストで足りる"

@@ -7,7 +7,7 @@ x_cli_commands:
     tier: "tier-rapid-crosscheck"
     role: "defines"
     synopsis: "rapid-crosscheck-runner.sh blue-completed|green-completed --run-id <run_id> --job-id <job_id> --exit-code <n> [--verbose] [--help]"
-    invoked_by: "内部呼び出し(slot runner。RAPID_CROSSCHECK_MODE が off 以外のとき。送信先実体は feature flag の RAPID_CROSSCHECK_RUNNER)"
+    invoked_by: "内部呼び出し(background の slot runner と、foreground の分を受け持つ検証の受け持ち。RAPID_CROSSCHECK_MODE が off 以外のとき。送信先実体は feature flag の RAPID_CROSSCHECK_RUNNER)"
     args:
       - name: "subcommand"
         type: "enum"
@@ -64,7 +64,7 @@ async_events:
     channel: "slot-completed"
     direction: "publish"
     message: "SlotCompletedNotice"
-    summary: "slot runner(tier-facade)が exitcode.txt 公開後に $RAPID_CROSSCHECK_RUNNER <role>-completed を同期起動して完了結果(run_id, job_id, exit_code)を送る。RAPID_CROSSCHECK_MODE が off 以外(foreground / background)のとき publish し、off では publish しない。送信失敗は自動検知せず実行ログの WARN にのみ残す"
+    summary: "background の slot runner(tier-facade)が exitcode.txt 公開後に $RAPID_CROSSCHECK_RUNNER <role>-completed を起動し(COMPLETION_NOTICE_LIMIT_SEC で打ち切る)、foreground の分は検証の受け持ちが foreground の exitcode.txt を確かめてから同じ形で起動して、完了結果(run_id, job_id, exit_code)を送る。RAPID_CROSSCHECK_MODE が off 以外(foreground / background)のとき publish し、off では publish しない。送信失敗は送信時には自動検知せず実行ログの WARN に残し、見回りが比較の抜け(compare-missing)として知らせる"
   - name: "slot-completed"
     channel: "slot-completed"
     direction: "subscribe"

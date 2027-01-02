@@ -1,10 +1,13 @@
-// facade.sh を実プロセスとして起動する統合テストの補助(UC BDD と ATDD の step が共有する。step も hook も登録しない)。
+// 業務ジョブの入口 relay-gate.sh を実プロセスとして起動する統合テストの補助(UC BDD と ATDD の step が共有する。step も hook も登録しない)。
 // 対象: UC「slot 実行モードを選択して runner を起動する」(uc_id=09730858)と、facade.sh や標準の slot runner を起動するほかの UC の Scenario。
 // cucumber の読込対象のディレクトリ(features/uc/steps/)にあるが、@cucumber/cucumber を require しない。
 // features/atdd/steps/ からは相対パスの require で使う(複製しない)。
 //
 // I/O 境界は実体で検証する:
-//   - facade.sh(facade/bin/facade.sh)を実プロセスとして起動する
+//   - 業務ジョブの入口 relay-gate.sh(facade/bin/relay-gate.sh の複製と relay-gate.env)を実プロセスとして起動する。
+//     起動先はコンテナなし(LAUNCH_WITH=host)。relay-gate.sh が facade.sh(環境変数 RELAY_GATE_HOME のディレクトリ)を呼ぶ
+//   - 検証の受け持ち(facade.sh --only background)は本番と切り離して動くため、relay-gate.sh の終了後に、その終わり
+//     (background のテスト用 runner が動き続ける Scenario では、起動と管理 DB への登録)を待ってから判定に進む
 //   - runner は 2 種類を使い分ける:
 //       (a) Scenario の一時ディレクトリ(World の root)に置く実スクリプトのテスト用 runner。runner IF に従う自作の runner の代わりで、
 //           起動引数・環境変数・起動の順を記録し、Runner Result の 3 ファイルを書く。facade の起動のしかたを見る Scenario が使う
@@ -22,12 +25,16 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const pg = require('../../../../facade/features/steps/support/temp-postgres');
+const sshStub = require('../../../../facade/features/steps/support/ssh-stub');
+const verification = require('../../../../facade/features/steps/support/verification');
+const live = require('./live-run');
 
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const FACADE_HOME = path.join(REPO_ROOT, 'facade');
-const FACADE_SH = path.join(FACADE_HOME, 'bin', 'facade.sh');
+const FACADE_BIN = path.join(FACADE_HOME, 'bin');
+const FACADE_SH = path.join(FACADE_BIN, 'facade.sh');
 const CONN_REF = 'mgmt-db';
 const RUN_ID_PATTERN = /^[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}$/;
 const SPEC_RUNNER_DIR = '/opt/relay-gate/runners';
@@ -170,12 +177,9 @@ function assertNoInvocations(world) {
 }
 
 // ---- ssh のスタブ(実ホストへ接続しない) ----
-// スタブは呼び出しごとに「call」の行と起動引数(1 行 1 引数)を <root>/ssh-stub-calls に記録してから、種類ごとの動きをする。
-//   record … 何も出さず終了コード 0(既定)
-//   refuse … 接続拒否(ssh 自身の失敗の終了コード 255)
-//   remote … 接続先のホストの代わり。最後の引数(接続先のシェルへ渡す 1 つの文字列)を、接続先のシェルと同じく sh に解釈させて実行する。
-//            options.paths に挙げた仕様の例示の絶対パス(/var/app/work など)は、接続先のファイルシステムの代わりに World の root の下の
-//            同じ相対位置へ読み替える(ジョブマップ・execution-spec.json・実行ログには仕様の例示のパスがそのまま残る)
+// 種類(record / refuse / remote)と記録の形は facade/features/steps/support/ssh-stub.js(tier BDD と共有)。
+// remote の options.paths に挙げた仕様の例示の絶対パス(/var/app/work など)は、World の root の下の同じ相対位置へ読み替える
+// (ジョブマップ・execution-spec.json・実行ログには仕様の例示のパスがそのまま残る)
 function sshBinDir(world) {
   return path.join(world.root, 'ssh-stub-bin');
 }
@@ -185,18 +189,7 @@ function sshRecordFile(world) {
 }
 
 function installSsh(world, kind, options = {}) {
-  const bodies = {
-    record: ['exit 0'],
-    refuse: ['echo "ssh: connect to host ${4#*@} port 22: Connection refused" >&2', 'exit 255'],
-    remote: [
-      'cmd="${@: -1}"',
-      ...(options.paths || []).map((specPath) => `cmd="\${cmd//${specPath.replace(/\//g, '\\/')}/${world.sandbox(specPath)}}"`),
-      'exec sh -c "$cmd"',
-    ],
-  };
-  assert.ok(bodies[kind], `unknown ssh stub kind: ${kind}`);
-  const lines = ['#!/usr/bin/env bash', `{ echo call; printf 'arg=%s\\n' "$@"; } >>'${sshRecordFile(world)}'`, ...bodies[kind]];
-  writeExecutable(path.join(sshBinDir(world), 'ssh'), lines.join('\n') + '\n');
+  sshStub.install(sshBinDir(world), sshRecordFile(world), kind, { sandbox: (specPath) => world.sandbox(specPath), ...options });
 }
 
 // runner を起動する環境の PATH(先頭が ssh のスタブ)。スタブがまだ無ければ、記録だけするスタブを置く
@@ -207,23 +200,13 @@ function runnerPath(world) {
   return `${sshBinDir(world)}:${process.env.PATH}`;
 }
 
-// ssh のスタブの呼び出し(呼び出しごとの起動引数の配列)
+// ssh のスタブの、実装の起動の呼び出し(呼び出しごとの起動引数の配列)。記録の置き場の確認・片づけ・停止は数えない
 function sshCalls(world) {
-  const file = sshRecordFile(world);
-  const calls = [];
-  // 記録は行ごとに改行で終わる(最後の改行の後ろの空文字は行ではない)
-  for (const line of fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').slice(0, -1) : []) {
-    if (line === 'call') {
-      calls.push([]);
-    } else if (line.startsWith('arg=') && calls.length > 0) {
-      calls[calls.length - 1].push(line.slice('arg='.length));
-    } else if (calls.length > 0 && calls[calls.length - 1].length > 0) {
-      // 改行を含む引数の続き
-      const last = calls[calls.length - 1];
-      last[last.length - 1] += `\n${line}`;
-    }
-  }
-  return calls;
+  return allSshCalls(world).filter((args) => sshStub.purposeOf(args) === 'launch');
+}
+
+function allSshCalls(world) {
+  return sshStub.readCalls(sshRecordFile(world));
 }
 
 // ---- 標準の slot runner の配置 ----
@@ -318,13 +301,6 @@ function flushFlags(world) {
 }
 
 // ---- 管理 DB ----
-// parallel_runs の status の履歴を残す表とトリガ(テストの観測用。INSERT と UPDATE の順を DB の側で記録する)
-const STATUS_HISTORY_SQL =
-  'CREATE TABLE test_parallel_run_status_history (seq serial PRIMARY KEY, op text, run_id text, status text);' +
-  ' CREATE FUNCTION test_record_parallel_run_status() RETURNS trigger LANGUAGE plpgsql AS' +
-  " $$ BEGIN INSERT INTO test_parallel_run_status_history (op, run_id, status) VALUES (TG_OP, NEW.run_id, NEW.status); RETURN NEW; END $$;" +
-  ' CREATE TRIGGER test_parallel_run_status AFTER INSERT OR UPDATE ON parallel_runs FOR EACH ROW EXECUTE FUNCTION test_record_parallel_run_status();';
-
 // 一時 PostgreSQL に Scenario 用のデータベースを作り、参照名 mgmt-db を pg_service.conf で結び付け、rapid-crosscheck.env を置く
 // (既に Given が置いた rapid-crosscheck.env は書き換えない)
 function startManagementDb(world) {
@@ -332,7 +308,7 @@ function startManagementDb(world) {
     return;
   }
   world.db = pg.createDatabase();
-  pg.query(world.db, STATUS_HISTORY_SQL);
+  verification.installStatusHistory(world.db);
   world.pgServiceFile = path.join(world.root, 'pg_service.conf');
   pg.writeServiceFile(world.pgServiceFile, CONN_REF, world.db);
   const rapidEnv = path.join(world.configDir, 'rapid-crosscheck.env');
@@ -365,7 +341,7 @@ function installPsqlWrapper(world) {
     'sql="$(cat)"',
     `{ printf "args:"; printf " %s" "$@"; printf "\\n"; printf "%s\\n" "$sql"; env | grep "^PG" || true; printf -- "---\\n"; } >>'${world.psqlLog}'`,
   ];
-  if (world.db) {
+  if (world.db || world.silentDb) {
     lines.push(`exec '${realPsql}' "$@" <<<"$sql"`);
   } else {
     lines.push('exit 0');
@@ -373,13 +349,33 @@ function installPsqlWrapper(world) {
   writeExecutable(path.join(world.fhFakeBin, 'psql'), lines.join('\n') + '\n');
 }
 
+// parallel_runs の run_id の行が STARTED から RUNNING になったこと。foreground が終わると続けて COMPLETED に進むため、状態の履歴で見る
+function assertBecameRunning(world) {
+  assert.deepEqual(dbRows(world, 'SELECT run_id FROM parallel_runs'), [runDir(world) && world.runId]);
+  assert.deepEqual(verification.statusHistory(world.db, world.runId).slice(0, 2), ['STARTED', 'RUNNING']);
+}
+
 function psqlCalled(world) {
   return fs.existsSync(world.psqlLog);
 }
 
-// ---- facade.sh の起動 ----
-// options: cwd(作業ディレクトリ)、facadeSh(起動する facade.sh。既定はリポジトリの facade/bin/facade.sh)
-function facadeEnv(world, cwd) {
+// ---- relay-gate.sh の起動 ----
+// options: cwd(作業ディレクトリ)、home(facade.sh のあるディレクトリ。既定はリポジトリの facade/bin)
+
+// 起動スクリプトの複製と relay-gate.env を一時ディレクトリに置く(既に置いてある relay-gate.env は書き換えない)
+function deployLauncher(world) {
+  const dir = path.join(world.root, 'launcher');
+  const launcher = path.join(dir, 'relay-gate.sh');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(path.join(FACADE_HOME, 'bin', 'relay-gate.sh'), launcher);
+  const envFile = path.join(dir, 'relay-gate.env');
+  if (!fs.existsSync(envFile)) {
+    fs.writeFileSync(envFile, 'LAUNCH_WITH=host\nVERIFICATION=on\n');
+  }
+  return launcher;
+}
+
+function launchEnv(world, cwd = world.root, home = FACADE_BIN) {
   flushFlags(world);
   installPsqlWrapper(world);
   world.artifactRoot = path.join(world.root, 'artifacts');
@@ -394,32 +390,37 @@ function facadeEnv(world, cwd) {
     // 先頭から: psql の記録用ラッパー、ssh のスタブ(実ホストへ接続しない)
     PATH: `${world.fhFakeBin}:${runnerPath(world)}`,
   };
-  delete env.RELAY_GATE_HOME;
+  env.RELAY_GATE_HOME = home;
   if (world.pgServiceFile) {
     env.PGSERVICEFILE = world.pgServiceFile;
   }
   return env;
 }
 
-// facade.sh を起動して、終了を待たずに返す(実行中の様子を確かめる Scenario 用)。
-// world.fhFacade = { child, exited(終了コードで解決する Promise) }。終わっていなければ cleanup が止める
-function startFacade(world, args) {
-  const cwd = world.root;
-  const child = spawn(FACADE_SH, args, { cwd, env: facadeEnv(world, cwd), stdio: 'ignore' });
-  const exited = new Promise((resolve, reject) => {
-    child.on('error', reject);
-    child.on('exit', (code) => resolve(code));
-  });
-  world.fhFacade = { child, exited };
-  return world.fhFacade;
+// relay-gate.sh を起動して、終了を待たずに返す(実行中の様子を確かめる Scenario 用)。
+// 戻り値: { child, done(終わったときの { status, stdout, stderr } で解決する Promise) }。終わっていなければ cleanup が止める
+function startRelayGate(world, args) {
+  return live.start(world, deployLauncher(world), args, launchEnv(world));
 }
 
-function runFacade(world, args, options = {}) {
+// 動き続けるテスト用 runner(hold)を background に起動し、管理 DB の登録まで済んだか(検証の受け持ちはその終わりを待つため、終了までは待てない)
+function heldRunnerIsStarted(world) {
+  const held = Object.keys(world.fhRunners || {}).filter((file) => fs.existsSync(`${file}.pid`) && fs.existsSync(`${file}.ready`));
+  return (
+    held.some((file) => executionLog(world).includes(`pid=${fs.readFileSync(`${file}.self`, 'utf8').trim()}`)) &&
+    registrationIsDone(world)
+  );
+}
+
+// 管理 DB を使わないか、検証の受け持ちが管理 DB を閉じ終えたか
+function registrationIsDone(world) {
+  return !world.db || world.dbStopped || verification.statusHistory(world.db, world.runId).includes('COMPLETED');
+}
+
+function runRelayGate(world, args, options = {}) {
   const cwd = options.cwd || world.root;
-  const env = facadeEnv(world, cwd);
-  // 標準出力・標準エラーは生のバイト列で受け取る(中継の内容をバイト単位で比べる Scenario のため。world.resultRaw)。
-  // world.result の stdout / stderr は、これまでどおり UTF-8 の文字列
-  const proc = spawnSync(options.facadeSh || FACADE_SH, args, { cwd, env, timeout: FACADE_SPAWN_TIMEOUT_MS });
+  const env = launchEnv(world, cwd, options.home);
+  const proc = spawnSync(options.facade || deployLauncher(world), args, { cwd, env, timeout: FACADE_SPAWN_TIMEOUT_MS });
   world.facadeEndedAtMs = Date.now();
   assert.equal(proc.error, undefined, `spawn failed: ${proc.error}`);
   world.resultRaw = { stdout: proc.stdout, stderr: proc.stderr };
@@ -435,6 +436,8 @@ function runFacade(world, args, options = {}) {
       const dir = path.join(runRoot, world.runId, slot);
       world.filesAtFacadeExit[slot] = fs.existsSync(dir) ? fs.readdirSync(dir) : null;
     }
+    // options.backgroundHeld: background の実装がテストの合図まで動き続ける(終わりまでは待てない)
+    verification.waitVerification(world.artifactRoot, world.runId, () => heldRunnerIsStarted(world) || (options.backgroundHeld === true && registrationIsDone(world)));
   }
 }
 
@@ -445,7 +448,7 @@ function runDir(world) {
 
 function dump(world) {
   if (!world.result) {
-    return '(facade.sh not started)';
+    return '(relay-gate.sh not started)';
   }
   return `--- status ${world.result.status}\n--- stdout ---\n${world.unsandbox(world.result.stdout)}\n--- stderr ---\n${world.unsandbox(world.result.stderr)}`;
 }
@@ -485,7 +488,7 @@ function slotStartedIndex(world, slot, mode) {
   return executionLog(world).split('\n').findIndex((l) => l.includes(`slot started slot=${slot} mode=${mode} pid=${pid}`));
 }
 
-// background → foreground の順に起動されたこと(実行ログの行の順)
+// first → second の順に起動されたこと(実行ログの行の順)
 function assertStartedInOrder(world, first, second) {
   const a = slotStartedIndex(world, first.slot, first.mode);
   const b = slotStartedIndex(world, second.slot, second.mode);
@@ -510,9 +513,7 @@ function assertWaitedOnly(world, foreground, background) {
 // ---- 後始末 ----
 // 長く動くテスト用 runner(hold)が記録した PID を止める(プロセスを残さない)
 function cleanup(world) {
-  if (world.fhFacade && world.fhFacade.child.exitCode === null && world.fhFacade.child.signalCode === null) {
-    world.fhFacade.child.kill('SIGKILL');
-  }
+  live.cleanup(world);
   for (const file of Object.keys(world.fhRunners || {})) {
     for (const record of [`${file}.pid`]) {
       if (!fs.existsSync(record)) {
@@ -561,13 +562,19 @@ module.exports = {
   stopManagementDb,
   dbRows,
   psqlCalled,
+  sshBinDir,
   installSsh,
   runnerPath,
   sshCalls,
+  allSshCalls,
+  sshRecordFile,
   deployStandardRunner,
   waitStandardRunner,
-  startFacade,
-  runFacade,
+  deployLauncher,
+  launchEnv,
+  startRelayGate,
+  runRelayGate,
+  assertBecameRunning,
   runDir,
   dump,
   stderrLines,

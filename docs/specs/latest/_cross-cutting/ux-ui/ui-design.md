@@ -28,7 +28,7 @@
 
 - 対話プロンプト(abort-*)は stderr に出す(stdout をパイプしても混ざらない)
 - 進捗表示は行わない(非 TTY 起動が主経路。NFR B.2.1.1 の 10 秒以内の応答を目指す CLI が対象。設定ファイルの検査の 10 秒以内は性能の目標値で、目標を超えても出力と終了コードは変わらない。CLI 契約 `config_input_rules.performance_target`)
-- 運用者への通知は CLI の出力(終了コードと標準エラー)だけで行い、ジョブスケジューラの既存のジョブ監視・障害通知で届ける。relay-gate は CLI の出力以外の通知送信手段を持たない
+- 運用者への通知は CLI の出力(終了コードと標準エラー)と異常の一覧(`list-anomalies.sh`)で行い、ジョブスケジューラの既存のジョブ監視・障害通知で届ける。任意の通知コマンドを 1 つ起動できる。relay-gate は通知送信手段を持たない
 
 ## 終了コード規約
 
@@ -38,8 +38,8 @@ _inference.md 採用値 #2(共通 4 分類)。
 |-------|------|------|
 | 0 | 成功 | 処理が完了した。参照系は対象が見つかり出力できた |
 | 2 | 入力・引数・設定検証エラー | 引数不足・不正な値・未知のオプション、feature flag / ジョブマップ / 比較ツール起動コマンド設定の検証 NG(foreground × foreground、必須キー欠落、enum 外の値、runner 実体なし・実行不可、CSV クォート不正、`fixed_params` の JSON 配列不正、host / user の片方だけ空、比較ツール起動コマンドが絶対パスでない・実行不可・速報の `{job_id}` 欠落 等)、非対話で `--yes` なし、環境変数の未設定、読んだ設定ファイルの入力の守備範囲の違反(NUL / UTF-8 / BOM / CR、env の invalid line・同じキーの重複を含む。設定ファイルを読む全コマンドに共通で、各コマンドの終了コードの条件に列挙が無くても 2。runner IF は exitcode.txt=2。契約 `conventions.exit_codes` / `config_input_rules`) |
-| 3 | 業務エラー | 事前検証 NG(rerun: 元の mode が foreground / off、元の実行が RUNNING(`exitcode.txt` も `aborted.txt` も無い)、role 未対応)、中止不可(abort: 対象が background かつ RUNNING でない / 速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれでもない(終端状態)/ 確報比較依頼が RUNNING でない)、停止確認 `no`、参照系で対象 run_id が存在しない、hang-detector が新たに知らせる異常がハング疑いだけ(警告終了)、RAPID_CROSSCHECK_MODE=off で管理 DB を使わない構成での速報系・参照系の拒否(`abort-rapid-crosscheck.sh` / `rapid-crosscheck-result.sh` / `run-lineage.sh` / `hang-detect-trend.sh`。`abort-blue.sh` / `abort-green.sh` は off でも `aborted.txt` で中止が成立するため該当しない) |
-| 6 | 実行エラー | SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(`facade.sh`。exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)、内部エラー(想定外の例外)。hang-detector が background 実行エラー・速報クロスチェック異常を新たに知らせた場合も 6 |
+| 3 | 業務エラー | 事前検証 NG(rerun: 元の mode が foreground / off、元の実行が RUNNING(`exitcode.txt` も `aborted.txt` も無い)、role 未対応)、中止不可(abort: 対象が RUNNING でない / 速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれでもない(終端状態)/ 確報比較依頼が RUNNING でない)、停止確認 `no`、参照系で対象 run_id が存在しない、hang-detector が新たに知らせる異常が検証側だけで、設定で警告終了を選んだとき、RAPID_CROSSCHECK_MODE=off で管理 DB を使わない構成での速報系・参照系の拒否(`abort-rapid-crosscheck.sh` / `rapid-crosscheck-result.sh` / `run-lineage.sh` / `hang-detect-trend.sh`。`abort-blue.sh` / `abort-green.sh` は off でも `aborted.txt` で中止が成立するため該当しない) |
+| 6 | 実行エラー | SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)、内部エラー(想定外の例外)。hang-detector が background 実行エラー・速報クロスチェック異常を新たに知らせた場合も 6 |
 
 - `1` は使わない(`set -euo pipefail` による予期しない終了を `1` として区別できるようにするため。`1` を観測したら内部バグとして扱う)
 - 中継系(`facade.sh` foreground / `final-crosscheck-runner.sh`)は保存済み exitcode を**そのまま**返す(上表を適用しない)。`facade.sh` は、foreground の Runner Result がそろわず中継できないときは上表の `6` を返す
@@ -51,12 +51,13 @@ _inference.md 採用値 #2(共通 4 分類)。
 | 比較ツールの終了コード | 意味 | 依頼状態 | 確報 runner がジョブスケジューラへ返す終了コード | 速報での扱い |
 |---|---|---|---|---|
 | `0` | 比較 OK | SUCCEEDED | `0`(無加工中継) | 通知なし |
-| `3` | 比較 NG(警告終了) | FAILED | `3`(無加工中継) | hang-detector が `kind=rapid-crosscheck-error` の alert 行を出し終了コード 6 |
+| `3` | 比較 NG(警告終了) | FAILED | `3`(無加工中継) | hang-detector が `kind=rapid-crosscheck-error` の alert 行(warning)を出し、異常の一覧に残す |
 | `6` | 実行エラー(エラー終了) | FAILED | `6`(無加工中継) | 同上 |
 | その他の非 0 | 比較ツール実装の契約に従う | FAILED | その値(無加工中継) | 同上 |
 
 - 速報・確報とも比較ツールの終了コード(0 / 3 / 6 / その他)と stdout / stderr は依頼レコード(`rapid_crosscheck_requests` / `final_crosscheck_requests`)の列に保存する。別レコードや成果物ファイルは作らない
 
+- foreground が relay-gate の都合で終わるときは、結果不明・停止未確認・実行中・中断のどれでも 6 を使い、新しい値は増やさない(2026-12-29 利用者決定)。どの状態かと再実行してよいかは終了コードでは分からず、業務処理が返した 6 とも重なるため、標準エラーの最後の 1 行(契約 `shared_rules.operator_status_line`)を正とする
 - relay-gate の 4 分類(0 / 2 / 3 / 6)は比較ツール契約(0 / 3 / 6)と値の意味を揃えている(3 = 業務上の NG、6 = 実行失敗)。運用者は同じ読み方で判断できる
 - 比較ツールを差し替えた場合、終了コードの値と意味はその実装の契約に従う(方針資料)。relay-gate は値を変換しない
 
@@ -95,9 +96,10 @@ exit_code=3
 worker_id=worker-01
 requested_at=2026-08-30T11:45:10
 completed_at=2026-08-30T11:47:02
+predecessors_failed=-
 ```
 
-(固定順 9 行のみ。速報比較の結果は依頼レコードの `exit_code` と、`--show-output` 指定時に末尾へ出す比較ツールの stdout / stderr 本文で読む。別レコードの一覧は出さない)
+(固定順 10 行のみ。速報比較の結果は依頼レコードの `exit_code` と、`--show-output` 指定時に末尾へ出す比較ツールの stdout / stderr 本文で読む。別レコードの一覧は出さない)
 
 ```text
 $ rapid-crosscheck-result.sh --run-id 20260830T113000-JOB001-3f9a1c2e --show-output
@@ -127,7 +129,7 @@ status=RUNNING
 pid=12345
 started_at=2026-08-30T11:30:05
 artifact_dir: /var/relay-gate/facade/20260830T113000-JOB001-3f9a1c2e/green
-対象ジョブのプロセスは強制終了してありますか？ [yes/no]: yes
+対象ジョブを停止しますか？ [yes/no]: yes
 status=ABORTED
 aborted_at=2026-08-30T12:40:00
 ```
@@ -182,14 +184,14 @@ $ echo $?
 
 - **エラー**: stderr に `error: {原因}` を 1 行。原因は具体値(run_id / job_id / slot / role / 状態名 / ファイルパス / 設定キー)を `key=value` で末尾に含める。続けて `hint: {対処}` を 1 行(対処が明確な場合のみ)。エラーは 1 回だけ出す(arch CLR-001。多重ログ禁止)。例外は次の 3 つ(契約 `conventions.output_format.stderr`)
   - 設定ファイルの入力の守備範囲の違反は全コマンド共通で、該当行ごとに 1 行を出す(バイト・改行の違反は 1 行 1 種類 1 行、duplicate key は重複したキーごとに 1 行)。報告の順は契約 `config_input_rules.byte_checks`(バイト・改行。CSV・env 共通)と `config_input_rules.env_files`(env の検査の段)に従う(下記「設定ファイルの入力の守備範囲の定型文」)
-  - `hang-detector.sh` は対象ごとの失敗、つまり保存失敗(`error: monitor record save failed ...` / `error: notified mark save failed ...`)と通知済みの印の不正(`error: notified mark invalid ...`)を、1 対象 1 行で複数出してよい(下記「ハング検知の通知出力」)
+  - `hang-detector.sh` は対象ごとの失敗、つまり保存失敗(`warn: monitor record save failed ...` / `error: notified mark save failed ...`)と通知済みの印の不正(`error: notified mark invalid ...`)を、1 対象 1 行で複数出してよい(下記「ハング検知の通知出力」)
   - `housekeep.sh` は単位ごと・エントリごとの失敗を 1 件 1 行で出す(下記「ハウスキープの出力」)
 - **成果物の場所**: `facade.sh` は、foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない。終了コード 6)とき、`error: foreground runner result incomplete run_id=... role=...` の次の行に、`hint:` ではなく `artifact_dir: <path>` を 1 行出す(合わせて 2 行)。調べる場所を運用者へ伝える行で、error 行は 1 回だけのまま変わらない(契約 `commands` の `facade.sh` の `stderr`)
 - **警告**: `warn: {内容} key=value...`。処理は継続する
 - **情報**: `info: {内容} key=value...`。既定では出さず、`--verbose` 指定時のみ出す。例外として速報結果参照の `info: rapid result is for investigation only; use final crosscheck for release decision` は常に出す
 - **文法**: 英語、小文字始まり、句点なし、現在形。動詞は `not found` / `is not` / `failed` / `required` / `rejected` を優先し語彙を絞る
 - **必須オプション欠落の定型文**(全コマンド共通): `error: option required option=--xxx`(`key=value` 規約に従う。`missing option` は使わない)。終了コード 2
-- **管理 DB 障害の定型文**(速報・確報・監視・運用系で共通): 接続失敗は `error: management db connection failed ... conn_ref=...`、SELECT 失敗は `error: management db query failed ...`、INSERT / UPDATE 失敗は `error: management db insert failed table=... ...` / `error: management db update failed ...`(いずれも終了コード 6。「unavailable」系の旧文言は使わない)。管理 DB を使わない構成での拒否は終了コード 3 で、速報系は `error: management db is not configured (RAPID_CROSSCHECK_MODE=off) ...`、確報系(abort-final-crosscheck.sh)は `error: management db is not configured run_id=...`(final-crosscheck.env / FINAL_DB_CONN_REF の有無だけで判定。off 付記なし)(例外 2 つ: `rapid-crosscheck-result.sh` は `error: rapid crosscheck is off; no management db to query mode=off`、`rapid-crosscheck-worker.sh` は `error: management db is not configured mode=off`)。`abort-blue.sh` / `abort-green.sh` は off で拒否しない(`aborted.txt` を正本として中止が成立する。上記「出力例」)。管理 DB は relay-gate 内部のデータストア(ジョブキュー兼管理 DB)であり、外部システムではない
+- **管理 DB 障害の定型文**(速報・確報・監視・運用系で共通): 接続失敗は `error: management db connection failed ... conn_ref=...`、SELECT 失敗は `error: management db query failed ...`、INSERT / UPDATE 失敗は `error: management db insert failed table=... ...` / `error: management db update failed ...`(コマンドの目的が管理 DB の操作であるものは終了コード 6。facade.sh と hang-detector.sh では、本番やファイルによる見回りを止めないため、終了コードに反映せず実行ログに残す。「unavailable」系の旧文言は使わない)。管理 DB を使わない構成での拒否は終了コード 3 で、速報系は `error: management db is not configured (RAPID_CROSSCHECK_MODE=off) ...`、確報系(abort-final-crosscheck.sh)は `error: management db is not configured run_id=...`(final-crosscheck.env / FINAL_DB_CONN_REF の有無だけで判定。off 付記なし)(例外 2 つ: `rapid-crosscheck-result.sh` は `error: rapid crosscheck is off; no management db to query mode=off`、`rapid-crosscheck-worker.sh` は `error: management db is not configured mode=off`)。`abort-blue.sh` / `abort-green.sh` は off で拒否しない(`aborted.txt` を正本として中止が成立する。上記「出力例」)。管理 DB は relay-gate 内部のデータストア(ジョブキュー兼管理 DB)であり、外部システムではない
 - **設定ファイル不在・必須キー欠落の定型文**(全コマンド共通): `error: config file not found path: ...` / `error: option required option=<KEY> path: ...`(終了コード 2。runner IF は exitcode.txt=2)。読めないときは `error: config file is not readable path: ...`(2)
 - **正の整数のキーの値違反の定型文**(hang-detector.env / housekeep.env / rapid-crosscheck.env / final-crosscheck.env の整数キー共通): `error: invalid value key=<KEY> value=... path: ...`。続けて `hint: use a positive integer` を 1 行出す(終了コード 2)。feature flag の enum 外の値(下記)は `path:` を付けない別の形で、混同しない
 - **feature flag 検証の定型文**(`validate-config.sh --feature-flag` / `facade.sh` 共通。`cli-command-contract.yaml` `config_files.feature-flag.env.error_messages` と同文。`background-rerun.sh` は自分が読むキーの必須キー欠落・空と `RAPID_CROSSCHECK_MODE` の enum 外だけを同じ文言で出す。下の「読み手ごとの出し方」):
@@ -222,10 +224,11 @@ $ echo $?
   - 未知列(`impl_version` を含む): `warn: unknown column column=<name> path: ...`
   - `value=` / `column=` に出す任意入力は上記「制御文字の表記」で置き換える
   - いずれのエラーも終了コード 2(runner IF は exitcode.txt=2)
-- **完了通知失敗の実行ログ**(条件「完了通知失敗の扱い」): slot runner は `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=...` を実行ログに残し、Runner Result と終了コードは実装スクリプトの exitcode のまま。自動検知はしない。復旧は運用者が `RAPID_CROSSCHECK_RUNNER` を同一引数で再実行する(冪等・先勝ち)
+- **完了通知失敗の実行ログ**(条件「完了通知失敗の扱い」): slot runner は `WARN completion notice failed run_id=... role=... runner=<RAPID_CROSSCHECK_RUNNER> exit_code=...` を実行ログに残し、Runner Result と終了コードは実装スクリプトの exitcode のまま。送信時には自動検知せず、見回りが比較の抜けとして知らせる。復旧は運用者が `RAPID_CROSSCHECK_RUNNER` を同一引数で再実行する(冪等・先勝ち)
 - **多言語**: メッセージ・キー・ログは英語(arch CTR-005)。日本語は運用者向け対話プロンプトのみ
 - **対話プロンプト**(abort-* 共通、stderr へ出力、改行せず入力待ち):
-  - `対象ジョブのプロセスは強制終了してありますか？ [yes/no]: `
+  - slot の中止: `対象ジョブを停止しますか？ [yes/no]: `
+- 停止未確認の slot への再実行と、比較依頼の中止: `対象ジョブのプロセスは強制終了してありますか？ [yes/no]: `
   - `yes`(小文字完全一致)のみ肯定。`y` / `YES` / 空 Enter は `no` 扱い(意図的な壁)
   - `no` または `yes` 以外: stdout に `status={現在状態}`(変更なし)、stderr に `info: aborted by operator; status not changed`、終了コード 3
   - 非 TTY(stdin がパイプ / リダイレクト)で `--yes` なし: `error: interactive confirmation required (use --yes for non-interactive)`、終了コード 2
@@ -261,16 +264,17 @@ $ echo $?
 
 ## ハング検知の通知出力
 
-ハング検知は、その回の見回りで新たに見つけた background 異常を、`hang-detector.sh` 自身の終了コードと標準エラーの alert 行で知らせる。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く。relay-gate は CLI の出力以外の通知送信手段を持たない(RDRA 条件「CLI による提示」「通知レベルの判定」)。書式の正本は `cli-command-contract.yaml` の `shared_rules.hang_alert`。
+ハング検知は、その回の見回りで新たに見つけた異常を、`hang-detector.sh` 自身の終了コードと標準エラーの alert 行で知らせ、異常の一覧に残す。本番に関わる異常は、ジョブスケジューラの既存のジョブ監視・障害通知で運用者へ届く。任意の通知コマンドを 1 つ起動できるが、通知送信手段は持たない(RDRA 条件「CLI による提示」「通知レベルの判定」)。書式の正本は `cli-command-contract.yaml` の `shared_rules.hang_alert`。
 
 ```mermaid
 flowchart LR
   J[hang-detector.sh<br/>5 分ごとの定期ジョブ] -->|新たな異常なし| E0[終了コード 0]
-  J -->|ハング疑いだけ| E3[終了コード 3<br/>警告終了]
-  J -->|実行エラー・比較異常あり<br/>または自身の実行エラー| E6[終了コード 6<br/>失敗]
+  J -->|検証側の異常だけ| E3[終了コード 0<br/>設定で 3 も選べる]
+  J -->|本番に関わる異常あり<br/>または自身の実行エラー| E6[終了コード 6<br/>失敗]
   J -->|1 件 1 行| ST[標準エラーの alert 行]
-  E3 --> S[ジョブスケジューラの<br/>ジョブ監視・障害通知]
-  E6 --> S
+  E3 --> L[異常の一覧<br/>list-anomalies.sh]
+  L --> O
+  E6 --> S[ジョブスケジューラの<br/>ジョブ監視・障害通知]
   S --> O[運用者]
   ST --> O
 ```
@@ -279,12 +283,12 @@ flowchart LR
 
 | 終了コード | ジョブステータス | 条件 |
 |---|---|---|
-| `0` | 正常終了 | 新たに知らせる異常が無い(通知済みの異常だけが残っている場合も 0) |
-| `3` | 警告終了 | 新たに知らせる異常がハング疑い(`level=warning`)だけ。確報の比較 NG=3 と同じ読み方 |
-| `6` | 失敗 | background 実行エラー・速報クロスチェック異常(`level=error`)を新たに 1 件以上知らせた、または hang-detector 自身の実行エラー(管理 DB に接続・SELECT できない、印の置き場を読めない、成果物ルート読み取り失敗、監視記録・通知済みの印の保存失敗、通知済みの印の不正) |
+| `0` | 正常終了 | 新たに知らせる異常が無い(通知済みの異常だけが残っている場合も 0)、または検証側の異常(`level=warning`)だけ(既定) |
+| `3` | 警告終了 | 新たに知らせる異常が検証側(`level=warning`)だけで、`BACKGROUND_ALERT_EXIT_CODE=3`。確報の比較 NG=3 と同じ読み方 |
+| `6` | 失敗 | 本番に関わる異常(`level=error`)を新たに 1 件以上知らせた、または hang-detector 自身の実行エラー(印の置き場を読めない、成果物ルート読み取り失敗、通知済みの印の保存失敗、通知済みの印の不正) |
 | `2` | 失敗 | 走査前の入力・設定エラー(何も走査しない) |
 
-- 同じ回にハング疑いとエラーの両方を見つけたら `6`(優先順位 6 > 3 > 0)
+- 同じ回に検証側の異常と本番に関わる異常の両方を見つけたら `6`(優先順位 6 > 3 > 0)
 
 ### alert 行
 
@@ -293,24 +297,34 @@ flowchart LR
 - `error:` / `warn:` / `info:` とは別の接頭辞 `alert:` を使う(出力チャネルの「stderr」の例外)。値は `key=value` 形式で、制御文字の表記の規則を適用する
 - 例:
   - `alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=75`
-  - `alert: level=error kind=rapid-crosscheck-error run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck job_id=JOB001 elapsed_minutes=12`
+  - `alert: level=warning kind=rapid-crosscheck-error run_id=20260830T113000-JOB001-3f9a1c2e role=rapid-crosscheck job_id=JOB001 elapsed_minutes=12`
 
 | 通知種別 `kind` | `level` | 運用者の推奨対処(UC「ハング検知ジョブの異常終了を確認する」) |
 |---|---|---|
-| `hang-suspected` | warning | 実行ホストのプロセスを確認する。正常に動いていれば静観する。ハングしていればプロセスを停止してから `abort-{role}.sh --run-id {run_id}` を実行する |
-| `background-exec-error` | error | `facade/{run_id}/{role}/stderr.log` を確認し、原因を取り除いてから background リラン専用ジョブ(`background-rerun.sh --source-run-id {run_id} --role {role}`)を実行する |
-| `rapid-crosscheck-error` | error | `rapid-crosscheck-result.sh --run-id {run_id}` で比較結果を確認する。この結果は調査用で、ジョブスケジューラへの応答には影響しない |
+| `hang-suspected` | warning | `list-anomalies.sh` の process で、まだ動いているかを確かめる(unknown なら実行ホストで見る)。正常に動いていれば静観する。ハングしていれば `abort-{role}.sh --run-id {run_id}` を実行する(停止も行う) |
+| `background-exec-error` | warning | `facade/{run_id}/{role}/stderr.log` を確認し、原因を取り除いてから background リラン専用ジョブ(`background-rerun.sh --source-run-id {run_id} --role {role}`)を実行する |
+| `rapid-crosscheck-error` | warning | `rapid-crosscheck-result.sh --run-id {run_id}` で比較結果を確認する。この結果は調査用で、ジョブスケジューラへの応答には影響しない |
+
+本番に関わる異常と、検証側の残りの異常:
+
+| 通知種別 `kind` | `level` | 運用者の推奨対処 |
+|---|---|---|
+| `receiver-lost` | error | 成果物で業務ジョブの結果を確かめ、後続のジョブを進めるか判断する。実装は止められていない |
+| `run-vanished` / `result-unknown` | error | `list-anomalies.sh` の process と exit_code を見る。running なら終わるのを待つ。exit_code が 0 なら成功しているので、再実行せずに後続へ進める。0 以外なら失敗しているので、原因を除いて再実行する。unknown なら、実装の実行先で処理が終わったかと結果を確かめてから、再実行するかを決める |
+| `stop-unconfirmed` | error | 実行先で処理が止まったことを確かめ、`abort-{role}.sh` を再実行して中止を記録する |
+| `compare-missing` / `verification-not-started` | warning | 検証の受け持ちの実行ログを確かめる。必要なら background 側をリランする |
+| `management-db-unavailable` | warning | 管理 DB を回復させる。本番の結果には影響しない |
 
 ### 再通知しない規則
 
 - 通知済みの異常は次回以降の見回りで再び知らせない。判定は監視状態の遷移規則を使う(判定結果に対応する監視状態が現在の通知済み状態と同じ、または現在の通知済み状態が終端なら出さない)。ハング疑いを知らせたあとで実行エラー・比較異常へ変わった場合は、別の種別として 1 回だけ知らせる
-- 現在の通知済み状態は、管理 DB を使う設定(RAPID_CROSSCHECK_MODE が off 以外)では監視記録の `monitor_status`、RAPID_CROSSCHECK_MODE=off では成果物ルート配下の通知済みの印(`$RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/<run_id>.<role>`。内容は通知済み状態の英字コード 1 行)
-- alert 行を出したあとで監視記録または印の保存に失敗した場合は、終了コード 6 で終え、その異常を次回も知らせる(知らせ漏れより重複を選ぶ)
-- 管理 DB を使う設定で管理 DB に接続・SELECT できない回は、現在の通知済み状態を読めないため alert 行を出さない。`error: management db connection failed conn_ref=...`(SELECT の失敗は `error: management db query failed ...`)の 1 行だけを出して終了コード 6 で終え、成果物の走査もしない。異常は通知済みにならないので、管理 DB に接続できた最初の回に通常の規則で一度だけ知らせる(契約 `shared_rules.hang_alert.db_unavailable`)
-- RAPID_CROSSCHECK_MODE=off で、窓内の対象の通知済みの印の内容が規定の値(英字コード 1 つ + LF)でない、または読めない場合は、対象ごとに `error: notified mark invalid run_id=... role=... path: ...` を 1 行出し、その対象を印が無いもの(監視中)として判定する。alert 行を出した対象と、判定が正常終了・中止済みの対象は印を規定の手順で書き直す。終了コードは 6 で、他の対象の判定は続ける(契約 `shared_rules.hang_alert.notified_mark.invalid`)
+- 現在の通知済み状態は、RAPID_CROSSCHECK_MODE によらず成果物ルート配下の通知済みの印(`$RELAY_GATE_ARTIFACT_ROOT/hang-detector-notified/<run_id>.<role>`。内容は通知済み状態の英字コード 1 行)
+- alert 行を出したあとで印の保存に失敗した場合は、終了コード 6 で終え、その異常を次回も知らせる(知らせ漏れより重複を選ぶ)
+- 管理 DB を使う設定で管理 DB に接続・SELECT できない回は、`kind=management-db-unavailable` の alert 行を障害ごとに 1 回だけ出し、ファイルで分かる異常の判定を続ける。通知済みかどうかは印で判定するため、同じ異常を繰り返し知らせない(契約 `shared_rules.hang_alert.db_unavailable`)
+- 窓内の対象の通知済みの印の内容が規定の値(英字コード 1 つ + LF)でない、または読めない場合は、対象ごとに `error: notified mark invalid run_id=... role=... path: ...` を 1 行出し、その対象を印が無いもの(監視中)として判定する。alert 行を出した対象と、判定が正常終了・中止済みの対象は印を規定の手順で書き直す。終了コードは 6 で、他の対象の判定は続ける(契約 `shared_rules.hang_alert.notified_mark.invalid`)
 - 対象ごとの行は run_id 昇順 → role(`blue`、`green`、`rapid-crosscheck`)の順に出し、1 つの対象の中は「印の不正の error 行 → alert 行(または `--verbose` の `info: alert skipped` 行)→ 保存失敗の error 行」の順。走査中の warn 行・`error: artifact root is not readable` 行・`--verbose` の `info: judged` 行は対象ごとの行より前。印の置き場を読めない回は `error: notified mark dir is not readable path: ...` の 1 行だけで終了コード 6(走査しない)。対象ごとの error 行は 1 対象 1 行で複数出してよい(エラーは 1 回だけの規則の例外)
-- hang-detector.env の未知キーの `warn: unknown key key=<KEY> path: ...` は、走査を始めるときに出す。管理 DB を使う設定では管理 DB への接続と SELECT が通ったあと、RAPID_CROSSCHECK_MODE=off では印の置き場の検査が通ったあと(facade/ を列挙する前)。キーごとに 1 行、ファイル内の出現順(行番号の昇順)で、標準エラーのどの行(`error: artifact root is not readable`、走査中の warn 行、`info:` 行、alert 行、対象ごとの error 行)よりも前に出す。走査前の設定エラー(終了コード 2)、管理 DB に接続・SELECT できない回、印の置き場を読めない回は出さない(どちらの回も error 1 行だけ)。RAPID_CROSSCHECK_MODE=off で成果物ルートの権限が無いなどで印の置き場の存在を確認できない回も、印の置き場を読めない回として扱う。どの入力・状態の組み合わせでも標準エラーの行数と内容が 1 つに決まる(契約 `shared_rules.hang_alert.unknown_key_warn`)
-- 知らせない終端: `exitcode.txt` が無く `aborted.txt` がある監視対象(中止済み)と、ABORTED の速報比較依頼は判定 `COMPLETED` として監視記録を終端し、alert 行を出さない。完了通知の送信失敗は監視対象外(条件「完了通知失敗の扱い」)
+- hang-detector.env の未知キーの `warn: unknown key key=<KEY> path: ...` は、走査を始めるときに出す。印の置き場の検査が通ったあと、管理 DB を使う設定では接続を試したあと(facade/ を列挙する前。接続の成否によらない)。キーごとに 1 行、ファイル内の出現順(行番号の昇順)で、標準エラーのどの行(`error: artifact root is not readable`、走査中の warn 行、`info:` 行、alert 行、対象ごとの error 行)よりも前に出す。走査前の設定エラー(終了コード 2)、管理 DB に接続・SELECT できない回、印の置き場を読めない回は出さない(どちらの回も error 1 行だけ)。RAPID_CROSSCHECK_MODE=off で成果物ルートの権限が無いなどで印の置き場の存在を確認できない回も、印の置き場を読めない回として扱う。どの入力・状態の組み合わせでも標準エラーの行数と内容が 1 つに決まる(契約 `shared_rules.hang_alert.unknown_key_warn`)
+- 知らせない終端: `exitcode.txt` が無く `aborted.txt` がある監視対象(中止済み)と、ABORTED の速報比較依頼は判定 `COMPLETED` として監視記録を終端し、alert 行を出さない。完了通知の送信失敗は、比較の抜け(`compare-missing`)として知らせる(条件「完了通知失敗の扱い」)
 - 経過時間の傾向の確認は、ハング検知ジョブの出力(alert 行・実行ログ)と監視記録(`hang-detect-trend.sh`)で行う
 
 ## ハウスキープの出力
@@ -358,7 +372,7 @@ flowchart LR
 
 ## アクセシビリティ・運用配慮
 
-- 色だけで意味を伝えない(色を使わない)。重要度は `error:` / `warn:` / `info:` の接頭辞と、hang-detector の alert 行の `level=warning` / `level=error` と終了コード(3 / 6)で伝える
+- 色だけで意味を伝えない(色を使わない)。重要度は `error:` / `warn:` / `info:` の接頭辞と、hang-detector の alert 行の `level=warning` / `level=error` と終了コード(6。設定で 3)で伝える
 - スクリーンリーダー向けに 1 行 1 事実、キー名は固定順。TSV はヘッダー行必須、列数 8 以内
 - 罫線・アスキーアート・絵文字・全角記号を出力しない(対話プロンプトの日本語文言を除く)
 - ログ・監査との整合: stdout に出した状態値と実行ログ・管理レコードの状態値は同じ英字コードを使う。中止・リランは指示者と応答を実行ログに残す(NFR E.7.1.1)。監査の正本はジョブスケジューラであり、relay-gate のログは 3 ヶ月保管(NFR C.6.1.1)の障害調査・警告傾向確認用

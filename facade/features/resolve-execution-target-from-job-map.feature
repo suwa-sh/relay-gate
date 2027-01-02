@@ -69,11 +69,11 @@ Feature: ジョブマップで JOB_ID から実行先を解決する - facade / 
     Then 戻り値は 0 以外で、RUNNER_RESOLVE_EXIT_CODE は 0 である
     And 成果物ディレクトリのファイルは変わらない
 
-  Scenario: runner は job_id 未定義のとき 3 ファイルと started-at.txt を揃えて終了コード 2 で終了する
+  Scenario: runner は job_id 未定義のとき 3 ファイルを揃え started-at.txt を書かずに終了コード 2 で終了する
     Given RELAY_GATE_CONFIG_DIR/green-job-map.csv に JOB999 の行が無い
     When `<runner> --run-id 20260830T113000-JOB999-a1b2c3d4 --job-id JOB999 --role green --mode background` を実行する
     Then 終了コード 2 で終了する
-    And RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB999-a1b2c3d4/green/ に started-at.txt stdout.log stderr.log exitcode.txt が揃う
+    And RELAY_GATE_ARTIFACT_ROOT/facade/20260830T113000-JOB999-a1b2c3d4/green/ に stdout.log stderr.log exitcode.txt が揃い、started-at.txt は無い
     And exitcode.txt は "2" の 1 行、stderr.log は "error: job_id=JOB999 not found in job map slot=green map=<RELAY_GATE_CONFIG_DIR>/green-job-map.csv" を含む
     And 同ディレクトリに .tmp サフィックスのファイルは残っていない
 

@@ -30,7 +30,7 @@ mappings:
     vendor_feature: "systemd service(常駐 worker)/ systemd timer または cron(定期起動 worker)/ OpenSSH 公開鍵認証"
     fidelity: "partial"
     configuration_notes: >-
-      ジョブスケジューラ実行ホストに facade / 標準の slot runner(relay-gate の提供物。ローカル実行と SSH 実行を扱い、新しいミドルウェアや接続経路は増えない)/ rapid-crosscheck-runner・worker / ops CLI を配置し(標準が扱わない特殊な接続だけ、利用者が自作した runner も同じホストに置く)、
+      ジョブスケジューラ実行ホストに relay-gate.sh(入口)/ facade / 標準の slot runner(relay-gate の提供物。ローカル実行と SSH 実行を扱い、新しいミドルウェアや接続経路は増えない)/ rapid-crosscheck-runner・worker / ops CLI を配置し(標準が扱わない特殊な接続だけ、利用者が自作した runner も同じホストに置く)、
       DB セグメントの専用ホストに final-crosscheck-worker を配置する。worker は systemd service として常駐させ、
       Restart=on-failure で復帰させる。SSH は実行ユーザーごとの鍵ペアを使い、known_hosts を事前配布する。
       水平スケールは worker ホストを追加して同じ unit を配置する(手動)。
@@ -137,7 +137,7 @@ mappings:
     vendor_feature: "ジョブ定義(コマンド + 引数)/ 定期・日次スケジュール / 終了コード判定 / 既存のジョブ監視・障害通知"
     fidelity: "partial"
     configuration_notes: >-
-      業務ジョブのコマンドを facade.sh JOB_ID [PARAM...] に置き換える。確報クロスチェックジョブ、
+      業務ジョブのコマンドを relay-gate.sh JOB_ID [PARAM...] に置き換える。確報クロスチェックジョブ、
       5 分ごとのハング検知ジョブ、1 日 1 回のハウスキープジョブ、background リラン専用ジョブを追加定義する。
       ハング検知ジョブの警告終了・失敗はスケジューラの既存の障害通知で運用者へ届け、詳細(対象・段階・経過時間)は
       ジョブログに残る標準エラーで確認する。業務ジョブの障害と区別できるようジョブ定義名で識別する。

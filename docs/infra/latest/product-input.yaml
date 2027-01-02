@@ -89,7 +89,7 @@ observability_needs:
   alerting:
     - "health_check"
     - "error_rate"
-  notes: "監視は hang-detector(ジョブスケジューラの定期ジョブ)による通知のみ。その回に新たに見つけた異常を標準エラーに 1 件 1 行で出し、異常なしは正常終了、ハング疑い(warning)だけなら警告終了、background 実行エラー / 速報クロスチェック異常(error)が 1 件でもあれば失敗で終える。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く(relay-gate はメール等の通知送信手段を持たない)。通知済みの異常は再通知せず(RAPID_CROSSCHECK_MODE=off では成果物ルート配下の通知済みの印で判定)、保存に失敗した異常は次回も知らせる。完了通知の送信失敗は自動検知の対象外。中止済み run(並行稼働実行が ABORTED、または完了通知の対象 slot の slot 実行が ABORTED(aborted.txt 公開済み)のいずれか)で速報クロスチェック runner が比較依頼を作成しなかった事実、および worker が claim 後の RUNNING への条件付き UPDATE が 0 件(abort-rapid-crosscheck で ABORTED 済み)で比較を開始しなかった事実は実行ログにのみ残り、ハング検知の通知対象ではない。運用者は速報比較依頼を REQUESTED / CLAIMED / RUNNING のいずれでも abort-rapid-crosscheck で中止できる(確報比較依頼は RUNNING のみ)。監査の正本はジョブスケジューラ、基盤ログは 3 ヶ月保管(C.6.1.1 Lv2。2026-09-05 に利用者が既定値として確定)。保持日数(既定 90 日)を過ぎた終了済みの実行の成果物と管理 DB の行はハウスキープ定期ジョブ(1 日 1 回)が削除するため、それより長い追跡はジョブスケジューラの実行履歴で行う"
+  notes: "監視は hang-detector(ジョブスケジューラの定期ジョブ)による通知のみ。その回に新たに見つけた異常を標準エラーに 1 件 1 行で出し、本番に関わる異常(error)が 1 件でもあれば失敗、検証側の異常(warning)だけなら既定では正常終了(設定で警告終了も選べる)、異常なしは正常終了で終える。運用者へはジョブスケジューラの既存のジョブ監視・障害通知で届く(relay-gate はメール等の通知送信手段を持たず、設定された任意の通知コマンドを 1 つ起動するだけとする)。通知済みの異常は再通知せず(成果物ルート配下の通知済みの印で判定)、保存に失敗した異常は次回も知らせる。完了通知の送信失敗は、次の見回りで比較の抜けとして知らせる。中止済み run(並行稼働実行が ABORTED、または完了通知の対象 slot の slot 実行が ABORTED(aborted.txt 公開済み)のいずれか)で速報クロスチェック runner が比較依頼を作成しなかった事実、および worker が claim 後の RUNNING への条件付き UPDATE が 0 件(abort-rapid-crosscheck で ABORTED 済み)で比較を開始しなかった事実は実行ログにのみ残り、ハング検知の通知対象ではない。運用者は速報比較依頼を REQUESTED / CLAIMED / RUNNING のいずれでも abort-rapid-crosscheck で中止できる(確報比較依頼は RUNNING のみ)。監査の正本はジョブスケジューラ、基盤ログは 3 ヶ月保管(C.6.1.1 Lv2。2026-09-05 に利用者が既定値として確定)。保持日数(既定 90 日)を過ぎた終了済みの実行の成果物と管理 DB の行はハウスキープ定期ジョブ(1 日 1 回)が削除するため、それより長い追跡はジョブスケジューラの実行履歴で行う"
 
 cost_posture:
   strategy: "cost_optimized"
@@ -119,5 +119,5 @@ elements:
     entity_refs: []
   - id: "job_scheduler_integration"
     category: "external_integration"
-    description: "ジョブ定義から facade / final-crosscheck-runner / hang-detector / housekeep / background-rerun を起動する既存のジョブスケジューラ。実行履歴・監査の正本。hang-detector の終了結果(正常終了 / 警告終了 / 失敗)を判定し、既存の障害通知で運用者へ届ける唯一の通知経路"
+    description: "ジョブ定義から facade / final-crosscheck-runner / hang-detector / housekeep / background-rerun を起動する既存のジョブスケジューラ。実行履歴・監査の正本。hang-detector の終了結果(正常終了 / 警告終了 / 失敗)を判定し、既存の障害通知で運用者へ届ける既定の通知経路(ほかに任意の通知コマンドを設定できる)"
     entity_refs: ["E-009", "E-012"]

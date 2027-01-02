@@ -23,7 +23,7 @@ x_cli_commands:
       - code: 2
         meaning: "通常起動で自 slot の BLUE_IMPL / GREEN_IMPL が未設定・空、RAPID_CROSSCHECK_MODE が未設定・空・列挙外(この順に検査し最初の 1 つを stderr.log に出す。hint の行なし。execution-spec.json を書かない。文言は tier-facade.md)/ 復元起動(--execution-spec)で spec なし・run_id / job_id 不一致・必須フィールド欠落(exitcode.txt=2。検証は UC「実装スクリプトを実行して Runner Result を出力する」)"
       - code: 6
-        meaning: "lock 取得タイムアウト・一時ファイル書き込み・mv 失敗・既存 JSON 解析失敗(exitcode.txt=6 と stderr.log を揃える)"
+        meaning: "lock 取得タイムアウト・lock のファイルを開けない・一時ファイル書き込み・mv 失敗・既存 JSON 解析失敗(exitcode.txt=6 と stderr.log を揃える)"
 async_events: []
 schemas:
   - name: "ExecutionSpec"

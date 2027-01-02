@@ -216,7 +216,7 @@ tables:
         type: "string"
         nullable: true
         enum: ["SUCCEEDED", "FAILED"]
-        description: "blue の完了結果(取りうる値は enum)。SUCCEEDED は exit_code=0、FAILED は非 0。未受信は NULL"
+        description: "blue の完了結果(取りうる値は enum)。SUCCEEDED は exit_code=0、FAILED は非 0。未受信は NULL。終了コードの値は slot_executions.exit_code に残る"
       - name: "green_status"
         type: "string"
         nullable: true

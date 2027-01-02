@@ -1,0 +1,21 @@
+feedback request lineage (requirements stage)
+
+feedback_request_id: 20261228_production_first_policy
+input_sha256: f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6
+request_ids: CR-PF-001, CR-PF-002, CR-PF-003, CR-PF-004, CR-PF-005, CR-PF-006, CR-PF-007, CR-PF-008
+direct_work_unit_ids: CR-PF-001#1, CR-PF-002#1, CR-PF-003#1, CR-PF-004#1, CR-PF-005#1, CR-PF-006#1, CR-PF-007#1, CR-PF-008#1
+causal_work_unit_ids: CR-PF-001#1, CR-PF-002#1, CR-PF-003#1, CR-PF-004#1, CR-PF-005#1, CR-PF-006#1, CR-PF-007#1, CR-PF-008#1
+packet: docs/pipeline/feedback-runs/20261228_production_first_policy/stage-packets/requirements.md
+
+work unit → USDM / RDRA 反映先(CR 本文は packet を正本とし、ここには複製しない)
+
+- CR-PF-001#1: 本番側を先に起動し、検証側の不備で本番を止めない変更を、USDM の SPEC-002-01 / SPEC-003-01 / SPEC-005-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: 条件.tsv / BUC.tsv / システム概要.json
+- CR-PF-002#1: 標準はコンテナなしのまま、コンテナでも使えるようにし、番人を置く変更を、USDM の SPEC-015-01 / SPEC-015-02 / SPEC-015-03 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: BUC.tsv / 外部システム.tsv
+- CR-PF-003#1: 起動スクリプトを入口にし、実行 ID を決める変更を、USDM の SPEC-001-01 / SPEC-002-03 / SPEC-011-04 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: 条件.tsv / BUC.tsv / 外部システム.tsv / 情報.tsv / バリエーション.tsv
+- CR-PF-004#1: 同じジョブの重なりは、ジョブスケジューラに任せる変更を、USDM の SPEC-009-04 / SPEC-014-03 / SPEC-017-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: 条件.tsv / BUC.tsv / アクター.tsv
+- CR-PF-005#1: 中断の要求を、本番の実際の処理まで届ける変更を、USDM の SPEC-010-01 / SPEC-010-03 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: 条件.tsv / 状態.tsv / BUC.tsv / バリエーション.tsv
+- CR-PF-006#1: 途中で切れたときは、結果不明として返し、後で確かめられるようにする変更を、USDM の SPEC-003-02 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: 条件.tsv / 状態.tsv / 情報.tsv
+- CR-PF-007#1: 見回りの対象に、本番側の異常を加える変更を、USDM の SPEC-008-01 / SPEC-005-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: 条件.tsv / BUC.tsv
+- CR-PF-008#1: 知らせ方を 3 つにし、失敗で知らせる範囲を絞る変更を、USDM の SPEC-002-02 / SPEC-008-07 / SPEC-012-01 の仕様文と受け入れ基準、およびそれに対応する RDRA の条件・状態・BUC などの行へ反映した。RDRA: 条件.tsv / バリエーション.tsv
+
+元の方針資料(tmp/ 配下)はリポジトリに含まれないため、原文との照合はしていない。仕様に引用されている元の方針と食い違う 2 点は、2026-12-28 に利用者が承認した大方針を優先した。

@@ -6,12 +6,23 @@
 #       exitcode.txt は 3 ファイル契約の完了マーカーで最後に公開する)
 # この層はメッセージを出さない(コマンド自身の stderr も出さない。runner はプロセスの stdout / stderr に出さない)。
 
+# shellcheck disable=SC2034  # ほかの層が読む
 FILESYSTEM_ADAPTER_STARTED_AT_FILE="started-at.txt"
 FILESYSTEM_ADAPTER_STDOUT_FILE="stdout.log"
 FILESYSTEM_ADAPTER_STDERR_FILE="stderr.log"
 FILESYSTEM_ADAPTER_EXITCODE_FILE="exitcode.txt"
 FILESYSTEM_ADAPTER_ABORTED_FILE="aborted.txt"
+# shellcheck disable=SC2034  # ほかの層が読む
+FILESYSTEM_ADAPTER_OUTCOME_FILE="outcome.txt"
+# shellcheck disable=SC2034  # ほかの層が読む
+FILESYSTEM_ADAPTER_IMPL_EXITCODE_FILE="impl-exitcode.txt"
 FILESYSTEM_ADAPTER_TMP_SUFFIX=".tmp"
+
+# 公開名の有無を確かめる。リンク先が無ければ読み取り時に完備違反とする
+# 引数: role_dir
+filesystem_adapter_exit_code_is_present() {
+  [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] || [ -L "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]
+}
 
 # filesystem_adapter_slot_state の結果
 FILESYSTEM_ADAPTER_SLOT_OPEN="open"
@@ -40,25 +51,39 @@ filesystem_adapter_slot_state() {
 FILESYSTEM_ADAPTER_EXIT_CODE=""
 
 # exitcode.txt の値(0〜255 の数値 1 行)を FILESYSTEM_ADAPTER_EXIT_CODE に載せる
-# 引数: role_dir
+# 引数: role_dir [file_name](省略時は exitcode.txt。実装の記録の impl-exitcode.txt も同じ形)
 # 戻り値: 0 … 読めた / 1 … 無い・読めない・数値でない
 # shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
 filesystem_adapter_read_exit_code() {
-  local file="$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" value=""
+  filesystem_adapter_read_single_exit_code "$1/${2:-$FILESYSTEM_ADAPTER_EXITCODE_FILE}"
+}
+
+# 引数: file。末尾の改行は省略可。単独で配布する bin/relay-gate.sh にも同じ関数を置く
+filesystem_adapter_read_single_exit_code() {
+  local file="$1" value="" size newline=0
   FILESYSTEM_ADAPTER_EXIT_CODE=""
-  # 読めないときのエラーも stderr に出さない(リダイレクトは 2>/dev/null を先に置く)。最終行に改行が無くても読む
-  if [ ! -f "$file" ] || ! IFS= read -r value 2>/dev/null <"$file"; then
-    if [ -z "$value" ]; then
-      return 1
-    fi
+  [ -f "$file" ] && [ -r "$file" ] || return 1
+  if IFS= read -r value 2>/dev/null <"$file"; then
+    newline=1
   fi
   if [ "${LC_ALL:-}" != C ]; then
     local LC_ALL=C
   fi
-  if [[ ! "$value" =~ ^[0-9]{1,3}$ ]] || [ $((10#$value)) -gt 255 ]; then
+  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
     return 1
   fi
-  FILESYSTEM_ADAPTER_EXIT_CODE=$((10#$value))
+  # 1 行だけであること(2 行目・NUL などの余りが無い)を、ファイルのバイト数で確かめる
+  size="$(wc -c 2>/dev/null <"$file")" || return 1
+  size=$((size))
+  if [ "$size" -ne $((${#value} + newline)) ]; then
+    return 1
+  fi
+  # 先頭の 0 を外してから範囲を見る(8 進数と解釈させない。桁の多い値で演算を溢れさせない)
+  value="${value#"${value%%[!0]*}"}"
+  if [ "${#value}" -gt 3 ] || [ "$((10#${value:-0}))" -gt 255 ]; then
+    return 1
+  fi
+  FILESYSTEM_ADAPTER_EXIT_CODE="$((10#${value:-0}))"
 }
 
 # 公開に使ってよい名前かを確かめる: 何も無いか、リンクでない通常のファイル(前回の途中の成果物。置き換えてよい)であること。
@@ -162,93 +187,57 @@ filesystem_adapter_append_tmp() {
   { printf '%s\n' "$@" >>"$tmp"; } 2>/dev/null || return 1
 }
 
-# 実装を実行せずに終える runner の Runner Result を揃える: started-at.txt(起動時刻)、stdout.log(空)、
-# stderr.log(error 行。hint 行が続くことがある)、exitcode.txt の順に公開する。role ディレクトリが無ければ作る
-# 引数: role_dir started_at(UTC ISO 8601 秒精度 Z 付き) exit_code stderr_line...
-# 戻り値: 0 … 4 ファイルを揃えた / 1 … ディレクトリを作れない・どれかを書けない(exitcode.txt は公開していない)
+# ディレクトリに書けるか(64 KiB を書いて消せるか。大きさは仮置き。契約 shared_rules.unwritable_artifact_root)
+# 引数: dir
+filesystem_adapter_dir_is_writable() {
+  local probe="$1/.relay-gate-write-check.$$" status=0
+  { head -c 65536 /dev/zero >"$probe"; } 2>/dev/null || status=1
+  rm -f -- "$probe" 2>/dev/null || status=1
+  return "$status"
+}
+
+# 実装を起動せずに終える runner の Runner Result を揃える: stdout.log(空)、
+# stderr.log(error 行。hint 行が続くことがある)、exitcode.txt の順に公開する。role ディレクトリが無ければ作る。
+# started-at.txt は書かない(実装を起動する直前だけに書く。検証の受け持ちが「始まらなかった」と判断する印。契約 shared_rules.verification_worker)
+# 引数: role_dir exit_code stderr_line...
+# 戻り値: 0 … 3 ファイルを揃えた / 1 … ディレクトリを作れない・どれかを書けない(exitcode.txt は公開していない)
 filesystem_adapter_publish_failure() {
-  local role_dir="$1" started_at="$2" exit_code="$3"
-  shift 3
+  local role_dir="$1" exit_code="$2"
+  shift 2
   mkdir -p -- "$role_dir" 2>/dev/null || return 1
-  filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STARTED_AT_FILE" "$started_at" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$@" || return 1
   filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$exit_code" || return 1
 }
 
-# ---- execution-spec.json の排他(facade/<run_id>/execution-spec.lock。mkdir による原子的な排他) ----
+# ---- execution-spec.json の排他(facade/<run_id>/execution-spec.lock。flock の排他ロック) ----
 
-# filesystem_adapter_lock_acquire の戻り値
-FILESYSTEM_ADAPTER_LOCK_ACQUIRED=0
-FILESYSTEM_ADAPTER_LOCK_HELD=1
-FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE=2
+# filesystem_adapter_lock_acquire の結果(ロックを持つファイル記述子の番号。取れなければ空)
+FILESYSTEM_ADAPTER_LOCK_FD=""
 
-# mkdir に失敗して lock も無いときに取り直す回数の上限(下の filesystem_adapter_lock_acquire を参照)
-FILESYSTEM_ADAPTER_LOCK_ACQUIRE_TRIES=3
-# lock の持ち主の印(lock ディレクトリの中の空ファイル。仕様に無い。lock を持つ間だけあり、解放で消す)
-FILESYSTEM_ADAPTER_LOCK_OWNER_NAME="owner"
-
-# lock ディレクトリを mkdir で取りにいく(待たない)
-# 排他の根拠は mkdir の成功ではなく、持ち主の印を置けたこと: mkdir の実装によっては、同時に実行した 2 つが両方とも成功を返す。
-# 印は bash 自身の排他的な作成(noclobber)で置くので、外部コマンドの実装に左右されず、置けるのは 1 つだけになる。
-# mkdir の失敗と「lock があるか」の確認の間に持ち主が解放すると、lock が無いのに作れなかったように見える。
-# これを「作れない」と決めつけず、すぐ取り直す。上限まで取り直しても同じなら、親ディレクトリへ書き込めるかで分ける:
-# 書き込める … 競合が続いているだけなので「既にある」(呼び出し元が待って再試行する)/ 書き込めない・親が無い … 「作れない」
-# 引数: lock_dir
-# 戻り値: 0 … 取得した / 1 … 既にある(他の runner が持っている、または残留)/ 2 … 作れない(書き込めない・親が無い等)
+# lock のファイルを開き(無ければ作る)、排他ロックを取る。取れなければ wait_sec 秒まで待つ。
+# ロックは、ファイル記述子を閉じるか、持っているプロセスが終わると外れる(残留しない)
+# 引数: lock_file wait_sec
+# 戻り値: 0 … 取得した / 1 … 開けない(書き込めない・親が無い等。待たない)、または待っても取れない
 filesystem_adapter_lock_acquire() {
-  local tries=0
-  while [ "$tries" -lt "$FILESYSTEM_ADAPTER_LOCK_ACQUIRE_TRIES" ]; do
-    if mkdir -- "$1" 2>/dev/null; then
-      if (
-        set -o noclobber
-        : >"$1/$FILESYSTEM_ADAPTER_LOCK_OWNER_NAME"
-      ) 2>/dev/null; then
-        return "$FILESYSTEM_ADAPTER_LOCK_ACQUIRED"
-      fi
-      # 印を置けず、他の持ち主の印も無い: 自分の作った空の lock を残さない(残すと、持ち主のいない lock を他が待ち続ける)。
-      # rmdir は空のときだけ成功するので、その間に他が印を置いた lock は消えない
-      if [ ! -e "$1/$FILESYSTEM_ADAPTER_LOCK_OWNER_NAME" ]; then
-        rmdir -- "$1" 2>/dev/null || true
-        if [ ! -e "$1" ] && [ ! -L "$1" ]; then
-          return "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE"
-        fi
-      fi
-    fi
-    if [ -e "$1" ] || [ -L "$1" ]; then
-      return "$FILESYSTEM_ADAPTER_LOCK_HELD"
-    fi
-    tries=$((tries + 1))
-  done
-  local parent="${1%/*}"
-  if [ "$parent" != "$1" ] && [ -d "$parent" ] && [ -w "$parent" ]; then
-    return "$FILESYSTEM_ADAPTER_LOCK_HELD"
-  fi
-  return "$FILESYSTEM_ADAPTER_LOCK_UNAVAILABLE"
-}
-
-# lock ディレクトリを解放する(持ち主の印を消してから rmdir。無ければ何もしない。失敗しても止めない)
-# 引数: lock_dir
-filesystem_adapter_lock_release() {
-  rm -f -- "$1/$FILESYSTEM_ADAPTER_LOCK_OWNER_NAME" 2>/dev/null || true
-  rmdir -- "$1" 2>/dev/null || true
-}
-
-# filesystem_adapter_mtime の結果(epoch 秒)
-FILESYSTEM_ADAPTER_MTIME=""
-
-# パスの更新時刻(epoch 秒)を FILESYSTEM_ADAPTER_MTIME に載せる。GNU の stat(-c %Y)と BSD の stat(-f %m)の両方に対応する
-# 引数: path
-# 戻り値: 0 … 読めた / 1 … 無い・読めない
-# shellcheck disable=SC2034  # 結果のグローバル(呼び出し元が読む)
-filesystem_adapter_mtime() {
-  local value=""
-  FILESYSTEM_ADAPTER_MTIME=""
-  value="$(stat -c %Y -- "$1" 2>/dev/null)" || value="$(stat -f %m -- "$1" 2>/dev/null)" || value=""
-  if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+  FILESYSTEM_ADAPTER_LOCK_FD=""
+  { exec {FILESYSTEM_ADAPTER_LOCK_FD}>>"$1"; } 2>/dev/null || {
+    FILESYSTEM_ADAPTER_LOCK_FD=""
+    return 1
+  }
+  if ! flock -w "$2" -x "$FILESYSTEM_ADAPTER_LOCK_FD" 2>/dev/null; then
+    filesystem_adapter_lock_release
     return 1
   fi
-  FILESYSTEM_ADAPTER_MTIME="$value"
+}
+
+# 取得した lock を、ファイル記述子を閉じて解放する(持っていなければ何もしない)。
+# ファイルは消さない(消すと、消す前に開いたプロセスと、消した後に作り直したプロセスの両方がロックを取れてしまう)
+filesystem_adapter_lock_release() {
+  if [ -n "$FILESYSTEM_ADAPTER_LOCK_FD" ]; then
+    exec {FILESYSTEM_ADAPTER_LOCK_FD}>&-
+    FILESYSTEM_ADAPTER_LOCK_FD=""
+  fi
 }
 
 # filesystem_adapter_read_text の結果(ファイルの内容。末尾の改行は除く)

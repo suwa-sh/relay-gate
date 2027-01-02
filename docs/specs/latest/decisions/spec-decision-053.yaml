@@ -1,0 +1,32 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-053"
+title: "実装の番号と終了コードを手元と SSH 先の両方に残し、動いているかどうかをその記録で決める"
+status: "approved"
+generated_at: "2026-12-29T13:01:41Z"
+context: |
+  - 独立したレビュー(2026-12-28)で、runner だけが消えたとき、実装が動き続けることがあると分かった。runner の生死だけを見ると、終わったと誤る。
+  - 同じレビューで、通信が黙って途切れると切断に気づかないことも分かった。
+  - 関連: spec-decision-037 / 047(SSH のオプションは -n と BatchMode だけ、の部分をこの決定で置き換える)、spec-decision-064、変更要求 CR-PF-005 / 006 / 007。
+decision: |
+  1. runner は、実装を切り離したプロセスグループで起動し、番号・開始時刻・終了コードを残す。SSH 先では接続先の記録、手元では成果物の置き場の impl-process.txt と impl-exitcode.txt とする。
+  2. 手元の実装の runner が消えたら、facade が実装の終わりを待ち、記録の終了コードと出力を普通の実行と同じ形で公開する。
+  3. running.lock は、facade が作って runner に引き継ぎ、手元の実装を包むシェルも持ち続ける。runner が消えても、実装が終わるまで外れない。
+  4. 記録は、見回りと異常の一覧が、動いているかと本当の終了コードを確かめるために読む。次の起動を止めるためには使わない(spec-decision-058)。
+  5. 結果不明・停止未確認の実行は、aborted.txt、outcome.txt の順に見て状態を決める。すべての読み手で同じにする。
+  6. SSH のオプションに ConnectTimeout=30、ServerAliveInterval=15、ServerAliveCountMax=4 を加える。値は仮置きとする。
+  7. SSH では、起動の前に別の接続で、記録を残せる接続先かを確かめる。残せない接続先では記録なしで 1 回だけ起動する。umask など実装の動く環境は変えない。
+  8. 動いているかどうかは、先頭のプロセスではなくプロセスグループ全体で見る。番号の使い回しは開始時刻と boot_id で見分ける。
+  9. 自作の runner に新しく必須とするのは started-at.txt だけとする。停止の要求への対応などは任意とし、無いときに起きることを契約に書く。
+consequences:
+  positive:
+    - "runner や facade が落ちても、手元の実装なら本当の終了コードが返る"
+    - "SSH が切れたあとでも、本当の終了コードを一覧で確かめられる"
+  negative:
+    - "SSH の実行 1 回につき、接続が 1 回増える"
+    - "SSH が切れた後の実装の出力は残らない(終了コードだけが分かる)"
+    - "手元の実装の起動の形が、直接の起動から、番号と終了コードを残す包みを通した起動に変わる"
+alternatives_considered:
+  - name: "SSH の設定ファイルに通信の確かめ方を任せる"
+    reason_rejected: "設定が無い環境で、途切れたことに気づかず本番が返らなくなるため"

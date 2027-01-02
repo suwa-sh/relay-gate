@@ -25,7 +25,7 @@ const harness = require('./support/facade-harness');
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
 const FACADE_HOME = path.join(REPO_ROOT, 'facade');
-const FACADE_SH = path.join(FACADE_HOME, 'bin', 'facade.sh');
+const FACADE_BIN = path.join(FACADE_HOME, 'bin');
 const VALIDATE_CONFIG = path.join(FACADE_HOME, 'bin', 'validate-config.sh');
 // 配置ディレクトリの複製に写すディレクトリ(入口の runners/ と lib/、入口が読む本体の src/)
 const DEPLOY_DIRS = ['runners', 'lib', 'src'];
@@ -68,6 +68,7 @@ const RECORDING_RESULT_RUNNER_STUB =
   'run_id=""; role=""\n' +
   'while [ "$#" -gt 0 ]; do case "$1" in --run-id) run_id="$2"; shift 2 ;; --role) role="$2"; shift 2 ;; --) break ;; *) shift ;; esac; done\n' +
   'dir="$RELAY_GATE_ARTIFACT_ROOT/facade/$run_id/$role"\n' +
+  'date -u +%Y-%m-%dT%H:%M:%SZ >"$dir/started-at.txt"\n' +
   'mkdir -p "$dir" && : >"$dir/stdout.log" && : >"$dir/stderr.log" && echo 0 >"$dir/exitcode.txt"\n' +
   'exit 0\n';
 
@@ -293,10 +294,10 @@ Then(
 // docs/impl/latest/09730858/issues/20261118_091109_cross-uc-scenarios.md の 8)。
 // 起動と記録の読み取りは support/facade-harness.js(UC 09730858 の step と共有)を使う。
 
-// World の env(この feature の Given が組み立てた feature-flag.env の内容)で facade.sh を起動する
-function runFacadeWithEnv(world, args, facadeSh) {
+// World の env(この feature の Given が組み立てた feature-flag.env の内容)で relay-gate.sh を起動する
+function runRelayGateWithEnv(world, args, home) {
   world.flags = world.env;
-  harness.runFacade(world, args, { facadeSh });
+  harness.runRelayGate(world, args, { home });
 }
 
 function listFiles(dir) {
@@ -333,7 +334,7 @@ Given(
 );
 
 When(
-  literal('feature-flag.env の GREEN_RUNNER を /opt/relay-gate/runners/green-next-runner.sh に変更し validate-config.sh が終了コード 0 を返した後、ジョブスケジューラが facade.sh JOB001 を実行する'),
+  literal('feature-flag.env の GREEN_RUNNER を /opt/relay-gate/runners/green-next-runner.sh に変更し validate-config.sh が終了コード 0 を返した後、ジョブスケジューラが relay-gate.sh JOB001 を実行する'),
   function () {
     // 差し替え前の relay-gate のファイル(配置ディレクトリの bin/・runners/・lib/・src/ の全ファイル)の内容を控える
     const home = this.sandbox(SPEC_HOME);
@@ -349,11 +350,11 @@ When(
     this.result = { status: proc.status, stdout: proc.stdout, stderr: proc.stderr };
     assertExit(this, 0);
     assertStdoutIncludes(this, `green_runner: ${SPEC_GREEN_NEXT_RUNNER}`);
-    // 配置した relay-gate の facade.sh(一時ディレクトリの /opt/relay-gate/bin/facade.sh)を、ジョブ定義どおり facade.sh JOB001 で起動する。
+    // 配置した relay-gate の facade.sh(一時ディレクトリの /opt/relay-gate/bin/facade.sh)を、relay-gate.sh JOB001 から起動する。
     // blue は標準の slot runner のまま(解決・保存の後に実装を実行する)。ジョブマップは仕様の例示のローカル実行の行で、例示の
     // 作業ディレクトリ(/var/app/work)は実在しないため実装の起動に失敗し、blue の終了コードは 0 にならない。この Scenario が見るのは
     // 差し替えた green の側なので、facade の終了コードは判定しない
-    runFacadeWithEnv(this, ['JOB001'], path.join(home, 'bin', 'facade.sh'));
+    runRelayGateWithEnv(this, ['JOB001'], path.join(home, 'bin'));
   },
 );
 
@@ -417,8 +418,8 @@ Given(literal('両スタブは --help で "runner-if-version=1" を返し、両 
   writeJobMap(this, 'green', [JOB001_ROW]);
 });
 
-When(literal('ジョブスケジューラが facade.sh JOB001 x y を実行する'), function () {
-  runFacadeWithEnv(this, ['JOB001', 'x', 'y'], FACADE_SH);
+When(literal('ジョブスケジューラが relay-gate.sh JOB001 x y を実行する'), function () {
+  runRelayGateWithEnv(this, ['JOB001', 'x', 'y'], FACADE_BIN);
 });
 
 Then(literal('スタブは "--run-id <run_id> --job-id JOB001 --role green --mode background -- x y" で起動され、facade は実装固有の引数を追加していない'), function () {
