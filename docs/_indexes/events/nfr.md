@@ -20,3 +20,4 @@
 | 2026-11-15 13:50:00 | [20261115_135000_feedback_impl_feedback_fd678b04_cycle3](../../nfr/events/20261115_135000_feedback_impl_feedback_fd678b04_cycle3) |
 | 2026-11-16 01:40:00 | [20261116_014000_feedback_standard_runner_job_map_location](../../nfr/events/20261116_014000_feedback_standard_runner_job_map_location) |
 | 2026-12-29 13:01:35 | [20261229_130135_feedback_production_first_policy](../../nfr/events/20261229_130135_feedback_production_first_policy) |
+| 2027-01-02 09:01:00 | [20270102_090100_feedback_policy_alignment](../../nfr/events/20270102_090100_feedback_policy_alignment) |

@@ -1,0 +1,35 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-065"
+title: "長時間の処理を待機の上限で打ち切らないよう既定を 7 日にし、検証側の異常だけの回は既定で警告終了(3)とする"
+status: "approved"
+generated_at: "2027-01-02T09:00:00Z"
+context: |
+  - 本番優先の大方針(2026-12-28)と background の順番の制御(2026-12-30)を main に取り込んだあと、元の方針資料(しくみ・利用イメージ)との食い違いを見直した(作業対象リポジトリの issue 30)。
+  - 大量データの処理では、1 日以上動くジョブがある。待機の上限が 1 時間と 8 時間では、background の順番と確報の比較が、長時間のジョブで成り立たない。relay-gate には、実行時間を理由にジョブを止める処理は無い。
+  - 元の方針は、background の異常をジョブスケジューラの警告終了で知らせ、障害通知で静観してもらう運用を想定している。spec-decision-051 の既定(0)では通知が届かない。
+  - 関連: spec-decision-051 / 055 / 058 / 060 / 064、arch-decision-028。
+decision: |
+  1. 待機の上限の既定を、どれも 604800 秒(7 日)にする: BACKGROUND_WAIT_LIMIT_SEC(3600 から)、FINAL_WAIT_BACKGROUND_LIMIT_SEC(3600 から)、FINAL_POLL_LIMIT_SEC(28800 から)。
+  2. 前の実行を探す範囲(固定値)を、過去 24 時間から過去 7 日にする。background の順番の制御と、確報の前の待機の両方に当てはめる。
+  3. hang-detector.sh の走査の範囲 HANG_SCAN_WINDOW_HOURS の既定を、72 から 192(8 日)にする。72 のままだと、上限まで待つ background が途中で消えたときに、verification-not-started を知らせる時刻には走査の範囲から外れているため。
+  4. BACKGROUND_ALERT_EXIT_CODE の既定を 0 から 3 にする。選べる値(0 / 3)は変えない。
+  5. 中止の動きは変えない。STOP_TIMEOUT_SEC(既定 60 秒)は中止を指示したあとの待ち時間で、ジョブの実行時間の上限ではない。
+  6. 業務スクリプトが自分で ssh した先の処理には、中止が届かない。実行先はジョブマップの host / user に書くことを、ガイドに載せる。
+  7. 次は今の仕様と実装を正とし、元の方針資料の側を直す: foreground を先に起動する、入口は relay-gate.sh、成果物の置き場に書けなくても foreground を実行する、foreground の完了通知は facade.sh --only background のプロセスが送る、管理 DB への登録は foreground の起動後、background は前の実行の background を待つ、確報の標準エラーに background の警告を足す、中止コマンドは処理を止める。
+consequences:
+  positive:
+    - "1 日以上かかるジョブでも、順番の制御と確報の比較が途中で打ち切られない"
+    - "background の異常に、ジョブスケジューラの警告終了で気づける"
+  negative:
+    - "失敗した background の警告が、やり直して成功するか 7 日が過ぎるまで、確報の標準エラーに毎回出る"
+    - "worker が止まっているときや、待っている background が消えたときに、relay-gate の側で分かるまで最大で約 7 日かかる"
+    - "hang-detector.sh が 1 回に見る run の数が、既定で約 2.7 倍(3 日分から 8 日分)になる。想定規模での所要時間は測っていない"
+    - "前の実行を待った時間と実行時間の合計が約 9 日を超える background は、hang-detector.sh の走査の範囲から外れ、ハング疑いと実行エラーを知らせない(run_id の日時で先に除くため)。毎回の走査量を増やさないことを優先し、範囲は広げない"
+    - "検証側の異常だけの回が 0 から 3 に変わるため、既存の設置ではジョブスケジューラの警告の扱いを見直すか、BACKGROUND_ALERT_EXIT_CODE=0 を設定する必要がある"
+alternatives_considered:
+  - name: "中止のときの KILL を既定で無効にし、待ち時間を 7 日にする"
+    reason_rejected: "中止を指示したときだけの待ち時間で、長時間のジョブの打ち切りとは関係が無い。設定と状態が増えて仕様が複雑になるため(利用者の決定)"
+  - name: "警告を出す範囲だけを別の設定にする"
+    reason_rejected: "設定が増えるため。やり直して成功すれば警告は消える"

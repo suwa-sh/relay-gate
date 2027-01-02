@@ -38,7 +38,7 @@ _inference.md 採用値 #2(共通 4 分類)。
 |-------|------|------|
 | 0 | 成功 | 処理が完了した。参照系は対象が見つかり出力できた |
 | 2 | 入力・引数・設定検証エラー | 引数不足・不正な値・未知のオプション、feature flag / ジョブマップ / 比較ツール起動コマンド設定の検証 NG(foreground × foreground、必須キー欠落、enum 外の値、runner 実体なし・実行不可、CSV クォート不正、`fixed_params` の JSON 配列不正、host / user の片方だけ空、比較ツール起動コマンドが絶対パスでない・実行不可・速報の `{job_id}` 欠落 等)、非対話で `--yes` なし、環境変数の未設定、読んだ設定ファイルの入力の守備範囲の違反(NUL / UTF-8 / BOM / CR、env の invalid line・同じキーの重複を含む。設定ファイルを読む全コマンドに共通で、各コマンドの終了コードの条件に列挙が無くても 2。runner IF は exitcode.txt=2。契約 `conventions.exit_codes` / `config_input_rules`) |
-| 3 | 業務エラー | 事前検証 NG(rerun: 元の mode が foreground / off、元の実行が RUNNING(`exitcode.txt` も `aborted.txt` も無い)、role 未対応)、中止不可(abort: 対象が RUNNING でない / 速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれでもない(終端状態)/ 確報比較依頼が RUNNING でない)、停止確認 `no`、参照系で対象 run_id が存在しない、hang-detector が新たに知らせる異常が検証側だけで、設定で警告終了を選んだとき、RAPID_CROSSCHECK_MODE=off で管理 DB を使わない構成での速報系・参照系の拒否(`abort-rapid-crosscheck.sh` / `rapid-crosscheck-result.sh` / `run-lineage.sh` / `hang-detect-trend.sh`。`abort-blue.sh` / `abort-green.sh` は off でも `aborted.txt` で中止が成立するため該当しない) |
+| 3 | 業務エラー | 事前検証 NG(rerun: 元の mode が foreground / off、元の実行が RUNNING(`exitcode.txt` も `aborted.txt` も無い)、role 未対応)、中止不可(abort: 対象が RUNNING でない / 速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれでもない(終端状態)/ 確報比較依頼が RUNNING でない)、停止確認 `no`、参照系で対象 run_id が存在しない、hang-detector が新たに知らせる異常が検証側だけのとき(既定)、RAPID_CROSSCHECK_MODE=off で管理 DB を使わない構成での速報系・参照系の拒否(`abort-rapid-crosscheck.sh` / `rapid-crosscheck-result.sh` / `run-lineage.sh` / `hang-detect-trend.sh`。`abort-blue.sh` / `abort-green.sh` は off でも `aborted.txt` で中止が成立するため該当しない) |
 | 6 | 実行エラー | SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)、内部エラー(想定外の例外)。hang-detector が background 実行エラー・速報クロスチェック異常を新たに知らせた場合も 6 |
 
 - `1` は使わない(`set -euo pipefail` による予期しない終了を `1` として区別できるようにするため。`1` を観測したら内部バグとして扱う)
@@ -372,7 +372,7 @@ flowchart LR
 
 ## アクセシビリティ・運用配慮
 
-- 色だけで意味を伝えない(色を使わない)。重要度は `error:` / `warn:` / `info:` の接頭辞と、hang-detector の alert 行の `level=warning` / `level=error` と終了コード(6。設定で 3)で伝える
+- 色だけで意味を伝えない(色を使わない)。重要度は `error:` / `warn:` / `info:` の接頭辞と、hang-detector の alert 行の `level=warning` / `level=error` と終了コード(6 / 3)で伝える
 - スクリーンリーダー向けに 1 行 1 事実、キー名は固定順。TSV はヘッダー行必須、列数 8 以内
 - 罫線・アスキーアート・絵文字・全角記号を出力しない(対話プロンプトの日本語文言を除く)
 - ログ・監査との整合: stdout に出した状態値と実行ログ・管理レコードの状態値は同じ英字コードを使う。中止・リランは指示者と応答を実行ログに残す(NFR E.7.1.1)。監査の正本はジョブスケジューラであり、relay-gate のログは 3 ヶ月保管(NFR C.6.1.1)の障害調査・警告傾向確認用

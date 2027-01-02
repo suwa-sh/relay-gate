@@ -24,7 +24,7 @@ graph LR
     FF[("feature-flag.env")]
   end
   subgraph HANG["ハング検知ジョブ(ジョブスケジューラの定期ジョブ)"]
-    ALERT["hang-detector.sh\n終了コード 0 / 6 + 標準エラーの alert 行\n(検証側の異常は list-anomalies.sh の一覧)"]
+    ALERT["hang-detector.sh\n終了コード 0 / 3 / 6 + 標準エラーの alert 行\n(検証側の異常は list-anomalies.sh の一覧)"]
   end
   CFG -->|"ファイル書き込み"| FF
   JOB -->|"引数"| P
@@ -122,7 +122,7 @@ sequenceDiagram
 | 条件 | foreground slot 排他 / 設定所有区分 / facade の責務限定 / 起動先の切り替え | 分岐条件一覧を参照 |
 | 画面 | facade 運用モード出力(→ CLI 出力) | ジョブスケジューラ応答と実行ログの operation_mode |
 | イベント | 運用モード別の業務ジョブ起動 / 運用モード別のハング検知ジョブ異常終了の受信 | 起動 / 通知 |
-| 外部システム | ジョブスケジューラ | 業務ジョブの起動元。ハング検知ジョブの失敗(設定した場合は警告終了も)をジョブ監視・障害通知で運用者へ届ける |
+| 外部システム | ジョブスケジューラ | 業務ジョブの起動元。ハング検知ジョブの失敗と警告終了をジョブ監視・障害通知で運用者へ届ける |
 
 ## 関連 USDM
 

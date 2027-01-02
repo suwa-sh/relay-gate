@@ -174,7 +174,7 @@ graph LR
 |---|---|---|---|
 | ジョブスケジューラ: 業務ジョブ定義 | `relay-gate.sh JOB_ID [PARAM...]` | tier-facade | 同期。foreground の終了を待って応答する |
 | ジョブスケジューラ: 確報クロスチェックジョブ定義 | `final-crosscheck-runner.sh`(引数なし) | tier-final-crosscheck | 同期。終端状態まで polling して応答する |
-| ジョブスケジューラ: ハング検知定期ジョブ(5 分ごと) | `hang-detector.sh` | tier-ops | 定期。通知のみで状態を変えない。終了コード 6(設定した場合は 3 も)をジョブスケジューラの障害通知の対象にする |
+| ジョブスケジューラ: ハング検知定期ジョブ(5 分ごと) | `hang-detector.sh` | tier-ops | 定期。通知のみで状態を変えない。終了コード 6 と 3 をジョブスケジューラの障害通知の対象にする |
 | ジョブスケジューラ: ハウスキープ定期ジョブ(1 日 1 回) | `housekeep.sh` | tier-ops | 定期。保持日数を過ぎた終了済みの履歴だけを削除する。終了コード 6 を障害通知の対象にする |
 | ジョブスケジューラ: background リラン専用ジョブ | `background-rerun.sh --source-run-id --role` | tier-ops | 同期。事前検証後に新 run_id で起動して戻る |
 | ジョブスケジューラ / 常駐: worker | `rapid-crosscheck-worker.sh [--once]` / `final-crosscheck-worker.sh [--once]` | tier-rapid-crosscheck / tier-final-crosscheck | `--once` で 1 回の poll / claim / 実行。常駐時は poll 間隔で繰り返す |
@@ -188,7 +188,7 @@ graph LR
 
 | 外部システム | 接点 | 方向 |
 |---|---|---|
-| ジョブスケジューラ | `relay-gate.sh` / `final-crosscheck-runner.sh` / 定期ジョブ(hang-detector / housekeep)/ リラン専用ジョブ / worker ジョブ定義の起動と応答(stdout / stderr / 終了コード)。hang-detector の失敗(設定した場合は警告終了も)は既存のジョブ監視・障害通知で運用者へ届く | 双方向 |
+| ジョブスケジューラ | `relay-gate.sh` / `final-crosscheck-runner.sh` / 定期ジョブ(hang-detector / housekeep)/ リラン専用ジョブ / worker ジョブ定義の起動と応答(stdout / stderr / 終了コード)。hang-detector の失敗と警告終了は既存のジョブ監視・障害通知で運用者へ届く | 双方向 |
 | 現行実装(blue) | slot runner が `BLUE_RUNNER` 経由で実装スクリプトを起動し、Runner Result を受け取る | relay-gate → 実装 |
 | 新実装(green) | 同上(`GREEN_RUNNER`) | relay-gate → 実装 |
 | 比較ツール | 速報 / 確報 worker が起動し、終了コード(0 / 3 / 6)と stdout / stderr を受け取る | relay-gate → 比較ツール |
@@ -204,7 +204,7 @@ graph LR
 - **完了通知の受け渡し**: slot runner → `$RAPID_CROSSCHECK_RUNNER`(送信先は facade / background-rerun が環境変数で渡す)は `run_id` / `job_id` / `exit_code` を引数で渡す(成果物 URI は渡さない)。runner は自系統の通知だけを送り、相手側の状態を判断しない(条件「完了通知の系統独立」)。送信失敗は送信時には自動検知せず、見回りの比較の抜けの知らせと実行ログの `WARN completion notice failed ...` を手がかりに運用者が同一引数で再実行する(条件「完了通知失敗の扱い」。冪等・先勝ちで完了結果は一度だけ登録される)
 - **ジョブキューの受け渡し**: runner(dispatcher)→ worker は管理 DB の依頼レコード(`rapid_crosscheck_requests` / `final_crosscheck_requests`)で受け渡す。claim は `worker_id` + `lease_until` で排他する(arch CTP-004)
 - **リランの受け渡し**: `background-rerun.sh` → slot runner は元の `execution-spec.json` を `--execution-spec <path>` で渡し、最新ジョブマップを再解決しない。新 run_id の `parent_run_id` に元 run_id を設定する。事前検証はファイル正本で行うため off でもリランできる。`background-rerun.sh` は起動の前に runner の実体を検査せず、runner の起動に失敗したら終了コード 6 で成果物を残す(リラン対象でない slot の設定の不備ではリランを止めない)。off 以外では、リラン由来の parallel_run は background slot の終端(exitcode.txt 公開)時に slot runner が、速報比較依頼だけを作り直した run は依頼の終端時に速報クロスチェック worker が COMPLETED にする
-- **異常の受け渡し**: `hang-detector.sh` → 運用者は、終了コード(6 = 失敗。設定した場合は 3 = 警告終了)をジョブスケジューラの障害通知で届け、標準エラーの alert 行に通知種別・run_id・role・job_id・経過時間を 1 件 1 行で載せる。運用者は alert 行の run_id と role をそのまま `abort-*` / `background-rerun.sh` / `rapid-crosscheck-result.sh` の引数に使える
+- **異常の受け渡し**: `hang-detector.sh` → 運用者は、終了コード(6 = 失敗、3 = 警告終了)をジョブスケジューラの障害通知で届け、標準エラーの alert 行に通知種別・run_id・role・job_id・経過時間を 1 件 1 行で載せる。運用者は alert 行の run_id と role をそのまま `abort-*` / `background-rerun.sh` / `rapid-crosscheck-result.sh` の引数に使える
 - **成果物ルートの共有**: `facade/<run_id>/`(Runner Result)、`hang-detector-notified/`(通知済みの印。hang-detector が書き、housekeep が消す)、`housekeep-pending/`(削除待ちの置き場。housekeep だけが使う)は同じ成果物ルート直下に置く。run ディレクトリとして列挙するのは `facade/` 直下の run_id 形式のディレクトリだけ(`cli-command-contract.yaml` `shared_rules.artifact_root_entries`)
 
 ## UX 心理学に基づくインタラクション設計原則

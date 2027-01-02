@@ -21,3 +21,4 @@
 | 2026-11-15 14:00:00 | [20261115_140000_feedback_impl_feedback_fd678b04_cycle3](../../arch/events/20261115_140000_feedback_impl_feedback_fd678b04_cycle3) |
 | 2026-11-16 01:50:00 | [20261116_015000_feedback_standard_runner_job_map_location](../../arch/events/20261116_015000_feedback_standard_runner_job_map_location) |
 | 2026-12-29 13:01:37 | [20261229_130137_feedback_production_first_policy](../../arch/events/20261229_130137_feedback_production_first_policy) |
+| 2027-01-02 09:02:00 | [20270102_090200_feedback_policy_alignment](../../arch/events/20270102_090200_feedback_policy_alignment) |

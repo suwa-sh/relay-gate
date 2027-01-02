@@ -744,8 +744,11 @@ const THEN = [
   [/hang-detector\.env に BACKGROUND_ALERT_EXIT_CODE=0 がある環境で同じことを行うと、終了コード 0 で終了する/, (s) => {
     fs.rmSync(path.dirname(p.markPath(s, 'x')), { recursive: true });
     s.envExtra.push('BACKGROUND_ALERT_EXIT_CODE=0');
+    const { alerts } = s.patrol;
     p.patrol(s);
     assert.equal(s.patrol.status, 0, p.dump(s));
+    assert.equal(alerts.length, 2, p.dump(s));
+    assert.deepEqual(s.patrol.alerts, alerts);
   }],
   [/BACKGROUND_ALERT_EXIT_CODE が無いので/, null],
   [/終了コード (\d) で(?:終了する|終了し)?/, (s, m) => { assert.equal(s.patrol.status, Number(m[1]), p.dump(s)); }],

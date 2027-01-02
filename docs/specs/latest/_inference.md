@@ -882,7 +882,7 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - 方針資料との照合: そろわないときに facade.sh が返すものと、並行稼働実行の状態が変わる時点は、どちらも方針に記載が無い。3 ファイルの中継と、起動 → 待機 → 中継の順序とは食い違わない
 - Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`
 
-## 20270102_090000_feedback_policy_alignment
+## 20270102_090400_feedback_policy_alignment
 
 - 元の方針資料との食い違いを見直した結果(利用者決定 2027-01-02)を反映した。判断記録は spec-decision-065。
 - 待機の上限 3 つ(BACKGROUND_WAIT_LIMIT_SEC / FINAL_WAIT_BACKGROUND_LIMIT_SEC / FINAL_POLL_LIMIT_SEC)の既定を 604800 秒(7 日)、前の実行を探す範囲を過去 7 日にした。これまでの仮置き(3600 秒・8 時間・24 時間)を置き換える。NFR B.2.2.1(夜間バッチ 8 時間以内)は目標時間として残し、polling の上限とは結びつけない。

@@ -1,0 +1,29 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-051"
+title: "見回りは本番に関わる異常だけを失敗(6)とし、検証側の異常は既定で終了コード 0 と異常の一覧で知らせる"
+status: "approved"
+generated_at: "2026-12-29T13:01:41Z"
+context: |
+  - これまでの見回り(hang-detector.sh)は background だけを見て、ハング疑いだけなら 3、実行エラーや比較異常があれば 6 で終わった。管理 DB に接続できない回は判定をしなかった。
+  - 仕様に引用されている元の方針は、ハング検知をジョブスケジューラの警告終了・異常終了で知らせる。検証側だけの異常で当番を呼び出すことは、大方針(2026-12-28 承認)に合わない。
+  - 関連: spec-decision-020、変更要求 CR-PF-007 / CR-PF-008。
+decision: |
+  1. 本番に関わる異常を 4 種とする: receiver-lost(受け取り手が消えた)、run-vanished(途中で消えた)、result-unknown、stop-unconfirmed。level=error で、終了コードは 6。
+  2. 検証側の異常を 6 種とする: hang-suspected、background-exec-error、rapid-crosscheck-error、compare-missing、verification-not-started、management-db-unavailable。level=warning で、終了コードは既定 0。BACKGROUND_ALERT_EXIT_CODE=3 で警告終了にできる。(2027-01-02: 既定の終了コードは spec-decision-065 で 3 に置き換えた)
+  3. 管理 DB に接続できない回も、ファイルで分かる異常の判定を続ける。接続できないことは、障害ごとに 1 回だけ知らせる。
+  4. 同じ異常は 1 回だけ知らせる規則を保つ。
+  5. 片付いていない異常は list-anomalies.sh で一覧できる。任意の通知コマンドを設定でき、失敗しても見回りの判定は変わらない。
+consequences:
+  positive:
+    - "ジョブスケジューラの障害通知は、本番の対応が要るときだけ届く"
+    - "管理 DB が止まっていても、本番に関わる異常を見つけられる"
+  negative:
+    - "検証側の異常は、一覧か通知コマンドを見ないと気づかない"
+    - "終了コードの意味が今までの仕様と変わるため、既存の設置では監視の設定の見直しが要る"
+alternatives_considered:
+  - name: "検証側の異常も今までどおり 3 / 6 で知らせる"
+    reason_rejected: "本番に影響の無い異常で当番を呼び出すことになるため。設定で 3 は選べる"
+  - name: "通知の宛先を relay-gate の設定に持つ"
+    reason_rejected: "宛先の管理はジョブスケジューラと適用側の責務で、今までの決定(spec-decision-020)と食い違うため"

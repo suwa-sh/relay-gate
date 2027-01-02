@@ -1,0 +1,67 @@
+Spec 差分更新(design 無しモード。元の方針資料との食い違いの見直し。待機の上限の既定を 7 日にし、検証側の異常だけの回を既定で警告終了(3)とする)。
+
+previous_event_ref: 20270101_050000_feedback_execution_spec_flock
+
+変えた既定値(spec-decision-065。利用者決定 2027-01-02):
+
+| 設定・固定値 | 前 | 後 |
+|---|---|---|
+| BACKGROUND_WAIT_LIMIT_SEC | 3600 | 604800(7 日) |
+| FINAL_WAIT_BACKGROUND_LIMIT_SEC | 3600 | 604800(7 日) |
+| FINAL_POLL_LIMIT_SEC | 28800 | 604800(7 日) |
+| 前の実行を探す範囲(固定値) | 過去 24 時間 | 過去 7 日 |
+| HANG_SCAN_WINDOW_HOURS | 72 | 192(8 日)。利用者の確認を待つ |
+| BACKGROUND_ALERT_EXIT_CODE | 0 | 3 |
+
+元の方針資料(tmp/。Git に入っていない)の側を、今の仕様と実装に合わせて直した点(利用者決定 2027-01-02):
+
+- 業務ジョブの入口を relay-gate.sh にした
+- foreground を先に起動し、background の起動・管理 DB への登録・foreground の完了通知を facade.sh --only background のプロセスに切り離すことを書いた
+- background は前の実行の background の終わりを待つこと(BACKGROUND_ORDER=off で切れる)を書いた
+- 成果物の置き場に書けないときも foreground を実行することを書いた
+- 確報は background の終わりを待ち、失敗・時間切れを標準エラーの警告に足すことを書いた
+- 中止コマンドが処理を止めること(TERM、60 秒後に KILL、停止の確認)と、スクリプトの中の ssh 先には届かないことを書いた
+- 実行時間を理由にジョブを止めないことを書いた
+- hang-detector.sh の終了コード(0 / 3 / 6)を書いた
+
+変更要求は、方針資料との食い違いの見直し(作業対象リポジトリの issue 30。利用者決定 2027-01-02)。packet は無い。distillery のスキルを通さず、規則に沿って手作業で直した。
+
+--- 前のイベント 20270101_050000_feedback_execution_spec_flock ---
+
+Spec 差分更新(design 無しモード。execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変える)。
+
+previous_event_ref: 20261230_140000_feedback_container_environment
+
+- execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変えた(spec-decision-062。利用者決定 2027-01-01)。
+- 理由: Rust 製の coreutils の mkdir は、同時に実行すると両方が成功することがあり、排他にならない。CI(Ubuntu 26.04)で、blue と green の同時保存が終了コード 6 になった。同じ系統の mkdir で、同時の mkdir 3,000 回のうち 607 回で両方が成功することを確かめた(GNU は 0 回、flock は 1,500 回のうち 0 回)。
+- execution-spec.lock は空のファイルになり、保存の後も run ディレクトリに残る。残留 lock の判定と強制取得(60 秒)と、実行ログの WARN stale execution-spec lock reclaimed をやめた。
+- 直した箇所: UC「execution-spec.json を確定保存する」の spec.md と tier-facade.md(書き込み手順 1 と 5、クラッシュ耐性、図、BDD 4 件)、_api-summary.yaml、CLI 契約 artifact_layout。
+- 終了コードとエラーの文言は変えていない。要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
+
+変更要求の番号は無い(利用者決定 2027-01-01。CI の失敗の原因を確かめ、排他の手段を変える)。packet は無い。distillery のスキルを使えない環境で、規則に沿って手作業で直した。独立したレビューは受けていない。
+元の方針資料(tmp/)は Git に入っていないため、原文とは照合していない。
+
+--- main の仕様イベント ---
+
+Spec 差分更新(design 無しモード): 2026-12-19 の利用者決定 2 件を仕様へ反映した(dist-pipeline feedback mode。spec 単独)。文面だけを直し、実装の動きは変えない。上流(usdm / rdra / nfr / arch / infra)は今回どれも変わらない。
+
+feedback_request_id: 20261219_162815_impl_feedback_f0147a84
+input_sha256: bcf036fcd4306316e1816c79455996edc84965a5fd97d5f15bdbf7b9ed42679b
+request_ids: CR-f0147a84-001, CR-f0147a84-002
+direct_work_unit_ids: CR-f0147a84-001#1, CR-f0147a84-002#1
+causal_work_unit_ids: CR-f0147a84-001#1, CR-f0147a84-002#1
+packet: docs/pipeline/feedback-runs/20261219_162815_impl_feedback_f0147a84/stage-packets/spec.md
+trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location
+previous_event_ref: 20261216_032000_feedback_restart_same_run_execution_target
+
+CR-f0147a84-001#1(spec 直接所有): foreground の結果の 3 ファイルがそろわないときの標準エラー(error: と artifact_dir: の 2 行)と終了コード 6 の条件を、中継の機能の仕様にそろえた。
+- CLI 契約: 終了コードの共通規約(6 の条件と中継系の説明)、エラーの書式、共通規則 runner_result_incomplete、facade.sh の stderr、facade.sh の終了コード 6 の条件。
+- 出力規約(ui-design.md): 適用範囲、出力チャネル、終了コード表、中継系の終了コードの説明、メッセージ表現規約の「成果物の場所」。
+- UC「slot 実行モードを選択して runner を起動する」: _api-summary.yaml と tier-facade.md の stderr・終了コード 6。
+- 横断検索で見つけた同じ趣旨の食い違い: 中継の機能の _api-summary.yaml、UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md。
+- 中継の機能の spec.md / tier-facade.md は変えない。判断記録: decisions/spec-decision-049。
+
+CR-f0147a84-002#1(spec 直接所有): UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に RUNNING を期待しない書き方に直した。
+- シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md は変えない。判断記録: decisions/spec-decision-050。
+
+元の方針資料(tmp/RelayGateのしくみ.md / tmp/RelayGateの利用イメージ.md)との照合: 2 件とも方針に記載の無い場面で、3 ファイルの中継と、起動 → 待機 → 中継の順序とは食い違わない。

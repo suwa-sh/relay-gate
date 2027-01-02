@@ -4,9 +4,9 @@
 
 | 項目 | 内容 |
 |------|------|
-| イベントID | 20261229_130137_feedback_production_first_policy |
-| 作成日時 | 2026-12-29T13:01:37Z |
-| ソース | 2026-12-28 の本番の実行を最優先にする大方針(前段 requirements / NFR 更新)への追従。foreground を先に起動して検証の受け持ちを切り離し、中断の要求では処理を止めて停止を確かめ、結果不明・停止未確認の後に再実行するかは運用者が決める。見回りは foreground の異常も見つけ、本番に関わる異常だけをジョブの失敗とする。標準はコンテナなしとし、コンテナでの実行は選べる構成とする(arch-decision-028) |
+| イベントID | 20270102_090200_feedback_policy_alignment |
+| 作成日時 | 2027-01-02T09:02:00Z |
+| ソース | 方針資料との食い違いの見直し(2027-01-02)への追従。hang-detector.sh は、検証側の異常だけの回を既定で警告終了とする(spec-decision-065) |
 | 言語 | bash(シェルスクリプト。facade / runner / worker / 監視 / 復旧 / ハウスキープの全スクリプト), SQL(管理 DB のジョブキュー操作。RDB クライアント CLI 経由), JavaScript(CommonJS。BDD の step 定義のみ。実行時には使用しない) |
 | フレームワーク | なし(フレームワーク非採用。bash 標準コマンド + ssh + RDB クライアント CLI で構成) |
 | 技術的制約 | エアーギャップ環境のオンプレミス Linux。実行時にインターネット接続・外部 SaaS を要求しない, UI 画面を持たない。CLI(標準出力・標準エラー・終了コード)と定期ジョブだけで動作する。運用者への異常の通知もハング検知ジョブの終了結果と標準エラーで行い、ジョブスケジューラの既存のジョブ監視・障害通知で届ける。設定された任意の通知コマンドを 1 つ起動できるが、宛先と送信手段は持たない。presentation 系 tier(frontend / web / ui)は作らない, HTTP API は無い。IdP / API Gateway / 認可サービスは導入しない(SSH 鍵と OS 権限のみ), 方針資料の C2/C3/C4 構成(facade / slot runner / rapid-crosscheck runner・worker / final-crosscheck runner・worker / hang-detector / housekeep / background-rerun / abort-*)と Runner Result Contract(stdout.log / stderr.log / exitcode.txt + execution-spec.json)を spec 都合で変更しない, 設定契約(feature flag / slot ジョブマップ / 速報クロスチェック設定 / 確報クロスチェック worker 設定 / ハング検知定期ジョブ設定 / ハウスキープ設定 / 適用文書)の設定所有区分を維持する, 管理 DB は RDB 1 種(ジョブキュー兼管理 DB)。速報側と確報側のデータモデルを分離する, 成果物に特定案件の固有名(製品名・サーバ名・業務名)を記載しない(中立表現), 実行履歴・監査の正本はジョブスケジューラ。relay-gate はファイル(成果物・実行ログ)と管理レコードを残すだけ。保持日数(既定 90 日)を過ぎた終了済みの実行の成果物と管理レコードはハウスキープ定期ジョブが削除する |

@@ -949,7 +949,7 @@ commands:
   - name: "hang-detector.sh"
     tier: "tier-ops"
     synopsis: "hang-detector.sh [--verbose] [--help]"
-    invoked_by: "ジョブスケジューラ(ハング検知定期ジョブ、5 分ごと)。終了コード 6(失敗)と、選んだ場合は 3(警告終了)を、ジョブスケジューラの既存のジョブ監視・障害通知の対象にする。ジョブスケジューラが無い環境では、任意の定期起動の仕組みから起動し、NOTIFY_COMMAND を設定する"
+    invoked_by: "ジョブスケジューラ(ハング検知定期ジョブ、5 分ごと)。終了コード 6(失敗)と 3(警告終了)を、ジョブスケジューラの既存のジョブ監視・障害通知の対象にする。ジョブスケジューラが無い環境では、任意の定期起動の仕組みから起動し、NOTIFY_COMMAND を設定する"
     defined_in_uc: "実行監視業務/background 実行監視フロー/background 実行の経過時間と終了状態を判定する"
     used_by_ucs:
       - "実行監視業務/background 実行監視フロー/ハング疑い・実行エラー・比較異常を通知する"
@@ -1585,7 +1585,7 @@ external_interfaces:
     launch: "`ssh -n -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 {user}@{host} '<shared_rules.remote_record.launch_form>'`(標準の slot runner の起動形。実装の呼び方は `cd {work_dir} && {script} {fixed_params...} {params...}` のままで、その前後で番号と終了コードを記録する。fallback(記録を残せない接続先)は `'cd {work_dir} && {script} {fixed_params...} {params...}'`。オプションはここに書いたものだけ。commands の slot runner の standard_runner.ssh_launch。自作の runner の接続方法は runner の中に閉じる)。credential_ref は参照名のみで、標準の slot runner は ssh の引数に使わない(鍵の所在は適用側の SSH 設定。standard_runner.credential_ref_usage)。ジョブマップの host / user が両方無い・両方空の slot は SSH せず、runner のプロセスユーザーでローカルに `cd {work_dir} && {script} {fixed_params...} {params...}` を実行する(execution-spec.json の host / user は null)"
     exit_code_contract: "リモート実装の終了コードを exitcode.txt に保存。実装を起動する前の接続失敗は 6。起動した後に接続が切れたら、つなぎ直さず結果不明(exitcode.txt は 6。shared_rules.remote_record)"
   - name: "ジョブスケジューラ"
-    role: "facade.sh / final-crosscheck-runner.sh / hang-detector.sh / housekeep.sh / background-rerun.sh / worker(--once)/ abort-*(--yes)を同期起動し、stdout / stderr / 終了コードを実行履歴として保管する(監査の正本)。hang-detector.sh の終了コード 6(失敗)と、選んだ場合は 3(警告終了)、housekeep.sh の 6 を既存のジョブ監視・障害通知の対象にし、運用者へ届ける(このほかに、任意の NOTIFY_COMMAND を起動できる。宛先と送信手段は relay-gate が持たない)"
+    role: "facade.sh / final-crosscheck-runner.sh / hang-detector.sh / housekeep.sh / background-rerun.sh / worker(--once)/ abort-*(--yes)を同期起動し、stdout / stderr / 終了コードを実行履歴として保管する(監査の正本)。hang-detector.sh の終了コード 6(失敗)と 3(警告終了)、housekeep.sh の 6 を既存のジョブ監視・障害通知の対象にし、運用者へ届ける(このほかに、任意の NOTIFY_COMMAND を起動できる。宛先と送信手段は relay-gate が持たない)"
 
 # 管理 DB(RDB)は relay-gate 内部のジョブキュー兼管理 DB(内部データストア)であり、外部システムではない(RDRA 外部システムは上記 5 種: ジョブスケジューラ / 現行実装(blue) / 新実装(green) / 比較ツール / リモート実行ホスト(SSH))。
 internal_datastores:
@@ -1981,7 +1981,7 @@ config_files:
         type: "enum"
         enum: ["0", "3"]
         required: false
-        default: 0
+        default: 3
         description: "検証側の異常(warning)だけの回の終了コード。ほかの値は走査前の設定エラー `error: invalid value key=BACKGROUND_ALERT_EXIT_CODE value=... path: ...` + `hint: use 0 or 3`(2)"
   - file: "final-crosscheck.env"
     path: "$RELAY_GATE_CONFIG_DIR/final-crosscheck.env"

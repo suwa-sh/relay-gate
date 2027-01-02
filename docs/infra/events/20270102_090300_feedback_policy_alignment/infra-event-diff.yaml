@@ -1,0 +1,20 @@
+meta:
+  event_id: "20270102_090300_feedback_policy_alignment"
+  trigger_event: "arch:20270102_090200_feedback_policy_alignment"
+  created_at: "2027-01-02T09:03:00Z"
+  mode: "differential"
+  mcl_rerun: "skipped_targeted_update"
+  mcl_rerun_reason: "既定値と説明の変更だけで、translation に効く入力は変わらない"
+feedback_request:
+  feedback_request_id: "20270102_policy_alignment"
+  request_ids: ["CR-PA-001"]
+  work_unit_ids: ["CR-PA-001#1"]
+changes:
+  previous_event_ref: "20261229_130139_feedback_production_first_policy"
+  outputs_updated:
+    - path: "docs/mcl/product/input/product-input.yaml"
+    - path: "docs/mcl/product/output/product-impl-onprem.yaml"
+    - path: "docs/mcl/product/output/product-observability.yaml"
+    - path: "docs/mcl/product/output/product-workload-model.yaml"
+    - path: "infra/product/onprem/ansible/roles/relay-gate-config/tasks/main.yml"
+    - path: "product-input.yaml"

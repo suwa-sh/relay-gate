@@ -1,0 +1,16 @@
+meta:
+  event_id: "20270102_090200_feedback_policy_alignment"
+  trigger_event: "usdm:20270102_090000_feedback_policy_alignment, rdra:20270102_090000_feedback_policy_alignment, nfr:20270102_090100_feedback_policy_alignment"
+  created_at: "2027-01-02T09:02:00Z"
+  source: "方針資料との食い違いの見直し(2027-01-02)への追従。hang-detector.sh は、検証側の異常だけの回を既定で警告終了とする(spec-decision-065)"
+feedback_request:
+  feedback_request_id: "20270102_policy_alignment"
+  request_ids: ["CR-PA-001"]
+  work_unit_ids: ["CR-PA-001#1"]
+changes:
+  - element: "domain_architecture.bounded_contexts[BC-004].ubiquitous_language「ハング検知ジョブの終了結果による通知」"
+    change: "検証側の異常だけの回の既定を、正常終了から警告終了へ"
+  - element: "system_architecture.tiers[tier-ops] の監視の説明"
+    change: "同上"
+  - element: "system_architecture.tiers[*].rules[SP-018]"
+    change: "同上"

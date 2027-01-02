@@ -10,7 +10,7 @@
 
 ### ハング検知ジョブの結果(受け手としての契約)
 
-- **受け取り方**: ジョブスケジューラの既存のジョブ監視・障害通知。ハング検知定期ジョブのジョブステータスが失敗(設定で選んだ場合は警告終了も)になったときに通知される。検証側の異常は `list-anomalies.sh` の一覧で受け取る。通知の経路と宛先はジョブスケジューラ側の運用で定める
+- **受け取り方**: ジョブスケジューラの既存のジョブ監視・障害通知。ハング検知定期ジョブのジョブステータスが失敗と警告終了になったときに通知される。検証側の異常は `list-anomalies.sh` の一覧で受け取る。通知の経路と宛先はジョブスケジューラ側の運用で定める
 - **見る場所**: ジョブスケジューラの実行履歴に保管されたハング検知ジョブの標準エラー
 - **アクセス権**: 運用者(ジョブスケジューラの障害通知を受ける運用体制。CTP-009)
 
@@ -91,7 +91,7 @@ Feature: ハング検知ジョブの異常終了を確認する - 実行監視�
   Scenario: alert 行だけで段階・種別・対象を判別できる
     Given ハング検知ジョブが run_id=20260830T113000-JOB001-3f9a1c2e job_id=JOB001 role=green のハング疑いを新たに見つけた
     When 運用者がジョブスケジューラの実行履歴で標準エラーを読む
-    Then 標準エラーに "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" の 1 行があり、ジョブステータスは正常(終了コード 0)で、`list-anomalies.sh` の一覧に同じ対象がある
+    Then 標準エラーに "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" の 1 行があり、ジョブステータスは警告終了(終了コード 3)で、`list-anomalies.sh` の一覧に同じ対象がある
 
   Scenario: alert 行の run_id と role から対処コマンドを組み立てられる
     Given 前のシナリオと同じ alert 行を読んだ
@@ -101,5 +101,5 @@ Feature: ハング検知ジョブの異常終了を確認する - 実行監視�
   Scenario: 同じ対象の同じ異常は 1 回だけ届く
     Given 同じ run の green が 30 分間ハング疑いのままである
     When ハング検知ジョブが 5 分ごとに 6 回実行される
-    Then hang-suspected の alert 行が出るのは最初の 1 回だけで、6 回とも終了コード 0 である
+    Then hang-suspected の alert 行が出るのは最初の 1 回だけで、終了コードは最初の回が 3、残りの 5 回が 0 である
 ```

@@ -1,7 +1,7 @@
 version: "1.0"
-event_id: "20261229_130135_feedback_production_first_policy"
-created_at: "2026-12-29T13:01:35Z"
-source: "2026-12-28 の本番の実行を最優先にする大方針に基づく NFR 追従更新(見回りは本番に関わる異常があれば失敗、検証側の異常だけなら既定で正常終了とし、異常の一覧と任意の通知コマンドでも知らせる。比較依頼の抜けは次の見回りで知らせる。グレード値の変更は B.1.1.3 だけで、想定する規模に合わせて Lv1 から Lv2 へ上げた。B.1.1.2 は年間の件数の想定を上げた。trigger_event: rdra:20261229_130133_feedback_production_first_policy)"
+event_id: "20270102_090100_feedback_policy_alignment"
+created_at: "2027-01-02T09:01:00Z"
+source: "方針資料との食い違いの見直し(2027-01-02)への追従。hang-detector.sh は、検証側の異常だけの回を既定で警告終了とする。グレード値の変更は無い"
 
 model_system:
   type: "model1"

@@ -30,7 +30,7 @@ graph LR
   end
   RC["rapid-crosscheck-result.sh\n(tier-rapid-crosscheck)"]
   HD -->|"終了コード / 標準エラー"| JS
-  JS -->|"失敗(設定した場合は警告終了も)"| NT
+  JS -->|"失敗と警告終了"| NT
   NT -->|"障害通知"| READ
   JS -->|"標準エラーの alert 行"| READ
   LOG -->|"監視記録(経過時間・警告時経過時間)"| READ
@@ -124,7 +124,7 @@ sequenceDiagram
 
 | 条件名 | 判定ルール | 適用 tier | 適用箇所 | BDD Scenario |
 |--------|----------|----------|---------|-------------|
-| 通知レベルの判定 | warning の alert 行だけの回は 0(設定で警告終了 3)。失敗(6)は error の alert 行が 1 行以上、またはハング検知ジョブ自身の実行エラー(`error:` 行)。error の alert 行が無い失敗は後者で、warning の alert 行があればそれも確認する | tier-ops | ジョブステータスと標準エラー(UC「background 実行の経過時間と終了状態を判定する」の終了コード表) | 本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01) / alert 行が無い失敗はハング検知ジョブ自身の実行エラーとして扱う |
+| 通知レベルの判定 | warning の alert 行だけの回は警告終了 3(設定で 0)。失敗(6)は error の alert 行が 1 行以上、またはハング検知ジョブ自身の実行エラー(`error:` 行)。error の alert 行が無い失敗は後者で、warning の alert 行があればそれも確認する | tier-ops | ジョブステータスと標準エラー(UC「background 実行の経過時間と終了状態を判定する」の終了コード表) | 本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01) / alert 行が無い失敗はハング検知ジョブ自身の実行エラーとして扱う |
 | CLI による提示 | 提示は終了コード・標準エラー・異常の一覧。UI 画面は無く、通知送信手段も持たない(任意の通知コマンドを 1 つ起動できる)。alert 行の run_id と role をそのまま `abort-*` / `background-rerun.sh` / `rapid-crosscheck-result.sh` の引数に使える | tier-ops | 標準エラーの alert 行 | スクリプトの結果を標準出力・標準エラー・終了コードで判定できる(SPEC-012-01) / 知らせるための設定項目は任意の通知コマンドだけである(SPEC-012-01) |
 | 監視は通知のみ | 異常を見つけても relay-gate は自動で中止・リランしない。対処は運用者の判断と操作で行う | tier-ops | 運用手順 | ハング疑いを一覧で確認して静観する(SPEC-008-04) |
 
@@ -183,7 +183,7 @@ Feature: ハング検知ジョブの異常終了を確認する
     Then どのスクリプトも GUI を必要とせず、契約の各コマンドに stdout / stderr / exit_codes が定義されており、結果は標準出力・標準エラー・終了コードだけで判定できる
 
   Scenario: 本番に関わる異常は失敗、検証側の異常は一覧で判定できる(SPEC-012-01)
-    Given ハング検知ジョブが、ハング疑いだけを新たに見つけた回に標準エラーへ "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" を出して終了コード 0 で終わった
+    Given ハング検知ジョブが、ハング疑いだけを新たに見つけた回に標準エラーへ "alert: level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green job_id=JOB001 elapsed_minutes=74" を出して終了コード 3 で終わった
     When 運用者が list-anomalies.sh を実行する
     Then 一覧に level=warning kind=hang-suspected run_id=20260830T113000-JOB001-3f9a1c2e role=green の行がある
     Given 次の回にハング検知ジョブが標準エラーへ "alert: level=error kind=result-unknown run_id=20260830T114000-JOB002-5e6f7a8b role=blue job_id=JOB002 elapsed_minutes=64" を出して終了コード 6 で終わった
@@ -238,7 +238,7 @@ Feature: ハング検知ジョブの異常終了を確認する
   Scenario: 管理 DB の停止は検証側の異常として届く
     Given RAPID_CROSSCHECK_MODE=background で管理 DB が止まっている
     When ハング検知ジョブが見回りを行い、運用者が list-anomalies.sh を実行する
-    Then ハング検知ジョブは終了コード 0 で終わり、一覧に level=warning kind=management-db-unavailable の行がある
+    Then ハング検知ジョブは終了コード 3 で終わり、一覧に level=warning kind=management-db-unavailable の行がある
     And 次の見回りでは、管理 DB が止まったままでも同じ alert 行は出ない
 ```
 

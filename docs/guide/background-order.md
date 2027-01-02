@@ -28,8 +28,10 @@ sequenceDiagram
 `job-runtime.env`(書かなければ下の値):
 
 ```sh
-BACKGROUND_ORDER=observed        # off にすると待たない
-BACKGROUND_WAIT_LIMIT_SEC=604800 # 待つ上限(秒)。604800 は 7 日
+# off にすると待たない
+BACKGROUND_ORDER=observed
+# 待つ上限(秒)。604800 は 7 日
+BACKGROUND_WAIT_LIMIT_SEC=604800
 ```
 
 長時間かかるジョブでも打ち切らないように、上限は 7 日にしてあります。上限を過ぎると、前が終わっていなくても動きます。待つ相手は、過去 7 日以内に始まった実行です。

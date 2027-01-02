@@ -1,60 +1,20 @@
 meta:
-  event_id: "20261229_130139_feedback_production_first_policy"
-  trigger_event: "arch:20261229_130137_feedback_production_first_policy"
-  created_at: "2026-12-29T13:01:39Z"
+  event_id: "20270102_090300_feedback_policy_alignment"
+  trigger_event: "arch:20270102_090200_feedback_policy_alignment"
+  created_at: "2027-01-02T09:03:00Z"
   mode: "differential"
   mcl_rerun: "skipped_targeted_update"
-  mcl_rerun_reason: "上流(USDM / RDRA / NFR / arch)の変更は、処理の起動順・終わり方・知らせ方と、任意のコンテナの構成で、translation に効く入力は変わらない。新しいミドルウェア・ホスト・接続経路も増えない。MCL 出力の該当記述だけを差分更新した(MCL product-design の全量再実行は行わない)"
+  mcl_rerun_reason: "既定値と説明の変更だけで、translation に効く入力は変わらない"
 feedback_request:
-  feedback_request_id: "20261228_production_first_policy"
-  input_sha256: "f6bd243c9f6be4c2f08c46f92ed5e434170ce40713191ad813c1bdd4fb518af6"
-  request_ids: ["CR-PF-001","CR-PF-002","CR-PF-003","CR-PF-004","CR-PF-005","CR-PF-006","CR-PF-007","CR-PF-008"]
-  work_unit_ids: ["CR-PF-001#1","CR-PF-002#1","CR-PF-003#1","CR-PF-004#1","CR-PF-005#1","CR-PF-006#1","CR-PF-007#1","CR-PF-008#1"]
-direct_work_unit_ids: []
-causal_work_unit_ids: ["CR-PF-001#1","CR-PF-002#1","CR-PF-003#1","CR-PF-004#1","CR-PF-005#1","CR-PF-006#1","CR-PF-007#1","CR-PF-008#1"]
-stage_packet: "docs/pipeline/feedback-runs/20261228_production_first_policy/stage-packets/infrastructure.md"
+  feedback_request_id: "20270102_policy_alignment"
+  request_ids: ["CR-PA-001"]
+  work_unit_ids: ["CR-PA-001#1"]
 changes:
-  event_id: "20261229_130139_feedback_production_first_policy"
-  created_at: "2026-12-29T13:01:39Z"
-  source: "本番の実行を最優先にする大方針(利用者の承認 2026-12-28)に基づくインフラ設計の差分更新: 見回りは本番に関わる異常だけを失敗とし、検証側の異常は異常の一覧と任意の通知コマンドで知らせること、必要なコマンドに flock と setsid を加えること、標準はコンテナなしで、コンテナ(Podman、Docker など)を選べる構成とすることを、入力・ワークロードモデル・実装仕様・監視の記述へ反映する。ホスト・ネットワーク・ミドルウェアは変わらない"
-  arch_event_ref: "20261229_130137_feedback_production_first_policy"
-  nfr_event_ref: "20261229_130135_feedback_production_first_policy"
-  previous_event_ref: "20261116_020000_feedback_standard_runner_job_map_location"
-  mcl_execution:
-    status: "completed"
-    completed_at: "2026-12-29T13:01:39Z"
-    outputs_updated:
-      - path: "docs/mcl/product/input/product-input.yaml"
-        change: "監視の説明とジョブスケジューラの説明を、失敗で知らせる範囲(本番に関わる異常だけ)、検証側の異常の既定(正常終了)、任意の通知コマンドに合わせた。product-input.yaml(イベント直下のコピー)も同一内容。translation のフィールドは不変"
-        work_units: ["CR-PF-007#1","CR-PF-008#1"]
-      - path: "docs/mcl/product/output/product-impl-onprem.yaml"
-        change: "ジョブスケジューラ側の設定例の終わり方を、正常終了 / 失敗(設定で選んだ場合は警告終了も)に直し、業務ジョブの置き換え先を入口の relay-gate.sh にした"
-        work_units: ["CR-PF-003#1","CR-PF-008#1"]
-      - path: "docs/mcl/product/output/product-mapping-onprem.yaml"
-        change: "業務ジョブの置き換え先と配置の説明を、入口の relay-gate.sh に合わせた"
-        work_units: ["CR-PF-003#1"]
-      - path: "docs/mcl/product/output/product-observability.yaml"
-        change: "アラートの条件と宛先を、検証側の異常は異常の一覧と標準エラー、本番に関わる異常は見回りの失敗に直した"
-        work_units: ["CR-PF-007#1","CR-PF-008#1"]
-      - path: "docs/mcl/product/output/product-workload-model.yaml"
-        change: "通知の経路を直し、必要なコマンドに flock と setsid を加え、標準はコンテナなしで、コンテナ(Podman、Docker など)は選べる構成と書き、置き換え先を入口の relay-gate.sh にした"
-        work_units: ["CR-PF-002#1","CR-PF-003#1","CR-PF-008#1"]
-      - path: "infra/product/onprem/README.md"
-        change: "構築手順に、版を入れ替えたらスモークテストとして業務ジョブを 1 つ動かすことと、設定やジョブマップを変えるたびに validate-config.sh を通すことを足した"
-        work_units: ["CR-PF-002#1"]
-    outputs_verified_unchanged:
-      - path: "infra/product/onprem/ansible/"
-        reason: "構築するホスト・ロール・設定ファイルの置き場は変わらない。イメージの作成は利用側の任意で、構築手順には足さない"
-        work_units: ["CR-PF-002#1","CR-PF-003#1","CR-PF-004#1","CR-PF-005#1","CR-PF-006#1"]
-      - path: "docs/mcl/product/output/product-cost-hints.yaml"
-        reason: "コストの前提は変わらない"
-        work_units: ["CR-PF-001#1","CR-PF-002#1","CR-PF-003#1","CR-PF-004#1","CR-PF-005#1","CR-PF-006#1","CR-PF-007#1","CR-PF-008#1"]
-      - path: "docs/cloud-context/"
-        reason: "適合の判定・対象構成の図・選定の記録は、変わった記述に触れていない"
-        work_units: ["CR-PF-001#1","CR-PF-002#1","CR-PF-003#1","CR-PF-004#1","CR-PF-005#1","CR-PF-006#1","CR-PF-007#1","CR-PF-008#1"]
-  arch_feedback:
-    status: "no_new_feedback"
-    reason: "上流で決まった内容を反映しただけで、ティア・依存ルール・方針に関わる新しい知見は無い"
-  writeback_check:
-    result: "not_required"
-    reason: "arch の変更は product-input の入力フィールド(translation)に影響しない"
+  previous_event_ref: "20261229_130139_feedback_production_first_policy"
+  outputs_updated:
+    - path: "docs/mcl/product/input/product-input.yaml"
+    - path: "docs/mcl/product/output/product-impl-onprem.yaml"
+    - path: "docs/mcl/product/output/product-observability.yaml"
+    - path: "docs/mcl/product/output/product-workload-model.yaml"
+    - path: "infra/product/onprem/ansible/roles/relay-gate-config/tasks/main.yml"
+    - path: "product-input.yaml"
