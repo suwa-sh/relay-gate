@@ -153,7 +153,7 @@ shared_rules:
   result_settlement:
     when: "foreground の runner が exitcode.txt を公開しないまま消えたとき"
     who: "facade。facade もいなければ番人が終了コードだけを読んで返し、成果物は公開しない(entrypoint.sh)"
-    steps: "SSH の実行なら、すぐに結果不明とする。手元の実行なら running.lock が外れるのを待ち、impl-exitcode.txt に終了コードがあれば、stdout.log.tmp と stderr.log.tmp を確定名へ移し、その値の exitcode.txt を最後に公開する。無ければ結果不明とし、outcome.txt=result-unknown と exitcode.txt=6 を公開する。exitcode.txt がすでにあれば上書きしない。impl-exitcode.txt が 0〜255 の数値 1 行でなければ、実装の終了記録は無いものとして扱う。末尾の改行は省略できる"
+    steps: "SSH の実行なら、すぐに結果不明とする。手元の実行なら running.lock が外れるのを待ち、impl-exitcode.txt に終了コードがあれば、stdout.log.tmp と stderr.log.tmp を確定名へ移し、その値の exitcode.txt を最後に公開する。無ければ結果不明とし、outcome.txt=result-unknown と exitcode.txt=6 を公開する。exitcode.txt がすでにあれば上書きしない。impl-exitcode.txt が 0〜255 の数値 1 行でなければ、実装の終了記録は無いものとして扱う。末尾の改行は省略できる。終了コードがあっても、stdout と stderr のどちらかに確定名も一時ファイルも無ければ、空のファイルで補わず、exitcode.txt を公開しない(runner_result_incomplete の 2 行と終了コード 6)"
     effect: "結果が分かった実行は普通に終わった実行と同じになり、見回りは途中で消えたと知らせない"
     nobody_left: "facade がいなければ公開しない。exitcode.txt が残らないので、見回りが run-vanished として知らせる"
   unwritable_artifact_root:

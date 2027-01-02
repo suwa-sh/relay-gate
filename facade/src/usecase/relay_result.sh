@@ -54,6 +54,10 @@ relay_result_settle() {
   elif [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] || filesystem_adapter_exit_code_is_present "$role_dir"; then
     return 0
   elif filesystem_adapter_read_exit_code "$role_dir" "$FILESYSTEM_ADAPTER_IMPL_EXITCODE_FILE"; then
+    if ! run_state_repo_logs_are_recoverable "$role_dir"; then
+      # 公開しないで戻り、後段の完備条件に 2 行と終了コード 6 を出させる
+      return 0
+    fi
     run_state_repo_settle_logs "$role_dir" \
       && filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$FILESYSTEM_ADAPTER_EXIT_CODE"
     return

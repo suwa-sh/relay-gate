@@ -96,6 +96,16 @@ run_state_repo_publish_aborted() {
   run_state_repo_publish_time "$1/$FILESYSTEM_ADAPTER_ABORTED_FILE"
 }
 
+# 終了の記録から結果を復旧してよいか: 両方のログに、確定名か一時ファイルの通常のファイルがあること。
+# 欠けたログを空で補って成功と見せない(契約 shared_rules.result_settlement は一時ファイルを確定名へ移すだけ)
+# 引数: role_dir
+run_state_repo_logs_are_recoverable() {
+  local name
+  for name in "$FILESYSTEM_ADAPTER_STDOUT_FILE" "$FILESYSTEM_ADAPTER_STDERR_FILE"; do
+    [ -f "$1/$name$FILESYSTEM_ADAPTER_TMP_SUFFIX" ] || [ -f "$1/$name" ] || return 1
+  done
+}
+
 # 保存できた分の出力を確定名へ移す。確定名も一時ファイルも無ければ、空のファイルを公開する
 # 引数: role_dir
 run_state_repo_settle_logs() {

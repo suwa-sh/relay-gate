@@ -381,6 +381,11 @@ runner_result_settle_previous() {
   local role="$1" role_dir="$2" log_run_id="$RUNNER_RESOLVE_LOG_RUN_ID"
   execution_log_write "$log_run_id" WARN "implementation already started run_id=$log_run_id role=$role"
   if filesystem_adapter_read_exit_code "$role_dir" "$FILESYSTEM_ADAPTER_IMPL_EXITCODE_FILE"; then
+    if ! run_state_repo_logs_are_recoverable "$role_dir"; then
+      RUNNER_RESULT_EXIT_CODE="$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
+      execution_log_write "$log_run_id" ERROR "implementation output is missing run_id=$log_run_id role=$role"
+      return 1
+    fi
     RUNNER_RESULT_EXIT_CODE="$FILESYSTEM_ADAPTER_EXIT_CODE"
     if ! run_state_repo_settle_logs "$role_dir" \
       || ! filesystem_adapter_publish_file "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" "$RUNNER_RESULT_EXIT_CODE"; then
