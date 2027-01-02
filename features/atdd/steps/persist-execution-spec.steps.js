@@ -325,7 +325,10 @@ Then(literal('変更前の内容のまま上書きされていない'), function
   assert.equal(spec.slots.blue.host, 'host-blue-01');
   assert.equal(spec.slots.green.host, 'host-green-01');
   assert.equal(spec.slots.green.map_version, 'map-v3');
-  assert.ok(!this.pesAfter.text.includes('map-v4') && !this.pesAfter.text.includes('-02'), 'changed job map values must not be saved');
+  // 変更後の値そのもの(実行先とマップ版)で判定する。'-02' だけで探すと、run_id や時刻に含まれる日付(毎月 2 日・2 月)に一致して誤って落ちる
+  for (const changed of ['map-v4', 'host-blue-02', 'host-green-02']) {
+    assert.ok(!this.pesAfter.text.includes(changed), `changed job map value must not be saved: ${changed}`);
+  }
   // 再起動した runner は保存の段を既にある節として通り過ぎ、ERROR にはならない
   assertNoErrorLog(this);
   for (const role of ['blue', 'green']) {
