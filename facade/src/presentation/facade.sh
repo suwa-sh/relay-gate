@@ -31,6 +31,8 @@ source "$FACADE_SRC_DIR/domain/job_map.sh"
 source "$FACADE_SRC_DIR/domain/relay_gate_clock.sh"
 # shellcheck source=../domain/slot_launch_plan.sh
 source "$FACADE_SRC_DIR/domain/slot_launch_plan.sh"
+# shellcheck source=../domain/parallel_run.sh
+source "$FACADE_SRC_DIR/domain/parallel_run.sh"
 # shellcheck source=../domain/slot_execution.sh
 source "$FACADE_SRC_DIR/domain/slot_execution.sh"
 # shellcheck source=../domain/operator_status_line.sh
@@ -71,6 +73,12 @@ source "$FACADE_SRC_DIR/usecase/validate_job_map.sh"
 source "$FACADE_SRC_DIR/usecase/validate_feature_flag.sh"
 # shellcheck source=../usecase/validate_rapid_crosscheck.sh
 source "$FACADE_SRC_DIR/usecase/validate_rapid_crosscheck.sh"
+# shellcheck source=../repository/runner_result_repo.sh
+source "$FACADE_SRC_DIR/repository/runner_result_repo.sh"
+# shellcheck source=scheduler_response.sh
+source "$FACADE_SRC_DIR/presentation/scheduler_response.sh"
+# shellcheck source=../usecase/relay_foreground_result.sh
+source "$FACADE_SRC_DIR/usecase/relay_foreground_result.sh"
 # shellcheck source=../usecase/relay_result.sh
 source "$FACADE_SRC_DIR/usecase/relay_result.sh"
 # shellcheck source=../usecase/order_background.sh

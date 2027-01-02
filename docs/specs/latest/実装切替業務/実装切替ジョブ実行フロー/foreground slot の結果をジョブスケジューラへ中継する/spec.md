@@ -109,8 +109,8 @@ sequenceDiagram
 | Runner Result 成果物種別 | stderr.log | 標準エラーへ無加工 | tier-facade | presentation `relay_stderr` |
 | Runner Result 成果物種別 | exitcode.txt | 終了コードへ | tier-facade | presentation `relay_exit_code` |
 | Runner Result 成果物種別 | started-at.txt | 中継しない | tier-facade | — |
-| 速報クロスチェックモード | foreground | background と同じ。検証の受け持ちが、foreground の終了後に parallel_runs を COMPLETED にする | tier-facade | repository `parallel_run_repo` |
-| 速報クロスチェックモード | background | 検証の受け持ちが、foreground の終了後に parallel_runs を COMPLETED にする | tier-facade | repository `parallel_run_repo` |
+| 速報クロスチェックモード | foreground | background と同じ。検証の受け持ちが、foreground の中継の成功後に parallel_runs を COMPLETED にする | tier-facade | repository `parallel_run_repo` |
+| 速報クロスチェックモード | background | 検証の受け持ちが、foreground の中継の成功後に parallel_runs を COMPLETED にする | tier-facade | repository `parallel_run_repo` |
 | 速報クロスチェックモード | off | 管理 DB に触れない(parallel_run は存在しない) | tier-facade | usecase `relay_foreground_result` |
 | ジョブスケジューラ起動ジョブ種別 | 業務ジョブ(facade) | 応答先 | tier-facade | presentation |
 
@@ -122,7 +122,7 @@ sequenceDiagram
 | 速報結果の位置付け | 速報比較の状態・exitcode を応答に混ぜない。速報が失敗しても応答は変わらない | tier-facade | usecase `relay_foreground_result` | 速報クロスチェックが失敗しても応答は変わらない(SPEC-005-05) |
 | CLI による提示 | 応答は stdout / stderr / 終了コードだけ。UI・追加の連携データは無い | tier-facade | presentation | foreground の 3 ファイルをそのまま中継する |
 | 速報クロスチェック有効判定 | RAPID_CROSSCHECK_MODE が foreground / background のときだけ、検証の受け持ちが parallel_runs を更新。中継は管理 DB に触れない | tier-facade | usecase `run_verification` | 中継完了で parallel_run を COMPLETED にする(SPEC-011-01) |
-| Runner Result 完備条件 | exitcode.txt が無いまま runner が消えたときは、SSH の実行ならすぐに結果不明とする。手元の実行なら実装の終わりを待ち、終了コードの記録があれば出力と終了コードを公開してその値を返し、無ければ結果不明(契約 `shared_rules.result_settlement`)。置き場に書けずに公開できなかったときは、保存できた分の出力と実装の終了コードを返す(契約 `shared_rules.unwritable_artifact_root`) | tier-facade | repository `runner_result_repo` | runner が消えて結果を確かめられない場合は結果不明で終える / runner が消えても実装の結果を返す |
+| Runner Result 完備条件 | exitcode.txt が無く、runner がシグナルで消えたか実装の記録があるときは結果の確定を試みる。SSH の実行ならすぐに結果不明とする。手元の実行なら実装の終わりを待ち、終了コードの記録があれば出力と終了コードを公開してその値を返し、無ければ結果不明(契約 `shared_rules.result_settlement`)。置き場に書けずに公開できなかったときは、保存できた分の出力と実装の終了コードを返す(契約 `shared_rules.unwritable_artifact_root`)。通常の中継には、数値 1 行の exitcode.txt と読み取れる通常ファイルの stdout.log・stderr.log が必要。そろわなければ中継せず、標準エラー 2 行と終了コード 6 を返す(契約 `shared_rules.runner_result_incomplete`) | tier-facade | repository `runner_result_repo` | runner が消えて結果を確かめられない場合は結果不明で終える / runner が消えても実装の結果を返す |
 
 ## 計算ルール一覧
 
@@ -135,7 +135,7 @@ sequenceDiagram
 
 | 状態モデル | 遷移元 | 遷移先 | トリガー | 事前条件 | 事後処理 | 適用 tier |
 |-----------|--------|--------|---------|---------|---------|----------|
-| 並行稼働実行 | RUNNING | COMPLETED | 検証の受け持ちが foreground の exitcode.txt の公開を確かめた | RAPID_CROSSCHECK_MODE が off 以外、parallel_runs.status=RUNNING、facade が起動した run(parent_run_id=null) | completed_at を設定。background / 速報の完了は待たない。リラン由来 run(foreground slot なし)の同遷移は UC「実装スクリプトを実行して Runner Result を出力する」/「比較ツールでジョブ単位比較を実行して結果を登録する」が担う | tier-facade |
+| 並行稼働実行 | RUNNING | COMPLETED | 検証の受け持ちが `relayed.txt` で foreground の中継成功を確かめた | RAPID_CROSSCHECK_MODE が off 以外、parallel_runs.status=RUNNING、facade が起動した run(parent_run_id=null) | completed_at を設定。background / 速報の完了は待たない。リラン由来 run(foreground slot なし)の同遷移は UC「実装スクリプトを実行して Runner Result を出力する」/「比較ツールでジョブ単位比較を実行して結果を登録する」が担う | tier-facade |
 
 ## 関連 RDRA モデル
 

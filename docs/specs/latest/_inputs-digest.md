@@ -1,5 +1,6 @@
 design_available: false
 event_id: 20261229_130141_feedback_production_first_policy
+related_event_id: 20270101_170000_feedback_impl_feedback_f0147a84
 
 # arch ダイジェスト
 

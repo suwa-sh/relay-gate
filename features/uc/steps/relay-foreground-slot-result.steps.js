@@ -221,3 +221,32 @@ Then(literal('標準出力が "done"、終了コードが 0 で、facade/<run_id
 Then(literal('標準エラーに "relay-gate:" で始まる行は無い'), function () {
   assertNoStatusLine(this);
 });
+
+Given(literal('blue runner が exitcode.txt を書く前に異常終了した(started-at.txt のみ存在)'), function () {
+  h.setFlags(this, `${PARALLEL} BLUE_IMPL=v1 GREEN_IMPL=v2`);
+  h.supplementFlags(this);
+  h.startManagementDb(this);
+  h.writeExecutable(
+    h.runnerOf(this, 'blue'),
+    [
+      '#!/usr/bin/env bash',
+      'if [ "${1:-}" = "--help" ]; then echo "runner-if-version=1"; exit 0; fi',
+      'date -u +%Y-%m-%dT%H:%M:%SZ >"$RELAY_GATE_ARTIFACT_ROOT/facade/$2/blue/started-at.txt"',
+      'exit 1',
+      '',
+    ].join('\n'),
+  );
+});
+
+Then(literal('標準エラーに "error: foreground runner result incomplete run_id=<run_id> role=blue" が出る'), function () {
+  assert.equal(this.result.stdout, '');
+  assert.equal(this.result.stderr, `error: foreground runner result incomplete run_id=${this.runId} role=blue\nartifact_dir: ${path.join(h.runDir(this), 'blue')}\n`);
+});
+
+Then(literal('RAPID_CROSSCHECK_MODE=background の parallel_runs は RUNNING のままである'), function () {
+  assert.deepEqual(h.dbRows(this, 'SELECT status, completed_at IS NULL FROM parallel_runs'), ['RUNNING|t']);
+});
+
+When(literal('ジョブスケジューラが facade.sh JOB001 を実行する'), function () {
+  h.runRelayGate(this, ['JOB001'], { facade: h.FACADE_SH });
+});

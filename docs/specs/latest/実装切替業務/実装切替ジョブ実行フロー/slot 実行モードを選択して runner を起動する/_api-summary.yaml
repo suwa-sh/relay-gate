@@ -38,14 +38,14 @@ x_cli_commands:
         description: "info を実行ログに出す(stderr には出さない)"
     stdin: "なし"
     stdout: "facade 自身は出力しない。foreground slot の stdout.log を無加工で中継する(UC: foreground slot の結果をジョブスケジューラへ中継する)"
-    stderr: "本番に必要な検証・実行エラーのみ error: 1 行(+ hint: 1 行)。本番に必要な設定の違反が 2 つ以上あるときは、検証コマンドの error 行の順で最初の違反の 1 行(+ hint)だけを出す。検証に必要な設定の違反は foreground を止めず、実行ログと異常の一覧に残す(CLI 契約 facade.sh の config_violation_report)。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す"
+    stderr: "本番に必要な検証・実行エラーのみ error: 1 行(+ hint: 1 行)。本番に必要な設定の違反が 2 つ以上あるときは、検証コマンドの error 行の順で最初の違反の 1 行(+ hint)だけを出す。検証に必要な設定の違反は foreground を止めず、実行ログと異常の一覧に残す(CLI 契約 facade.sh の config_violation_report)。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す。完備しないときは中継せず、標準エラーに error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6(shared_rules.runner_result_incomplete)。"
     exit_codes:
       - code: "foreground の exitcode.txt の値"
         meaning: "foreground slot の終了コードをそのまま中継する"
       - code: 2
         meaning: "JOB_ID 欠落・形式不正 / --run-id・--only の不正 / mode 列挙外 / foreground slot がちょうど 1 つでない / foreground slot の実装版・runner の不備 / feature flag ファイルなし。background slot の不備、RAPID_CROSSCHECK_MODE の列挙外、速報クロスチェックの実体や rapid-crosscheck.env の不備は foreground を止めない(--only background では 2)"
       - code: 6
-        meaning: "foreground の runner 起動失敗、run_id 発行失敗。管理 DB の書き込み失敗と background の起動失敗は検証の受け持ちの中だけの失敗とし、終了コードに反映しない"
+        meaning: "foreground の runner 起動失敗、run_id 発行失敗。管理 DB の書き込み失敗と background の起動失敗は検証の受け持ちの中だけの失敗とし、終了コードに反映しない。foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)場合も 6"
       - code: "6(結果不明 / 停止未確認)"
         meaning: "結果不明 / 停止未確認(区別の正本は標準エラーの最後の状態行)"
       - code: "6(中断)"

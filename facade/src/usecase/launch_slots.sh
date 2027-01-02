@@ -480,7 +480,6 @@ launch_slots() {
       break
     fi
   done
-  execution_log_write "$LAUNCH_SLOTS_RUN_ID" INFO "foreground finished slot=$slot exit_code=$RUNNER_PROCESS_EXIT_CODE"
   if [ "$records" = false ]; then
     # 記録なしの実行では中継しない(出力は runner がそのまま流した)
     if [ "$LAUNCH_SLOTS_RUNNER_KILLED" = true ]; then
@@ -491,5 +490,5 @@ launch_slots() {
   fi
 
   # 5. 結果を中継する(UC「foreground slot の結果をジョブスケジューラへ中継する」)
-  relay_foreground_result "$slot" "$RUNNER_PROCESS_EXIT_CODE"
+  relay_result_foreground "$slot" "$RUNNER_PROCESS_EXIT_CODE"
 }

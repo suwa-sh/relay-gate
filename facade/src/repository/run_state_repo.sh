@@ -13,6 +13,8 @@ RUN_STATE_STOP_REQUESTED_FILE="stop-requested.txt"
 RUN_STATE_SKIPPED_FILE="skipped.txt"
 # shellcheck disable=SC2034  # ほかの層が読む
 RUN_STATE_RECEIVED_FILE="received.txt"
+# 検証の受け持ちが、中継の成功を確かめる印
+RUN_STATE_RELAYED_FILE="relayed.txt"
 RUN_STATE_COMPARISON_SKIPPED_FILE="comparison-skipped.txt"
 # 前の実行の検証側を待ち始めた印と、成功しなかった前の実行の一覧(動かした後も残す)
 # shellcheck disable=SC2034  # ほかの層が読む

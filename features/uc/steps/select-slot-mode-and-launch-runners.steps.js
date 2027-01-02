@@ -129,9 +129,9 @@ Then(literal('facade は blue の PID だけを待機する'), function () {
   h.assertWaitedOnly(this, 'blue', 'green');
 });
 
-Then(literal('parallel_runs に run_id の行が status=RUNNING job_id=JOB001 parameters=["20260830","full"] で存在する'), function () {
+Then(literal('parallel_runs に run_id の行が job_id=JOB001 parameters=["20260830","full"] で存在する'), function () {
   h.assertBecameRunning(this);
-  assert.deepEqual(h.dbRows(this, 'SELECT job_id FROM parallel_runs'), ['JOB001']);
+  assert.deepEqual(h.dbRows(this, 'SELECT run_id, job_id FROM parallel_runs'), [`${this.runId}|JOB001`]);
   const parameters = h.dbRows(this, 'SELECT parameters FROM parallel_runs');
   assert.equal(parameters.length, 1);
   assert.deepEqual(JSON.parse(parameters[0]), ['20260830', 'full']);

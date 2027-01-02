@@ -1,0 +1,193 @@
+stage: S2
+uc_id: f0147a84
+manifest_sha256: cabb4ea43de0a13c4397d950529376c33986aa885659111d2519fcb953cb7c05
+manifest_projection: v2
+result: pass
+scaffold_mode: rerun_after_spec_feedback
+rerun: true
+rerun_reason: "specs event 20270101_170000_feedback_impl_feedback_f0147a84 の反映後のやり直し。実装とテストは残っているため、全段が fail する初回の red baseline は成立しない"
+branch_slug: relay-foreground-slot-result
+tiers:
+  - tier-facade
+red_baseline: pass
+red_baseline_detail:
+  definition: "落ちるのは、文面が変わった Then の skeleton(not implemented を投げる)だけであること"
+  red_total: 4
+  by_stage:
+    - stage: tier_bdd
+      total: 202
+      red: 3
+      passed: 199
+    - stage: uc_bdd
+      total: 131
+      red: 1
+      passed: 129
+      skipped: 1
+      note: "skipped の 1 件は以前からの保留(完了通知の送信。71e88789 の担当)"
+    - stage: atdd
+      total: 10
+      red: 0
+      passed: 10
+      note: "ATDD の本文と step は変えていない。仕様の変更は ATDD の文面に及ばない"
+    - stage: tdd
+      total: 946
+      red: 0
+      passed: 946
+      note: "仕様の文面変更で期待が変わる単体テストは無い(下の unit_test_review)"
+  reason: "4 件とも、新しい文面の Then の skeleton が 'not implemented: <step 文言>' を投げて fail する"
+  red_is_assertion_failure: true
+  undefined_steps: 0
+  ambiguous_steps: 0
+  parse_errors: 0
+transcription_check:
+  method: "仕様の gherkin ブロックをスクリプトで取り出し、# で始まる出典コメント行を除いた feature の本文と完全一致するかを 4 本すべてで確認した。差があった 2 本は、出典コメント行を残して本文を仕様のブロックで置き換えた"
+  files:
+    - feature: features/uc/relay-foreground-slot-result.feature
+      verbatim: true
+      changed: false
+    - feature: facade/features/relay-foreground-slot-result.feature
+      verbatim: true
+      changed: false
+    - feature: features/uc/select-slot-mode-and-launch-runners.feature
+      verbatim: true
+      changed: true
+      changed_scenarios: 2
+    - feature: facade/features/select-slot-mode-and-launch-runners.feature
+      verbatim: true
+      changed: true
+      changed_scenarios: 3
+  unexpected_differences: 0
+retranscribed_scenarios:
+  uc_bdd:
+    - scenario: "並行稼働モードで blue foreground と green background を起動する(SPEC-001-01)"
+      old_then:
+        - "parallel_runs に run_id の行が status=RUNNING job_id=JOB001 parameters=[\"20260830\",\"full\"] で存在する"
+      new_then:
+        - "parallel_runs に status=STARTED の行が INSERT された後に status=RUNNING へ更新される"
+        - "parallel_runs に run_id の行が job_id=JOB001 parameters=[\"20260830\",\"full\"] で存在する"
+      state: red
+      note: "1 行目は既存の実装済み step に一致する。2 行目が skeleton"
+    - scenario: "RAPID_CROSSCHECK_MODE=foreground でも background と同じく parallel_run を作成する(SPEC-005-04)"
+      old_then:
+        - "parallel_runs に run_id の行が status=RUNNING で存在する"
+      new_then:
+        - "parallel_runs に status=STARTED の行が INSERT された後に status=RUNNING へ更新される"
+      state: passed
+      note: "新しい文面は既存の実装済み step に一致するため、skeleton は要らず合格する"
+  tier_bdd:
+    - scenario: "facade_sh は RAPID_CROSSCHECK_MODE=background で parallel_runs を STARTED から RUNNING へ更新する"
+      old_then:
+        - "parallel_runs に run_id job_id=JOB001 status=RUNNING parameters=[] の行が 1 件ある"
+      new_then:
+        - "parallel_runs に run_id job_id=JOB001 parameters=[] の行が 1 件ある"
+      state: red
+    - scenario: "facade_sh は RAPID_CROSSCHECK_MODE=foreground を background と同じに扱う"
+      old_then:
+        - "parallel_runs に run_id の行が status=RUNNING で 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある"
+      new_then:
+        - "parallel_runs に run_id の行が 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある"
+        - "実行ログに \"parallel_run status changed from=STARTED to=RUNNING run_id=<run_id>\" が出る"
+      state: red
+      note: "増えた 2 行目は既存の実装済み step に一致する。1 行目が skeleton"
+    - scenario: "facade_sh は管理 DB 接続の参照名だけを使い認証情報の値を出力しない(SPEC-005-06)"
+      old_then:
+        - "parallel_runs に run_id の行が status=RUNNING で 1 件ある"
+      new_then:
+        - "parallel_runs に run_id の行が 1 件ある"
+      state: red
+skeletons_added:
+  - file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+    steps:
+      - "parallel_runs に run_id の行が job_id=JOB001 parameters=[\"20260830\",\"full\"] で存在する"
+  - file: facade/features/steps/select-slot-mode-and-launch-runners.steps.js
+    steps:
+      - "parallel_runs に run_id job_id=JOB001 parameters=[] の行が 1 件ある"
+      - "parallel_runs に run_id の行が 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある"
+      - "parallel_runs に run_id の行が 1 件ある"
+obsolete_steps:
+  method: "cucumber の --dry-run --format usage で、どの feature からも使われない step 定義(UNUSED)を調べた。UNUSED は次の 5 件だけ。実装済みの step を消すのは足場の段の範囲外のため、この段では残した"
+  removable_in_next_stage:
+    - file: features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+      steps:
+        - "parallel_runs に run_id の行が status=RUNNING job_id=JOB001 parameters=[\"20260830\",\"full\"] で存在する"
+        - "parallel_runs に run_id の行が status=RUNNING で存在する"
+    - file: facade/features/steps/select-slot-mode-and-launch-runners.steps.js
+      steps:
+        - "parallel_runs に run_id job_id=JOB001 status=RUNNING parameters=[] の行が 1 件ある"
+        - "parallel_runs に run_id の行が status=RUNNING で 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある"
+        - "parallel_runs に run_id の行が status=RUNNING で 1 件ある"
+  note: "補助の assertBecameRunning / STATUS_AFTER_RELAY(tier)と h.assertRunningThenCompleted(UC)は、残るほかの step や新しい step の実装で使うかを次の段階で判断する。古い文面を説明するコメント(tier の step ファイル 243 行目付近、features/uc/steps/support/facade-harness.js 512 行目付近)も合わせて直す"
+unit_test_review:
+  result: no_change_needed
+  method: "仕様の反映コミットの差分(共通の CLI コマンド契約、出力規約、この機能の _api-summary.yaml、前の機能の tier-facade.md)を読み、facade/test の該当テストの期待と突き合わせた"
+  findings:
+    - "結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 は、facade_relay.bats / relay_foreground_result.bats / facade_launch.bats がすでに新しい文面どおりに期待している"
+    - "stdout.log・stderr.log が無い・読めない場合は runner_result_repo_foreground.bats と relay_foreground_result.bats が確かめている"
+    - "status=RUNNING を facade.sh の終了後に期待する単体テストは無い"
+  changed_unit_tests: []
+test_runs:
+  - stage: tier_bdd
+    tier: tier-facade
+    cwd: facade
+    command: "npx cucumber-js --config ../cucumber.cjs features"
+    exit_code: 1
+    summary: "202 scenarios (199 passed, 3 failed), 1889 steps (1880 passed, 6 skipped, 3 failed)"
+    fail_reason: "3 件とも新しい文面の skeleton の 'not implemented'"
+  - stage: uc_bdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/uc"
+    exit_code: 1
+    summary: "131 scenarios (129 passed, 1 skipped, 1 failed), 993 steps (991 passed, 1 skipped, 1 failed)"
+    fail_reason: "1 件は新しい文面の skeleton の 'not implemented'"
+  - stage: atdd
+    cwd: "."
+    command: "npx cucumber-js --config cucumber.cjs features/atdd --tags \"@atdd_SPEC-001-03-1 or @atdd_SPEC-001-03-2 or @atdd_SPEC-001-03-3 or @atdd_SPEC-002-01-2 or @atdd_SPEC-002-02-1 or @atdd_SPEC-002-02-2 or @atdd_SPEC-002-02-3 or @atdd_SPEC-005-05-1 or @atdd_SPEC-012-01-1 or @atdd_SPEC-012-02-1\""
+    exit_code: 0
+    summary: "10 scenarios (10 passed), 60 steps (60 passed)"
+    executed_matches_atdd_scenarios: true
+  - stage: tdd
+    tier: tier-facade
+    cwd: facade
+    command: "bats -r test"
+    exit_code: 0
+    summary: "946 tests, 946 ok"
+existing_tests_unbroken:
+  result: pass
+  runs:
+    - "facade/features 全体: 202 件中、文面が変わった 3 件だけが fail。ほかの 199 件は合格"
+    - "features/uc 全体: 131 件中、文面が変わった 1 件だけが fail。129 件合格、1 件は以前からの保留"
+    - "features/atdd 全体(dry-run): 209 scenarios、ambiguous 0。step 未実装のほかの機能の ATDD は 145 件で前回と同じ"
+    - "ATDD のこの機能の 10 件: 全件合格"
+    - "facade の bats 全体: 946 件すべて ok"
+  changed_existing_files:
+    - features/uc/select-slot-mode-and-launch-runners.feature
+    - facade/features/select-slot-mode-and-launch-runners.feature
+    - features/uc/steps/select-slot-mode-and-launch-runners.steps.js
+    - facade/features/steps/select-slot-mode-and-launch-runners.steps.js
+  atdd_feature_body_changed: false
+  facade_src_changed: false
+format_check:
+  tier: tier-facade
+  command: "shfmt -d ."
+  exit_code: 0
+lint:
+  tier: tier-facade
+  command: "find src test -name '*.sh' -exec shellcheck -x {} +"
+  exit_code: 0
+dom_snapshot_tests: not_applicable
+issues: []
+issues_note: "新しい issue は書いていない。機能をまたぐ Scenario の一覧は既存の docs/impl/latest/f0147a84/issues/20261219_154000_cross-uc-scenarios.md のままで、今回の転写で増えた対象は無い。20261219_171500_prior-feature-running-status.md が求めた文面の変更は、今回の転写で feature に入った"
+next_stage_work:
+  implement_steps:
+    - "UC: parallel_runs に run_id の行が job_id=JOB001 parameters=[\"20260830\",\"full\"] で存在する"
+    - "tier: parallel_runs に run_id job_id=JOB001 parameters=[] の行が 1 件ある"
+    - "tier: parallel_runs に run_id の行が 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある"
+    - "tier: parallel_runs に run_id の行が 1 件ある"
+  remove_obsolete_steps: 5
+  unit_tests_to_change: 0
+  facade_src_change_expected: false
+observations:
+  - "時間を確かめるテスト、MB 級の入力を作るテストは足していない"
+  - "cucumber と bats は 1 つずつ直列に実行した。macOS の手元で実行した。PostgreSQL は既存の補助が起こす一時インスタンス"
+completed_at: '2027-01-01T17:22:17+09:00'
+completed_by: dist-impl-implement@0.15.1

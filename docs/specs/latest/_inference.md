@@ -866,3 +866,18 @@ UI 画面が無いため可視化は「出力の集計・表形式」に限る�
 - execution-spec.lock は空のファイルになり、保存の後も run ディレクトリに残る。残留 lock の判定と強制取得(60 秒)と、実行ログの WARN stale execution-spec lock reclaimed をやめた。
 - 直した箇所: UC「execution-spec.json を確定保存する」の spec.md と tier-facade.md(書き込み手順 1 と 5、クラッシュ耐性、図、BDD 4 件)、_api-summary.yaml、CLI 契約 artifact_layout。
 - 終了コードとエラーの文言は変えていない。要求(USDM)と RDRA は変えていない。UC 36 件 / BUC 8 件のまま。
+
+## 差分更新履歴(event 20270101_170000_feedback_impl_feedback_f0147a84)
+
+- trigger_event: `rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location`(上流は今回どれも変わらない。spec だけの差分更新)
+- design_available: false(引数で指定)。UC ツリー(34 UC / 8 BUC / 6 業務)とティア構成は不変。RDRA の要素の追加なし(網羅率の分母・分子は変わらない)
+- 反映した決定(利用者決定 2026-12-19。文面だけを直し、実装の動きは変えない):
+
+| 決定 | 仕様で決めたこと | 正本 | 判断記録 |
+|---|---|---|---|
+| 結果の 3 ファイルがそろわないときの標準エラーと終了コード 6 | そろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは中継をせず、`error: foreground runner result incomplete ...` と `artifact_dir: <path>` の 2 行を出して終了コード 6。そろっていれば relay-gate 自身の出力を足さない | UC「foreground slot の結果をジョブスケジューラへ中継する」の spec.md / tier-facade.md(不変)、CLI 契約 facade.sh | spec-decision-049 |
+| 起動の機能のシナリオの並行稼働実行の状態 | facade.sh の終了後に RUNNING を期待しない。STARTED → RUNNING の遷移で書くか、状態を条件から外す | UC「slot 実行モードを選択して runner を起動する」の spec.md / tier-facade.md | spec-decision-050 |
+
+- 影響した UC: slot 実行モードを選択して runner を起動する(spec / tier-facade / _api-summary)、foreground slot の結果をジョブスケジューラへ中継する(_api-summary だけ)、切り替えた運用モードで業務ジョブを実行する(tier-facade / _api-summary)。横断は CLI 契約(cli-command-contract.yaml)と出力規約(ui-design.md)。USDM 受入基準対応表・トレーサビリティは不変(シナリオ名は変えていない)
+- 方針資料との照合: そろわないときに facade.sh が返すものと、並行稼働実行の状態が変わる時点は、どちらも方針に記載が無い。3 ファイルの中継と、起動 → 待機 → 中継の順序とは食い違わない
+- Step6.5 反証レビュー: `_review/round-*.yaml` と `_review/implementation-readiness.md`

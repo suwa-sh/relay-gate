@@ -250,7 +250,8 @@ Feature: slot 実行モードを選択して runner を起動する
     And green runner が --role green --mode background -- 20260830 full でその後に起動される
     And blue runner の環境変数に RAPID_CROSSCHECK_MODE=off が、green runner の環境変数に RAPID_CROSSCHECK_MODE=background RAPID_CROSSCHECK_RUNNER=/opt/relay-gate/rapid-crosscheck-runner.sh が、それぞれ自 slot の BLUE_IMPL=v1 または GREEN_IMPL=v2 が設定されている
     And facade は blue の PID だけを待機する
-    And parallel_runs に run_id の行が status=RUNNING job_id=JOB001 parameters=["20260830","full"] で存在する
+    And parallel_runs に status=STARTED の行が INSERT された後に status=RUNNING へ更新される
+    And parallel_runs に run_id の行が job_id=JOB001 parameters=["20260830","full"] で存在する
 
   Scenario: foreground を先に起動し、その終了だけを待機する(SPEC-002-01)
     Given feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background が定義されている
@@ -301,8 +302,8 @@ Feature: slot 実行モードを選択して runner を起動する
 
   Scenario: RAPID_CROSSCHECK_MODE=foreground でも background と同じく parallel_run を作成する(SPEC-005-04)
     Given feature flag に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=foreground が定義されている
-    When ジョブスケジューラが relay-gate.sh JOB001 を実行する
-    Then parallel_runs に run_id の行が status=RUNNING で存在する
+    When ジョブスケジューラが facade.sh JOB001 を実行する
+    Then parallel_runs に status=STARTED の行が INSERT された後に status=RUNNING へ更新される
     And rapid_runs に run_id の行が completion_status=PENDING で存在する
     And green runner の環境変数に RAPID_CROSSCHECK_MODE=foreground と RAPID_CROSSCHECK_RUNNER が設定されている
     And blue runner の環境変数は RAPID_CROSSCHECK_MODE=off で、execution-spec.json の rapid_crosscheck_mode は foreground である

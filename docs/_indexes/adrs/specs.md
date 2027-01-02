@@ -54,8 +54,8 @@
 | 46 | [シナリオ「既存の節は上書きしない」の前提に、Runner Result がまだ公開されていないことを書き足す](../../specs/events/20261216_015000_feedback_impl_feedback_5ebe8db7/decisions/spec-decision-046.yaml) | approved |
 | 47 | [SSH 接続失敗と速報クロスチェックの場面の前提を、ジョブマップの列と起動の約束で表せる形に直す](../../specs/events/20261216_015000_feedback_impl_feedback_5ebe8db7/decisions/spec-decision-047.yaml) | approved |
 | 48 | [同じ run_id の通常起動の再起動では、実装をそのときのジョブマップの解決結果で動かし、保存済みの節は使わず変えないことを明記する](../../specs/events/20261216_032000_feedback_restart_same_run_execution_target/decisions/spec-decision-048.yaml) | approved |
-| 49 | [foreground を先に起動し、検証側を切り離した「検証の受け持ち」に移す。設定の違反は本番に必要なものだけで止める](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-049.yaml) | approved |
-| 50 | [処理を止める中止と、結果不明の扱いを定め、終了コード 6 と状態の 1 行で知らせる](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-050.yaml) | approved |
+| 49 | [結果の 3 ファイルがそろわないときの標準エラー 2 行と終了コード 6 の条件を、中継の機能の仕様にそろえる](../../specs/latest/decisions/spec-decision-049.yaml) | approved |
+| 50 | [runner を起動する機能のシナリオで、facade.sh の終了後に並行稼働実行が RUNNING であることを期待しない](../../specs/latest/decisions/spec-decision-050.yaml) | approved |
 | 51 | [見回りは本番に関わる異常だけを失敗(6)とし、検証側の異常は既定で終了コード 0 と異常の一覧で知らせる](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-051.yaml) | approved |
 | 52 | [標準はコンテナなしとし、コンテナでの実行を選べる構成として、番人(entrypoint.sh)、使うコマンドの一覧、起動先の切り替えを契約に加える](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-052.yaml) | approved |
 | 53 | [実装の番号と終了コードを手元と SSH 先の両方に残し、動いているかどうかをその記録で決める](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-053.yaml) | approved |
@@ -66,3 +66,7 @@
 | 58 | [本番の通り道を、起動・返却・中断の伝達・検証側の切り離し・記録だけに絞る](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-058.yaml) | approved |
 | 59 | [異常の一覧に終了コードの列(exit_code)を足し、分かった異常もしばらく残す](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-059.yaml) | approved |
 | 60 | [業務ジョブの入口を relay-gate.sh の 1 つにし、facade.sh を内部の部品にする](../../specs/events/20261229_130141_feedback_production_first_policy/decisions/spec-decision-060.yaml) | approved |
+| 61 | [SELinux が有効なサーバーと、NFS で成果物の置き場を共有する構成の前提を、契約に書く](../../specs/events/20261230_140000_feedback_container_environment/decisions/spec-decision-061.yaml) | approved |
+| 62 | [execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変える](../../specs/events/20270101_050000_feedback_execution_spec_flock/decisions/spec-decision-062.yaml) | approved |
+| 63 | [foreground を先に起動し、検証側を切り離した「検証の受け持ち」に移す。設定の違反は本番に必要なものだけで止める](../../specs/latest/decisions/spec-decision-063.yaml) | approved |
+| 64 | [処理を止める中止と、結果不明の扱いを定め、終了コード 6 と状態の 1 行で知らせる](../../specs/latest/decisions/spec-decision-064.yaml) | approved |

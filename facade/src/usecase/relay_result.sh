@@ -137,39 +137,41 @@ relay_result_unsaved() {
 # RelayForegroundResultCommand
 # 引数: slot runner_exit_code
 # 戻り値: foreground の exitcode.txt の値 / 6(結果不明・停止未確認・中断・3 ファイルの不備)
-relay_foreground_result() {
-  local slot="$1" runner_exit_code="$2" role_dir="$LAUNCH_SLOTS_RUN_DIR/$1" exit_code status=""
+relay_result_foreground() {
+  local slot="$1" runner_exit_code="$2" role_dir="$LAUNCH_SLOTS_RUN_DIR/$1" exit_code=0
   if [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] && [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
-    if ! filesystem_adapter_dir_is_writable "$role_dir" || ! relay_result_settle "$slot" "$role_dir"; then
+    if ! filesystem_adapter_dir_is_writable "$role_dir"; then
       relay_result_unsaved "$slot" "$role_dir" "$runner_exit_code"
       return
     fi
+    # シグナルで消えた runner、または実装の記録があるときは結果の確定を試みる
+    if [ "$runner_exit_code" -gt 128 ] || implementation_process_read_record "$role_dir" \
+      || [ -f "$role_dir/$FILESYSTEM_ADAPTER_IMPL_EXITCODE_FILE" ] || [ "$LAUNCH_SLOTS_STOP_SIGNALED" = true ]; then
+      if ! relay_result_settle "$slot" "$role_dir"; then
+        relay_result_unsaved "$slot" "$role_dir" "$runner_exit_code"
+        return
+      fi
+    fi
   fi
 
-  if [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
-    # aborted.txt があり exitcode.txt が無い = 停止を確かめた中断
-    status="$OPERATOR_STATUS_ABORTED"
-    exit_code="$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
-  elif filesystem_adapter_read_exit_code "$role_dir"; then
-    exit_code="$FILESYSTEM_ADAPTER_EXIT_CODE"
+  if [ -e "$role_dir/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] && [ ! -e "$role_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
+    if [ -f "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" ] && [ -f "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" ]; then
+      relay_result_stream_logs "$slot" "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
+      relay_result_print_status "$OPERATOR_STATUS_ABORTED" "$LAUNCH_SLOTS_RUN_ID"
+      relay_result_mark_received
+      return "$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
+    fi
+  fi
+
+  relay_foreground_result "$LAUNCH_SLOTS_RUN_ID" "$slot" "$role_dir" || exit_code=$?
+  if [ "$RELAY_FOREGROUND_RESULT_VALID" = true ]; then
     run_state_repo_read_outcome "$role_dir"
-    status="$RUN_STATE_OUTCOME"
-  else
-    exit_code=""
+    if [ -n "$RUN_STATE_OUTCOME" ]; then
+      relay_result_print_status "$RUN_STATE_OUTCOME" "$LAUNCH_SLOTS_RUN_ID"
+    fi
   fi
-  if [ -z "$exit_code" ] || [ ! -r "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" ] || [ ! -r "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" ]; then
-    # 3 ファイルが揃っていない(relay-gate 自身のエラー。中継しない)
-    launch_slots_fail "foreground runner result incomplete run_id=$LAUNCH_SLOTS_RUN_ID role=$slot"
-    launch_slots_shown "$role_dir"
-    printf '%s\n' "artifact_dir: $LAUNCH_SLOTS_SHOWN" >&2 || true
-    relay_result_print_status "$OPERATOR_STATUS_ERROR" "$LAUNCH_SLOTS_RUN_ID"
-    relay_result_mark_received
-    return "$SLOT_EXECUTION_EXIT_EXECUTION_ERROR"
-  fi
-
-  relay_result_stream_logs "$slot" "$role_dir/$FILESYSTEM_ADAPTER_STDOUT_FILE" "$role_dir/$FILESYSTEM_ADAPTER_STDERR_FILE" "$exit_code"
-  if [ -n "$status" ]; then
-    relay_result_print_status "$status" "$LAUNCH_SLOTS_RUN_ID"
+  if [ "$RELAY_FOREGROUND_RESULT_RELAYED" = true ] && parallel_run_completes_on_relay "$RAPID_CROSSCHECK_MODE"; then
+    run_state_repo_publish_time "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RELAYED_FILE" || true
   fi
   relay_result_mark_received
   return "$exit_code"

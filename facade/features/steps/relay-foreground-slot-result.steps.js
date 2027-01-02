@@ -125,6 +125,16 @@ Then(literal('終了コード 6 で、stderr の最後の行が "relay-gate: sta
   assert.ok(lastStderrLine(this).startsWith(`relay-gate: status=result-unknown rerun=check run_id=${this.runId}`), dump(this));
 });
 
+Given(literal('スタブ runner が blue/started-at.txt だけを書いてシグナルで消える'), function () {
+  assignBlue(this, [STARTED, 'kill -KILL "$$"']);
+});
+
+Then(literal('終了コード 6 で stderr に "error: foreground runner result incomplete run_id=<run_id> role=blue" が出る'), function () {
+  assert.equal(this.result.status, 6, dump(this));
+  assert.equal(this.result.stdout, '');
+  assert.equal(this.result.stderr, `error: foreground runner result incomplete run_id=${this.runId} role=blue\nartifact_dir: ${path.dirname(blueFile(this, 'exitcode.txt'))}\n`);
+});
+
 // ---- 管理 DB ----
 
 Given(literal('管理 DB が起動しており feature-flag.env に RAPID_CROSSCHECK_MODE=background がある'), function () {
@@ -141,7 +151,10 @@ Then(literal('parallel_runs の run_id の行は status=COMPLETED で completed_
 });
 
 Then(literal('実行ログに "parallel_run status changed from=RUNNING to=COMPLETED" が出る'), function () {
-  assert.ok(executionLog(this).includes('parallel_run status changed from=RUNNING to=COMPLETED'), executionLog(this));
+  const log = executionLog(this);
+  const relay = log.indexOf(`relay finished run_id=${this.runId} `);
+  const completed = log.indexOf(`parallel_run status changed from=RUNNING to=COMPLETED run_id=${this.runId}`);
+  assert.ok(relay !== -1 && completed > relay, log);
 });
 
 // 検証の受け持ちが RUNNING にした後で、参照名の接続先を、つながらない場所(空のディレクトリのソケット)に替える

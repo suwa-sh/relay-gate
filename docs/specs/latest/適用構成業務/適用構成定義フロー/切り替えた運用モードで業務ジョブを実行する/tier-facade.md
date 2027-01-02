@@ -36,7 +36,7 @@
 
 ## 出力契約
 
-- **stdout / stderr / 終了コード**: 運用モードによらず foreground slot の 3 ファイルを無加工中継(UC「foreground slot の結果をジョブスケジューラへ中継する」)。運用モードの違いは応答元 slot だけで、形式は同じ
+- **stdout / stderr / 終了コード**: 運用モードによらず foreground slot の 3 ファイルを無加工中継(3 ファイルがそろわないときの stderr と終了コード 6 を含め、UC「foreground slot の結果をジョブスケジューラへ中継する」)。運用モードの違いは応答元 slot だけで、形式は同じ
 - **実行ログ**(定義元: UC「slot 実行モードを選択して runner を起動する」): `INFO feature flag loaded blue_mode=... green_mode=... rapid_crosscheck_mode=... blue_impl=... green_impl=... operation_mode=parallel`(起動のたび。operation_mode の値は parallel / green_only / next_gen_parallel / custom。設定版は無い)
 - **実行ログの行形式**: `_cross-cutting/ux-ui/ui-design.md` のログ行形式 `{script} {run_id} {ローカル出力日時} {LEVEL} {message}` に従う。情報「実行ログ」の属性「出力日時」はこの ローカル時刻列に対応する
 - **終了コード**:
@@ -45,7 +45,7 @@
 |-------|------|------|
 | foreground の exitcode.txt の値 | 業務結果 | 運用モードによらず |
 | 2 | 設定検証エラー | 本番に必要な設定の違反(両 foreground / foreground 無し等)。runner は起動しない。検証に必要な設定の違反は foreground を止めない |
-| 6 | 実行エラー | foreground の runner 起動失敗。管理 DB の停止と background の起動失敗は終了コードに反映しない |
+| 6 | 実行エラー | foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)場合、または foreground の runner 起動失敗。管理 DB の停止と background の起動失敗は終了コードに反映しない |
 | 6(状態行あり) | 結果不明 / 停止未確認 / 中断(どれかは標準エラーの最後の状態行の status で区別) | 運用モードによらず同じ。stderr の最後に状態の 1 行を出す |
 
 ## UC ロジック

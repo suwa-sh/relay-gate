@@ -8,6 +8,10 @@
 | Created At | 2027-01-01T05:00:00Z |
 | Source | Spec 差分更新(design 無しモード。execution-spec.json の保存の排他を、mkdir のディレクトリから flock のファイルへ変える) |
 | UC 総数 | 36 |
+| main の Event ID | 20270101_170000_feedback_impl_feedback_f0147a84 |
+| main の Created At | 2027-01-01T17:00:00Z |
+| main の Source | Spec 差分更新(design 無しモード。2026-12-19 の利用者決定 2 件の反映。文面だけを直し、実装の動きは変えない)。(1) foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは、標準エラーへ error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6、という中継の機能の仕様に、CLI 契約(facade.sh の stderr・終了コード 6・共通規則 runner_result_incomplete・終了コードの共通規約・エラーの書式)、出力規約、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md、中継の機能の _api-summary.yaml、UC「切り替えた運用モードで業務ジョブを実行する」の _api-summary.yaml / tier-facade.md をそろえた。3 ファイルがそろっているときに relay-gate 自身の出力を足さないことは変わらない(spec-decision-049)。(2) UC「slot 実行モードを選択して runner を起動する」のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)の結果を、facade.sh の終了後に RUNNING を期待しない書き方(遷移で書く、または状態を条件から外す)に直した(spec-decision-050)。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md は変えない。元の方針資料(しくみ・利用イメージ)との照合: 2 件とも方針に記載の無い場面で、食い違わない。上流(usdm / rdra / nfr / arch / infra)は今回変わらない。trigger_event: rdra:20261116_013000_feedback_standard_runner_job_map_location, arch:20261116_015000_feedback_standard_runner_job_map_location |
+| main の UC 総数 | 34 |
 | API 総数 | 0 |
 | 非同期イベント総数 | 3 |
 | 業務数 | 6 |

@@ -1,0 +1,12 @@
+round: 2
+findings:
+  - id: "R-2"
+    viewpoint: 4
+    severity: "minor"
+    target: "実装切替業務/実装切替ジョブ実行フロー/foreground slot の結果をジョブスケジューラへ中継する/_api-summary.yaml"
+    claim: "facade.sh の stderr の「3 ファイルがそろっていれば、ほかに何も出さない」に時点の限定が無く、起動前に未知キーの warn 行を stderr へ出す既存の規則と字面で食い違う。round 1 の時点からある文で、R-1 の修正で生じたものではない。"
+    evidence: "CLI 契約の facade.sh の stderr、出力規約(ui-design.md)、UC「slot 実行モードを選択して runner を起動する」の _api-summary.yaml / tier-facade.md は、どれも「foreground の終了後は(に)」と限定している。この 1 か所だけ限定が無い。一方、CLI 契約の config_violation_report.surrounding_lines と、起動の UC の tier-facade.md のシナリオ「facade_sh は未知キーを warn にとどめ 9 キー以外を必須にしない」では、foreground の exitcode.txt の値で終わる実行でも stderr に warn: unknown key が出る。文末で起動の UC へ参照しているのは error: だけで、warn には触れていない。"
+    suggested_fix: "「foreground の終了後は、3 ファイルがそろっていれば stderr.log の内容のほかに何も出さない」とし、文末の参照を「runner 起動前のエラー・未知キーの warn と、runner の起動失敗の error: は UC「slot 実行モードを選択して runner を起動する」」にする。"
+resolved:
+  - id: "R-2"
+    resolution: "fixed: 「foreground の終了後は」を補い、未知キーの warn も UC「slot 実行モードを選択して runner を起動する」への参照に含めた。オーケストレータが修正後の文面を CLI 契約と照合した"

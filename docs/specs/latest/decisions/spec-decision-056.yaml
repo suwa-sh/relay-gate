@@ -8,7 +8,7 @@ generated_at: "2026-12-29T13:01:41Z"
 context: |
   - 結果不明・停止未確認の後に再実行するかは、運用者が決める(spec-decision-055)。決める前に、業務処理がまだ動いているかを、実行先に入って調べる必要があった。
   - 2026-12-29 に利用者が、異常の一覧(list-anomalies.sh)に動いているかを足すと決めた。見回り(hang-detector.sh)の知らせは対象にしない。
-  - 関連: spec-decision-050 / 051 / 055、変更要求 CR-PF-008。
+  - 関連: spec-decision-064 / 051 / 055、変更要求 CR-PF-008。
 decision: |
   1. 一覧に process の列を足す。値は running(動いている)/ stopped(止まっている)/ unknown(不明)。業務処理の起動に当たらない異常は `-` とする。
   2. 終わった記録があれば接続せずに stopped とする。無ければ、起動時に残したプロセスの記録(remote_record / local_record の alive_check)で確かめる。

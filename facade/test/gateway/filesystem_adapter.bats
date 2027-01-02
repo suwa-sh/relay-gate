@@ -154,3 +154,27 @@ setup() {
 	# Assert
 	[ "$FILESYSTEM_ADAPTER_SLOT_STATE" = "$FILESYSTEM_ADAPTER_SLOT_PUBLISHED" ]
 }
+
+@test "filesystem_adapter_lock_acquire_親ディレクトリが無い場合は失敗すること" {
+	run filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/missing/execution-spec.lock" 0
+	[ "$status" -eq 1 ]
+}
+
+@test "filesystem_adapter_lock_acquire_親ディレクトリが読み取り専用の場合は失敗すること" {
+	mkdir -p "$BATS_TEST_TMPDIR/run"
+	chmod 0555 "$BATS_TEST_TMPDIR/run"
+	run filesystem_adapter_lock_acquire "$BATS_TEST_TMPDIR/run/execution-spec.lock" 0
+	chmod 0755 "$BATS_TEST_TMPDIR/run"
+	[ "$status" -eq 1 ]
+}
+
+@test "filesystem_adapter_lock_acquire_相手が取得している間は取れず解放後は同じファイルで取れること" {
+	local lock_file="$BATS_TEST_TMPDIR/execution-spec.lock"
+	filesystem_adapter_lock_acquire "$lock_file" 0
+	run flock -n -x "$lock_file" true
+	[ "$status" -eq 1 ]
+	filesystem_adapter_lock_release
+	[ -f "$lock_file" ]
+	filesystem_adapter_lock_acquire "$lock_file" 0
+	filesystem_adapter_lock_release
+}

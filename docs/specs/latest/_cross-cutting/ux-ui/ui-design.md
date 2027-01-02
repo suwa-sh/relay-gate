@@ -13,6 +13,7 @@
 | `final-crosscheck-runner.sh` の確報中継(依頼に保存された `stdout` → stdout、`stderr` → stderr、`exit_code` → 終了コード) | **適用外(無加工)** | 確報結果の中継制約(条件)。依頼の状態名や集計結果を追記しない |
 
 - 中継経路でも、中継に至る**前**の relay-gate 自身のエラー(設定検証 NG・run_id 発行失敗・polling 上限超過など)は本規約に従い stderr + 終了コード 2 / 3 / 6 で返す
+- `facade.sh` は、foreground の終了後に Runner Result の 3 ファイルがそろっていれば、中継する内容のほかに何も出さない。そろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない)ときは中継をせず、relay-gate 自身のエラーとして stderr に 2 行を出して終了コード 6 で返す(2 行の書式は「メッセージ表現規約」の「成果物の場所」)
 - 中継経路で relay-gate 自身の info / warn を出す必要がある場合は stderr ではなく実行ログファイルに出す(stdout / stderr を汚さない。arch CLP-002)
 
 ## 出力チャネル
@@ -20,7 +21,7 @@
 | チャネル | 用途 | 例 |
 |---------|------|---|
 | stdout | 正常な結果・データ(パイプ可能)。`key=value` の 1 行 1 事実、または TSV(ヘッダー行あり) | `run_id=20260830T113000-JOB001-3f9a1c2e`<br>`status=SUCCEEDED` |
-| stderr | エラー・警告・診断メッセージ。`error:` / `warn:` / `info:` 接頭辞。例外: hang-detector の通知は `alert:` 接頭辞の 1 件 1 行(下記「ハング検知の通知出力」) | `error: job_id=JOB001 not found in job map slot=green map=/etc/relay-gate/green-job-map.csv` |
+| stderr | エラー・警告・診断メッセージ。`error:` / `warn:` / `info:` 接頭辞。例外: hang-detector の通知は `alert:` 接頭辞の 1 件 1 行(下記「ハング検知の通知出力」)。`facade.sh` は `error:` の次の行に `artifact_dir:` を出す場合がある(下記「メッセージ表現規約」の「成果物の場所」) | `error: job_id=JOB001 not found in job map slot=green map=/etc/relay-gate/green-job-map.csv` |
 | 終了コード | 結果の分類(下記) | `2` |
 | 実行ログファイル | 各スクリプトの run_id 付き実行ログ(stdout / stderr を汚さない) | `facade.sh 20260830T113000-JOB001-3f9a1c2e 2026-08-30T11:30:00 INFO slot started slot=green mode=background pid=12345` |
 | 成果物ファイル | Runner Result Contract(`started-at.txt` / `stdout.log` / `stderr.log` / `exitcode.txt` / `execution-spec.json`。中止時のみ `aborted.txt`。writer は abort-blue.sh / abort-green.sh) | `facade/20260830T113000-JOB001-3f9a1c2e/green/exitcode.txt` |
@@ -38,10 +39,10 @@ _inference.md 採用値 #2(共通 4 分類)。
 | 0 | 成功 | 処理が完了した。参照系は対象が見つかり出力できた |
 | 2 | 入力・引数・設定検証エラー | 引数不足・不正な値・未知のオプション、feature flag / ジョブマップ / 比較ツール起動コマンド設定の検証 NG(foreground × foreground、必須キー欠落、enum 外の値、runner 実体なし・実行不可、CSV クォート不正、`fixed_params` の JSON 配列不正、host / user の片方だけ空、比較ツール起動コマンドが絶対パスでない・実行不可・速報の `{job_id}` 欠落 等)、非対話で `--yes` なし、環境変数の未設定、読んだ設定ファイルの入力の守備範囲の違反(NUL / UTF-8 / BOM / CR、env の invalid line・同じキーの重複を含む。設定ファイルを読む全コマンドに共通で、各コマンドの終了コードの条件に列挙が無くても 2。runner IF は exitcode.txt=2。契約 `conventions.exit_codes` / `config_input_rules`) |
 | 3 | 業務エラー | 事前検証 NG(rerun: 元の mode が foreground / off、元の実行が RUNNING(`exitcode.txt` も `aborted.txt` も無い)、role 未対応)、中止不可(abort: 対象が RUNNING でない / 速報比較依頼が REQUESTED・CLAIMED・RUNNING のいずれでもない(終端状態)/ 確報比較依頼が RUNNING でない)、停止確認 `no`、参照系で対象 run_id が存在しない、hang-detector が新たに知らせる異常が検証側だけで、設定で警告終了を選んだとき、RAPID_CROSSCHECK_MODE=off で管理 DB を使わない構成での速報系・参照系の拒否(`abort-rapid-crosscheck.sh` / `rapid-crosscheck-result.sh` / `run-lineage.sh` / `hang-detect-trend.sh`。`abort-blue.sh` / `abort-green.sh` は off でも `aborted.txt` で中止が成立するため該当しない) |
-| 6 | 実行エラー | SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み・移動・削除の失敗、polling 上限超過、内部エラー(想定外の例外)。hang-detector が background 実行エラー・速報クロスチェック異常を新たに知らせた場合も 6 |
+| 6 | 実行エラー | SSH 接続・実行失敗、管理 DB 接続・SQL 失敗、比較ツールの起動失敗、成果物ファイルの書き込み・移動・削除の失敗、polling 上限超過、foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)、内部エラー(想定外の例外)。hang-detector が background 実行エラー・速報クロスチェック異常を新たに知らせた場合も 6 |
 
 - `1` は使わない(`set -euo pipefail` による予期しない終了を `1` として区別できるようにするため。`1` を観測したら内部バグとして扱う)
-- 中継系(`facade.sh` foreground / `final-crosscheck-runner.sh`)は保存済み exitcode を**そのまま**返す(上表を適用しない)
+- 中継系(`facade.sh` foreground / `final-crosscheck-runner.sh`)は保存済み exitcode を**そのまま**返す(上表を適用しない)。`facade.sh` は、foreground の Runner Result がそろわず中継できないときは上表の `6` を返す
 - hang-detector は終了コードそのものが通知になる(0 = 新たな異常なし、3 = ハング疑いだけ、6 = エラーあり。下記「ハング検知の通知出力」)
 - worker(`rapid-crosscheck-worker.sh` / `final-crosscheck-worker.sh`)は比較ツールの終了コードを依頼レコードに保存するだけで、worker 自身の終了コードには反映しない(`--once` で依頼を 1 件処理できたら 0、依頼が無くても 0、claim / DB / 比較ツール起動に失敗したら 6)
 
@@ -185,6 +186,7 @@ $ echo $?
   - 設定ファイルの入力の守備範囲の違反は全コマンド共通で、該当行ごとに 1 行を出す(バイト・改行の違反は 1 行 1 種類 1 行、duplicate key は重複したキーごとに 1 行)。報告の順は契約 `config_input_rules.byte_checks`(バイト・改行。CSV・env 共通)と `config_input_rules.env_files`(env の検査の段)に従う(下記「設定ファイルの入力の守備範囲の定型文」)
   - `hang-detector.sh` は対象ごとの失敗、つまり保存失敗(`warn: monitor record save failed ...` / `error: notified mark save failed ...`)と通知済みの印の不正(`error: notified mark invalid ...`)を、1 対象 1 行で複数出してよい(下記「ハング検知の通知出力」)
   - `housekeep.sh` は単位ごと・エントリごとの失敗を 1 件 1 行で出す(下記「ハウスキープの出力」)
+- **成果物の場所**: `facade.sh` は、foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない。終了コード 6)とき、`error: foreground runner result incomplete run_id=... role=...` の次の行に、`hint:` ではなく `artifact_dir: <path>` を 1 行出す(合わせて 2 行)。調べる場所を運用者へ伝える行で、error 行は 1 回だけのまま変わらない(契約 `commands` の `facade.sh` の `stderr`)
 - **警告**: `warn: {内容} key=value...`。処理は継続する
 - **情報**: `info: {内容} key=value...`。既定では出さず、`--verbose` 指定時のみ出す。例外として速報結果参照の `info: rapid result is for investigation only; use final crosscheck for release decision` は常に出す
 - **文法**: 英語、小文字始まり、句点なし、現在形。動詞は `not found` / `is not` / `failed` / `required` / `rejected` を優先し語彙を絞る

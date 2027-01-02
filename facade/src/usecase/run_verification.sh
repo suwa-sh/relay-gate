@@ -182,18 +182,29 @@ run_verification_finish_waiting() {
 
 # foreground が片付いたかを 1 回だけ確かめる(契約 shared_rules.verification_worker.settled)
 # 引数: fg_dir
-# 戻り値: 0 … exitcode.txt か aborted.txt ができた / 1 … running.lock が外れてから一定時間たっても、どちらもできない / 2 … まだ片付いていない
+# 戻り値: 0 … 中継済み・中断済み、または受け取り手が終わり exitcode.txt がある / 1 … 終了後も結果が無い / 2 … まだ片付いていない
 RUN_VERIFICATION_UNLOCKED_SINCE=""
 run_verification_check_foreground_settled() {
-  if [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ] || [ -e "$1/$FILESYSTEM_ADAPTER_ABORTED_FILE" ]; then
+  if [ -e "$1/$FILESYSTEM_ADAPTER_ABORTED_FILE" ] || [ -f "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RELAYED_FILE" ]; then
     return 0
+  fi
+  if [ -f "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RECEIVED_FILE" ]; then
+    # 完備違反や中継失敗では COMPLETED にしない
+    if [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
+      return 0
+    fi
+    return 1
+  fi
+  if ! run_lock_is_released "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RECEIVER_LOCK_FILE"; then
+    return 2
   fi
   if ! run_lock_is_released "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RUNNING_LOCK_FILE"; then
     RUN_VERIFICATION_UNLOCKED_SINCE=""
   elif [ -z "$RUN_VERIFICATION_UNLOCKED_SINCE" ]; then
     RUN_VERIFICATION_UNLOCKED_SINCE="$SECONDS"
   elif [ $((SECONDS - RUN_VERIFICATION_UNLOCKED_SINCE)) -ge "$RUN_VERIFICATION_UNLOCKED_LIMIT_SEC" ]; then
-    return 1
+    [ -e "$1/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]
+    return
   fi
   return 2
 }
@@ -219,9 +230,9 @@ run_verification_close() {
   if [ "$2" = true ] && [ ! -e "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE" ]; then
     slot_status="$SLOT_EXECUTION_STATUS_ABORTED"
     slot_execution_repo_mark_aborted "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$now" || status=$?
-  elif [ "$2" = true ] && filesystem_adapter_read_exit_code "$fg_dir"; then
+  elif [ "$2" = true ] && runner_result_repo_read_single_exit_code "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE"; then
     # 公開された時点の値で書く(結果不明・停止未確認の 6 も FAILED。後から結果が分かっても書き直さない)
-    exit_code="$FILESYSTEM_ADAPTER_EXIT_CODE"
+    exit_code="$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE"
     judge_slot_status true "$exit_code" false
     slot_status="$SLOT_EXECUTION_STATUS"
     slot_execution_repo_mark_terminal "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$slot" "$slot_status" "$exit_code" "$now" || status=$?
@@ -235,10 +246,16 @@ run_verification_close() {
   if [ "$slot_status" = "$SLOT_EXECUTION_STATUS_ABORTED" ]; then
     parallel_run_repo_mark_aborted "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$now" || status=$?
     run_verification_log_parallel_run "$status" RUNNING ABORTED
-  else
-    parallel_run_repo_mark_completed "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$now" || status=$?
-    run_verification_log_parallel_run "$status" RUNNING COMPLETED
+  elif [ -f "$LAUNCH_SLOTS_RUN_DIR/$RUN_STATE_RELAYED_FILE" ]; then
+    run_verification_complete "$now"
   fi
+}
+
+# 中継成功を確認した後の RUNNING → COMPLETED
+run_verification_complete() {
+  local status=0
+  parallel_run_repo_mark_completed "$LAUNCH_SLOTS_CONN_REF" "$LAUNCH_SLOTS_RUN_ID" "$1" || status=$?
+  run_verification_log_parallel_run "$status" "$PARALLEL_RUN_STATUS_RUNNING" "$PARALLEL_RUN_STATUS_COMPLETED"
 }
 
 # 起動した background の runner が終わるのを待つ。受け持ち自身が止められたときは、background に停止を求める
@@ -324,8 +341,8 @@ run_verification() {
         closed=true
         [ "$status" -eq 0 ] || settled=false
         run_verification_close "$fg_dir" "$settled"
-        if [ "$settled" = true ] && filesystem_adapter_read_exit_code "$fg_dir"; then
-          notify_slot_completed "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$SLOT_LAUNCH_PLAN_FOREGROUND" "$FILESYSTEM_ADAPTER_EXIT_CODE"
+        if [ "$settled" = true ] && runner_result_repo_read_single_exit_code "$fg_dir/$FILESYSTEM_ADAPTER_EXITCODE_FILE"; then
+          notify_slot_completed "$LAUNCH_SLOTS_RUN_ID" "$job_id" "$SLOT_LAUNCH_PLAN_FOREGROUND" "$RUNNER_RESULT_REPO_FOREGROUND_EXIT_CODE"
         fi
       fi
     fi

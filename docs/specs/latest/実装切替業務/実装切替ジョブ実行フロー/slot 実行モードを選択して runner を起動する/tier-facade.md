@@ -63,7 +63,7 @@
 ## 出力契約
 
 - **stdout**: facade 自身は何も出さない。foreground の `stdout.log` の中継のみ(UC「foreground slot の結果をジョブスケジューラへ中継する」)
-- **stderr**: relay-gate 自身の検証・実行エラーのみ `error: ... key=value` 1 行 + 任意の `hint:` 1 行。feature flag のキーごとの検査で違反が 2 つ以上あっても、出す error 行は最初の違反の 1 行だけ(契約 facade.sh `config_violation_report`。未知キーの warn 行は error 行より前に全件出す。入力の守備範囲の違反はこの規則の対象外で、検証コマンドと同じ順・同じ件数で全件出す)。foreground 起動後は stderr を汚さず実行ログへ出す
+- **stderr**: foreground の `stderr.log` の中継。runner 起動前の検証・実行エラーと runner の起動失敗は `error: ... key=value` 1 行 + 任意の `hint:` 1 行。feature flag のキーごとの検査で違反が 2 つ以上あっても、出す error 行は最初の違反の 1 行だけ(契約 facade.sh `config_violation_report`。未知キーの warn 行は error 行より前に全件出す。入力の守備範囲の違反はこの規則の対象外で、検証コマンドと同じ順・同じ件数で全件出す)。foreground の終了後は、3 ファイルがそろっていれば stderr.log の内容のほかに何も出さない。そろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が読めない。終了コード 6)ときだけは例外で、中継をせず `error: foreground runner result incomplete run_id=... role=...` と、次の行に `artifact_dir: <path>` の 2 行を出す(UC「foreground slot の結果をジョブスケジューラへ中継する」)。foreground の起動後に起きたそのほかの失敗(管理 DB の UPDATE 失敗など)は実行ログだけに出す
 - **終了コード**:
 
 | コード | 意味 | 条件 |
@@ -71,7 +71,7 @@
 | foreground の exitcode.txt の値 | 中継 | foreground slot が終了し 3 ファイルが揃った(この UC の正常終了) |
 | 2 | 入力・設定検証エラー | JOB_ID 欠落 / JOB_ID の文字種違反 / 未知のオプション / BLUE_MODE・GREEN_MODE の列挙外 / foreground slot がちょうど 1 つでない(両方 foreground、または両方 background / off) / foreground の slot の実装版・runner の欠落・空・実体なし・実行権限なし / feature flag ファイルなし(validate-config.sh --feature-flag と同じ検証関数。canonical C8。対応ジョブマップの所在は検査しない。違反が 2 つ以上あるときに出す error 行は契約 facade.sh `config_violation_report`)。検証だけに要る項目(background の slot の実装版・runner、RAPID_CROSSCHECK_MODE の列挙外、速報クロスチェックの実体と設定、`FINAL_` で始まるキー)の違反は本番を止めない |
 | 6(状態行あり) | 結果不明 / 停止未確認 / 中断(どれかは標準エラーの最後の状態行の status で区別) | relay-gate の都合で foreground を終えるときだけ(契約 `shared_rules.operator_status_line`) |
-| 6 | 実行エラー | foreground の runner プロセスの起動失敗(exec 不可)、run_id 発行失敗(成果物の置き場に書けないだけなら、記録なしで本番を動かす)。管理 DB の書き込みの失敗と background の起動失敗は、検証側の不備として終了コードに反映しない(検証の受け持ちの実行ログ ERROR のみ。契約 facade.sh exit 6) |
+| 6 | 実行エラー | foreground の Runner Result の完備違反(標準エラー 2 行、CLI 契約の facade.sh)、foreground の runner プロセスの起動失敗(exec 不可)、run_id 発行失敗(成果物の置き場に書けないだけなら、記録なしで本番を動かす)。管理 DB の書き込みの失敗と background の起動失敗は、検証側の不備として終了コードに反映しない(検証の受け持ちの実行ログ ERROR のみ。契約 facade.sh exit 6) |
 
 エラーメッセージ(固定文言):
 
@@ -90,6 +90,7 @@
 | 管理 DB 接続失敗(off 以外) | stderr に出さない。検証の受け持ちの実行ログに `ERROR management db connection failed run_id=... conn_ref=<RAPID_DB_CONN_REF>` を残し、比較を行わない |
 | 管理 DB INSERT 失敗(off 以外) | stderr に出さない。検証の受け持ちの実行ログに `ERROR management db insert failed table=parallel_runs|rapid_runs|slot_executions run_id=...` を残す |
 | 管理 DB 接続設定なし(off 以外) | stderr に出さない。実行ログに `WARN verification skipped reason=config path: /etc/relay-gate/rapid-crosscheck.env` を残し、本番だけを動かす。異常の一覧には kind=verification-not-started で残る |
+| foreground の Runner Result がそろわない(終了コード 6) | 完備しないときは中継せず、標準エラーに error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6(shared_rules.runner_result_incomplete)。 |
 
 ## UC ロジック
 
@@ -208,7 +209,7 @@ Feature: slot 実行モードを選択して runner を起動する - facade / s
     Given feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1 RAPID_CROSSCHECK_RUNNER=<実行可能なスタブ> RAPID_CROSSCHECK_WORKER=<実行可能なスタブ> がある
     And 管理 DB が起動している
     When `facade.sh JOB001` を実行する
-    Then parallel_runs に run_id job_id=JOB001 status=RUNNING parameters=[] の行が 1 件ある
+    Then parallel_runs に run_id job_id=JOB001 parameters=[] の行が 1 件ある
     And parallel_runs.run_id は成果物ディレクトリ facade/<run_id>/ の名前と同じ値である
     And 実行ログに "parallel_run status changed from=STARTED to=RUNNING run_id=<run_id>" が出る
     And 実行ログの "feature flag loaded" 行に "blue_impl=v1" と "operation_mode=custom" が含まれ "config_version=" は含まれない
@@ -217,7 +218,8 @@ Feature: slot 実行モードを選択して runner を起動する - facade / s
   Scenario: facade_sh は RAPID_CROSSCHECK_MODE=foreground を background と同じに扱う
     Given feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=foreground があり管理 DB が起動している
     When `facade.sh JOB001` を実行する
-    Then parallel_runs に run_id の行が status=RUNNING で 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある
+    Then parallel_runs に run_id の行が 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある
+    And 実行ログに "parallel_run status changed from=STARTED to=RUNNING run_id=<run_id>" が出る
 
   Scenario: facade_sh は runner 起動前に slot_executions を pid=NULL で INSERT し起動後に pid を更新する
     Given feature-flag.env に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background があり管理 DB が起動している
@@ -239,7 +241,7 @@ Feature: slot 実行モードを選択して runner を起動する - facade / s
     And RELAY_GATE_CONFIG_DIR/rapid-crosscheck.env に RAPID_DB_CONN_REF=mgmt-db RAPID_LEASE_SEC=600 RAPID_POLL_INTERVAL_SEC=30 だけがあり、パスワード・接続文字列の値は無い
     And RDB クライアント CLI のパスに引数と環境変数を記録して実 DB へ転送するラッパーを置く
     When `facade.sh JOB001` を実行する
-    Then parallel_runs に run_id の行が status=RUNNING で 1 件ある
+    Then parallel_runs に run_id の行が 1 件ある
     And RDB クライアントラッパーの記録には参照名 mgmt-db があり、実行ログと stderr には参照名から解決した接続情報の値が無い
 
   Scenario: facade_sh は RAPID_CROSSCHECK_MODE=off で RDB クライアントを呼ばず rapid-crosscheck.env も読まない(SPEC-005-06)

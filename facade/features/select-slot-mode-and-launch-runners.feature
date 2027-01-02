@@ -23,7 +23,7 @@ Feature: slot 実行モードを選択して runner を起動する - facade / s
     Given feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=background BLUE_IMPL=v1 RAPID_CROSSCHECK_RUNNER=<実行可能なスタブ> RAPID_CROSSCHECK_WORKER=<実行可能なスタブ> がある
     And 管理 DB が起動している
     When `facade.sh JOB001` を実行する
-    Then parallel_runs に run_id job_id=JOB001 status=RUNNING parameters=[] の行が 1 件ある
+    Then parallel_runs に run_id job_id=JOB001 parameters=[] の行が 1 件ある
     And parallel_runs.run_id は成果物ディレクトリ facade/<run_id>/ の名前と同じ値である
     And 実行ログに "parallel_run status changed from=STARTED to=RUNNING run_id=<run_id>" が出る
     And 実行ログの "feature flag loaded" 行に "blue_impl=v1" と "operation_mode=custom" が含まれ "config_version=" は含まれない
@@ -32,7 +32,8 @@ Feature: slot 実行モードを選択して runner を起動する - facade / s
   Scenario: facade_sh は RAPID_CROSSCHECK_MODE=foreground を background と同じに扱う
     Given feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CROSSCHECK_MODE=foreground があり管理 DB が起動している
     When `facade.sh JOB001` を実行する
-    Then parallel_runs に run_id の行が status=RUNNING で 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある
+    Then parallel_runs に run_id の行が 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある
+    And 実行ログに "parallel_run status changed from=STARTED to=RUNNING run_id=<run_id>" が出る
 
   Scenario: facade_sh は runner 起動前に slot_executions を pid=NULL で INSERT し起動後に pid を更新する
     Given feature-flag.env に BLUE_MODE=foreground GREEN_MODE=background RAPID_CROSSCHECK_MODE=background があり管理 DB が起動している
@@ -54,7 +55,7 @@ Feature: slot 実行モードを選択して runner を起動する - facade / s
     And RELAY_GATE_CONFIG_DIR/rapid-crosscheck.env に RAPID_DB_CONN_REF=mgmt-db RAPID_LEASE_SEC=600 RAPID_POLL_INTERVAL_SEC=30 だけがあり、パスワード・接続文字列の値は無い
     And RDB クライアント CLI のパスに引数と環境変数を記録して実 DB へ転送するラッパーを置く
     When `facade.sh JOB001` を実行する
-    Then parallel_runs に run_id の行が status=RUNNING で 1 件ある
+    Then parallel_runs に run_id の行が 1 件ある
     And RDB クライアントラッパーの記録には参照名 mgmt-db があり、実行ログと stderr には参照名から解決した接続情報の値が無い
 
   Scenario: facade_sh は RAPID_CROSSCHECK_MODE=off で RDB クライアントを呼ばず rapid-crosscheck.env も読まない(SPEC-005-06)

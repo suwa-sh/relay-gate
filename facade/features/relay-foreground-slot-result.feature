@@ -12,14 +12,25 @@ Feature: foreground slot の結果をジョブスケジューラへ中継する 
     And 保存した stdout は blue/stdout.log と cmp で一致する
     And 保存した stderr は blue/stderr.log と cmp で一致する
 
-  Scenario: facade_sh は exitcode.txt が無く結果を確かめられないと結果不明の 6 で終了する
+  Scenario: facade_sh は exitcode.txt が無いと終了コード 6 で終了する
     Given スタブ runner が blue/started-at.txt だけを書いて終了コード 1 で終了する
+    When `facade.sh JOB001` を実行する
+    Then 終了コード 6 で stderr に "error: foreground runner result incomplete run_id=<run_id> role=blue" が出る
+
+  Scenario: facade_sh は exitcode.txt が無く結果を確かめられないと結果不明の 6 で終了する
+    Given スタブ runner が blue/started-at.txt だけを書いてシグナルで消える
     When `facade.sh JOB001` を実行する
     Then 終了コード 6 で、stderr の最後の行が "relay-gate: status=result-unknown rerun=check run_id=<run_id>" で始まる
 
   Scenario: 検証の受け持ちは foreground の終了後に parallel_runs を COMPLETED にする
     Given 管理 DB が起動しており feature-flag.env に RAPID_CROSSCHECK_MODE=background がある
     When `facade.sh JOB001` を実行し、検証の受け持ちの終了を待つ
+    Then parallel_runs の run_id の行は status=COMPLETED で completed_at が設定されている
+    And 実行ログに "parallel_run status changed from=RUNNING to=COMPLETED" が出る
+
+  Scenario: facade_sh は RAPID_CROSSCHECK_MODE=background で中継後に parallel_runs を COMPLETED にする
+    Given 管理 DB が起動しており feature-flag.env に RAPID_CROSSCHECK_MODE=background がある
+    When `facade.sh JOB001` を実行する
     Then parallel_runs の run_id の行は status=COMPLETED で completed_at が設定されている
     And 実行ログに "parallel_run status changed from=RUNNING to=COMPLETED" が出る
 

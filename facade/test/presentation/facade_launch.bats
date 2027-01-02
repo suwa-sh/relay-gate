@@ -244,7 +244,7 @@ arrange_parallel() {
 	[ -z "$stderr" ]
 }
 
-@test "facade_sh_foregroundがexitcode_txtを書かずに終わった場合_結果不明として状態行を出し終了コード6であること" {
+@test "facade_sh_foregroundがexitcode_txtを書かずに終わった場合_終了コード6でstderrにerror行とartifact_dir行を出し実行ログにERRORを残すこと" {
 	# Arrange
 	local blue
 	blue="$(write_runner blue-runner.sh none)"
@@ -253,11 +253,17 @@ arrange_parallel() {
 	# Act
 	run_facade JOB001
 
-	# Assert(契約 shared_rules.result_settlement: 実装の終了コードの記録も無ければ結果不明。状態行は標準エラーの最後の 1 行)
+	# Assert(UC「foreground slot の結果をジョブスケジューラへ中継する」tier-facade.md「出力契約」の終了コード 6:
+	# stderr に error 行と artifact_dir 行の 2 行。中継内容は出さない)
 	[ "$status" -eq 6 ]
-	[[ "$stderr" =~ ^relay-gate:\ status=result-unknown\ rerun=check\ run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}\ next:\ list-anomalies.sh$ ]]
-	[ "$(cat "$(run_dir)/blue/outcome.txt")" = "result-unknown" ]
-	[ "$(cat "$(run_dir)/blue/exitcode.txt")" = "6" ]
+	[ -z "$output" ]
+	local -a lines
+	mapfile -t lines <<<"$stderr"
+	[ "${#lines[@]}" -eq 2 ]
+	[[ "${lines[0]}" =~ ^error:\ foreground\ runner\ result\ incomplete\ run_id=[0-9]{8}T[0-9]{6}-JOB001-[0-9a-f]{8}\ role=blue$ ]]
+	[[ "${lines[1]}" == "artifact_dir: $ARTIFACT_ROOT/facade/"*"-JOB001-"*"/blue" ]]
+	grep -q " ERROR foreground runner result incomplete run_id=[0-9T]*-JOB001-[0-9a-f]* role=blue artifact_dir: " "$LOG_DIR/facade.sh.log"
+	run ! grep -q " INFO foreground finished " "$LOG_DIR/facade.sh.log"
 }
 
 @test "facade_sh_JOB_IDより前に未知のオプションがある場合_unknown_optionで終了コード2であること" {

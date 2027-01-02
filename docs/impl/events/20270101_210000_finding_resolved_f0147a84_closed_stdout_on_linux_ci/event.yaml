@@ -1,0 +1,22 @@
+event_id: 20270101_210000_finding_resolved_f0147a84_closed_stdout_on_linux_ci
+type: finding_resolved
+uc_id: f0147a84
+stage: S4
+tier: tier-facade
+attempt: 1
+payload:
+  source: pull request CI (Linux, first run after the final approval)
+  severity: major
+  finding: relay_stdout did not detect a closed standard output where cat exits 0 on a closed stdout (the coreutils shipped with the CI image). no ERROR was logged and the run could be marked COMPLETED
+  fix: relay_stdout duplicates the standard output first and returns non-zero when it is closed (same pattern as relay_stderr)
+  changed_files:
+  - facade/src/presentation/scheduler_response.sh
+  - facade/test/presentation/scheduler_response.bats
+  verification:
+    format: pass
+    lint: pass
+    tdd_macos: 947 passed
+    tdd_linux_containers: the relay tests pass on two Linux releases (GNU cat and the other cat)
+    independent_review: gpt-6-astra, no demonstrable defect (5 points)
+  note: found after review_approved 20270101_204000. the change is limited to detecting the failure the spec already requires to be logged. the user is informed before the merge
+created_at: '2027-01-01T21:00:00+09:00'

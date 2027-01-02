@@ -45,14 +45,14 @@ x_cli_commands:
     options: []
     stdin: "なし"
     stdout: "foreground slot(運用モードにより blue または green)の stdout.log を無加工中継"
-    stderr: "foreground slot の stderr.log を無加工中継。本番に必要な設定の違反だけ error:。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す"
+    stderr: "foreground slot の stderr.log を無加工中継。本番に必要な設定の違反だけ error:。relay-gate の都合で終わるときは最後に状態行 relay-gate: status=... rerun=... run_id=... next: ... を 1 行出す。完備しないときは中継せず、標準エラーに error: foreground runner result incomplete run_id=... role=... と artifact_dir: <path> の 2 行を出して終了コード 6(shared_rules.runner_result_incomplete)。"
     exit_codes:
       - code: "foreground の exitcode.txt の値"
         meaning: "業務結果(運用モードによらず同じ形式)"
       - code: 2
         meaning: "本番に必要な設定の違反(両 foreground / foreground 無し等)。runner 未起動"
       - code: 6
-        meaning: "foreground の runner 起動失敗。管理 DB の停止と background の起動失敗は反映しない"
+        meaning: "foreground の runner 起動失敗。管理 DB の停止と background の起動失敗は反映しない。foreground の Runner Result がそろわない(exitcode.txt が無い / 数値 1 行でない / stdout.log・stderr.log が通常ファイルでないか読めない)場合も 6"
       - code: "6(結果不明 / 停止未確認)"
         meaning: "結果不明 / 停止未確認(区別の正本は標準エラーの最後の状態行)"
       - code: "6(中断)"

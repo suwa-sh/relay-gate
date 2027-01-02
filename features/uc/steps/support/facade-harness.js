@@ -420,10 +420,11 @@ function registrationIsDone(world) {
 function runRelayGate(world, args, options = {}) {
   const cwd = options.cwd || world.root;
   const env = launchEnv(world, cwd, options.home);
-  const proc = spawnSync(deployLauncher(world), args, { cwd, encoding: 'utf8', env, timeout: FACADE_SPAWN_TIMEOUT_MS });
+  const proc = spawnSync(options.facade || deployLauncher(world), args, { cwd, env, timeout: FACADE_SPAWN_TIMEOUT_MS });
   world.facadeEndedAtMs = Date.now();
   assert.equal(proc.error, undefined, `spawn failed: ${proc.error}`);
-  world.result = { status: proc.status, stdout: proc.stdout, stderr: proc.stderr };
+  world.resultRaw = { stdout: proc.stdout, stderr: proc.stderr };
+  world.result = { status: proc.status, stdout: proc.stdout.toString('utf8'), stderr: proc.stderr.toString('utf8') };
   const runRoot = path.join(world.artifactRoot, 'facade');
   const runs = fs.existsSync(runRoot) ? fs.readdirSync(runRoot) : [];
   world.runIds = runs;

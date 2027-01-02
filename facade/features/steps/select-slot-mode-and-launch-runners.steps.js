@@ -435,7 +435,7 @@ Given(literal('管理 DB が起動している'), function () {
   startManagementDb(this);
 });
 
-Then(literal('parallel_runs に run_id job_id=JOB001 status=RUNNING parameters=[] の行が 1 件ある'), function () {
+Then(literal('parallel_runs に run_id job_id=JOB001 parameters=[] の行が 1 件ある'), function () {
   assertExit(this, 0);
   assert.deepEqual(dbRows(this, 'SELECT run_id, job_id, parameters FROM parallel_runs'), [`${this.runId}|JOB001|[]`]);
   assertBecameRunning(this);
@@ -478,7 +478,7 @@ Given(literal('feature-flag.env に BLUE_MODE=foreground GREEN_MODE=off RAPID_CR
   startManagementDb(this);
 });
 
-Then(literal('parallel_runs に run_id の行が status=RUNNING で 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある'), function () {
+Then(literal('parallel_runs に run_id の行が 1 件あり rapid_runs に completion_status=PENDING の行が 1 件ある'), function () {
   assertExit(this, 0);
   assert.deepEqual(dbRows(this, 'SELECT run_id FROM parallel_runs'), [this.runId]);
   assertBecameRunning(this);
@@ -569,7 +569,7 @@ Given(literal('RDB クライアント CLI のパスに引数と環境変数を�
   writePsqlWrapper(this, true);
 });
 
-Then(literal('parallel_runs に run_id の行が status=RUNNING で 1 件ある'), function () {
+Then(literal('parallel_runs に run_id の行が 1 件ある'), function () {
   assertExit(this, 0);
   assert.deepEqual(dbRows(this, 'SELECT run_id FROM parallel_runs'), [this.runId]);
   assertBecameRunning(this);

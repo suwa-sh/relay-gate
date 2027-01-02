@@ -1,0 +1,33 @@
+schema_version: "1.0"
+artifact_type: "decision_record"
+skill_type: "specification"
+artifact_id: "spec-decision-050"
+title: "runner を起動する機能のシナリオで、facade.sh の終了後に並行稼働実行が RUNNING であることを期待しない"
+status: "approved"
+generated_at: "2027-01-01T17:00:00Z"
+context: |
+  - facade.sh は 1 回の実行で、起動(UC「slot 実行モードを選択して runner を起動する」)と中継(UC「foreground slot の結果をジョブスケジューラへ中継する」)を続けて行う。並行稼働実行の行は STARTED → RUNNING → COMPLETED と変わり、正常に終わった時点では COMPLETED である。
+  - 起動の機能のシナリオ 5 件(spec.md 2 件、tier-facade.md 3 件)は、facade.sh を実行した後の行を status=RUNNING と書いており、中継の機能の仕様と食い違っていた。
+  - 利用者は 2026-12-19 に、シナリオの結果の文面を直すと決めた。
+decision: |
+  1. 5 件の結果(Then / And)だけを直す。シナリオ名、Given / When、受入基準(USDM)、RDRA、中継の機能の spec.md / tier-facade.md、実装の動きは変えない。
+  2. 状態の変化を確かめるシナリオは遷移で書く。
+     - spec.md「並行稼働モードで blue foreground と green background を起動する」「RAPID_CROSSCHECK_MODE=foreground でも background と同じく parallel_run を作成する」: 同じ機能の既存シナリオと同じ文「parallel_runs に status=STARTED の行が INSERT された後に status=RUNNING へ更新される」を使う。前者は job_id と parameters を状態なしの別の行で確かめる。
+     - tier-facade.md「RAPID_CROSSCHECK_MODE=foreground を background と同じに扱う」: 行の件数から状態を外し、遷移の実行ログの行を足す。
+  3. 行の内容や件数を確かめるシナリオは状態を外す。
+     - tier-facade.md「RAPID_CROSSCHECK_MODE=background で parallel_runs を STARTED から RUNNING へ更新する」: 遷移は既にある実行ログの行で確かめる。
+     - tier-facade.md「速報クロスチェック設定の RAPID_DB_CONN_REF を参照名としてだけ使い認証情報の値を出さない」: 行が 1 件あることだけを確かめる。
+  4. 終了後の COMPLETED は、中継の機能のシナリオが確かめているため、起動の機能のシナリオには書かない。
+  5. RUNNING を期待するほかのシナリオは直さない。facade.sh が正常に終わった後の期待ではないため(background-rerun.sh の直後、foreground の 3 ファイルがそろわない場合、runner や worker 単体の動き)。
+  6. 元の方針資料(しくみ)との照合: 方針は「すべての slot を起動してから foreground の PID だけを待機し、3 ファイルを中継する」という 1 回の実行の順序を定め、状態の値と変わる時点は定めていない。この変更は方針と食い違わない。
+consequences:
+  positive:
+    - "起動の機能と中継の機能を続けて読んだとき、STARTED → RUNNING → COMPLETED が食い違いなく読み取れる"
+    - "シナリオの文言を、判定を読み替えずにそのままテストにできる"
+  negative:
+    - "シナリオの文言が変わるため、テスト側のシナリオの文言も同じものに直す必要がある"
+alternatives_considered:
+  - name: "5 件とも終了後の状態を COMPLETED と書く"
+    reason_rejected: "起動の機能が確かめたいのは行の作成と RUNNING への遷移であり、COMPLETED は中継の機能のシナリオと重なる"
+  - name: "RUNNING のまま「foreground の待機中」という条件を足す"
+    reason_rejected: "When(facade.sh を実行する)の途中を観測する手順が要り、When を変えることになる"
