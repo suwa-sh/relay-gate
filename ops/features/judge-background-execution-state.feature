@@ -35,7 +35,7 @@ Feature: background 実行の経過時間と終了状態を判定する - 実行
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=off があり、hang-detector-notified/20260830T113000-JOB001-3f9a1c2e.green が無い
     And green/exitcode.txt が無く green/aborted.txt.tmp だけがあり、RELAY_GATE_NOW=2026-08-30T12:45:00Z である
     When `hang-detector.sh --verbose` を実行する
-    Then 判定は HANG_SUSPECTED で(確定名の aborted.txt が無いため RUNNING と導出する)、終了コード 0 で終了する
+    Then 判定は HANG_SUSPECTED で(確定名の aborted.txt が無いため RUNNING と導出する)、終了コード 3 で終了する
 
   Scenario: facade/ 直下の run_id 形式のディレクトリだけを run として列挙する
     Given feature flag 設定に RAPID_CROSSCHECK_MODE=off がある

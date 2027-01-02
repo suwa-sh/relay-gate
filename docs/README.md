@@ -154,7 +154,7 @@ RAPID -->|ジョブ単位比較| CMP[比較ツール]
 FINAL -->|全量比較| CMP
 FACADE -->|stdout / stderr / exitcode| SCHED
 FINAL -->|stdout / stderr / exitcode| SCHED
-OPS -->|stdout / stderr / exitcode<br/>ハング検知の失敗、任意で警告終了<br/>ハウスキープの削除件数・失敗| SCHED
+OPS -->|stdout / stderr / exitcode<br/>ハング検知の失敗・警告終了<br/>ハウスキープの削除件数・失敗| SCHED
 SCHED -->|障害通知| OPERATOR
 ```
 

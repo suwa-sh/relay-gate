@@ -5,7 +5,7 @@ related_event_id: 20270101_170000_feedback_impl_feedback_f0147a84
 # arch ダイジェスト
 
 - 転写元: `docs/arch/latest/arch-design.yaml`
-- source_sha256: `3df6132604daeadfe845caa61b6c887b0291cf0d97ef1ccf25a112e68faad2fd`
+- source_sha256: `5202e9779b1d32bfa627812620d813f7c2967f17b3566c4e3d3ba409ae34a968`
 - 生成: `extractSections.js`（原文転写。要約・言い換えなし）
 
 ## 転写済みセクションのチェックリスト
@@ -2247,7 +2247,7 @@ domain_architecture:
 ## 追加転写元: `docs/nfr/latest/nfr-grade.yaml`
 
 - 転写元: `docs/nfr/latest/nfr-grade.yaml`
-- source_sha256: `97627a6f95d212b00d7ef7b8d4d961f32710bcf49ed011e28c394530bbf05106`
+- source_sha256: `17a0d26f96fe632a65739add445c2ecd39d4d53bcbd87b34d86f92d1d6f1a507`
 - 生成: `extractSections.js`（原文転写。要約・言い換えなし）
 
 ### 転写済みセクションのチェックリスト

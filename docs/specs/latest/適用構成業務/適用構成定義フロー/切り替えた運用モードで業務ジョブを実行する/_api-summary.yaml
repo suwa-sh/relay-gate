@@ -88,7 +88,7 @@ x_cli_commands:
     stderr: "新たに知らせる異常ごとに alert: 1 行(level / kind / run_id / role / job_id / elapsed_minutes)。書式は定義元 UC の契約に従う"
     exit_codes:
       - code: 0
-        meaning: "新たに知らせる異常が無い、または検証側の異常(warning)だけ(既定。通知済みの異常が続いていても 0)"
+        meaning: "新たに知らせる異常が無い(通知済みの異常が続いていても 0。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは検証側の異常(warning)だけの回も 0)"
       - code: 3
         meaning: "警告終了(既定)。BACKGROUND_ALERT_EXIT_CODE=0 を設定したときは返さず 0 になる。新たに知らせる異常が検証側(warning)だけ"
       - code: 6
